@@ -182,12 +182,13 @@ fuel cut and rail pressure show no derate. The two cells with the largest MAP de
 coolant at 92–93 °C against 101–104 °C in the reference and lower wastegate duty (50–56% against 62%), which looks like
 a lower boost demand. Without a boost-target field, the ECU's request cannot be confirmed. Overall, the evidence fits
 hotter intake air plus somewhat lower boost demand in some cells; it does not show an active protection limiting power.
-No knock-count or torque-request channel is decoded, so knock-based boost reduction cannot be ruled out.
+No knock-count or torque-request channel is decoded, so knock-based boost reduction cannot be ruled out. Temperature is
+not established as the sole cause; the matched airflow comparisons already apply a temperature correction.
 
 ### Long-term value and baseline limitation
 
-The app's long-term field is the median of the last 100 settled full-pedal combined-reduction readings, available after 50
-samples; it is not the earlier timing-deficit average described in the first analysis. On 1 Dec, the CSV contains 6,158
+The previous app's long-term field was the median of the last 100 full-pedal combined-reduction readings, available after 50
+samples; it was not the earlier timing-deficit average described in the first analysis. On 1 Dec, the CSV contains 6,158
 long-term readings with a median of 1.07% (range 0.22–1.34%). Short-term reduction and detail fields were not selected for
 that recording.
 
@@ -243,6 +244,25 @@ Implemented (2026-11-23; included in 1.6.17-alpha):
   third-best reference), so long-term warns at 8% and turns red at 15%. A derate already present when learning started
   becomes the reference and reads ≈ 0%; a healthy period (booster tank, cool day, after Reset) raises the reference and
   exposes any later constant shortfall. Comparing exports from cars with the same VIN prefix is the cross-check.
+
+Updated after 1.6.21-alpha: the app supplies a fixed 21 Nov booster-era reference for the identified manual vehicle only.
+It uses the 06:29, 08:33, 11:51 and 13:27 same-car engine captures, deduplicated by timestamp; the 09:45 other vehicle is
+excluded. Baseline cells require at least eight samples after six consecutive full-pedal, open-throttle, no-cut boosted
+readings in the same gear, with no gaps over 1.5 s and a final MAP change under 8 kPa. There are 19 airflow and 39 timing
+cells; absent cells are not filled from the later learned reference. The phone's learned reference remains stored separately
+and can be selected in Config. This baseline describes the recorded car and conditions, not a guaranteed healthy or stock
+power figure; the percentage is still an estimate, and missing timing references mean an airflow-only estimate.
+
+The short-term gauge holds its last valid estimate for up to 60 s and shows its age, then becomes unavailable. Held values
+are not recorded as new measurements. The long-term field is the median of up to 300 qualifying readings at most once per
+second (50 minimum): 300 seconds of qualifying operation, not a five-minute wall-clock window. It retains its value across
+normal cruising and drives. Old 100-sample trends are discarded on upgrade without deleting learned reference cells.
+Qualifying trend samples require three consecutive full-pedal, actual and target throttle open, boosted readings in the
+same gear with stable MAP. A new MAP-below-reference field shows a pressure difference, not a known ECU boost target.
+
+An independent replay of the 15:42 log against the fixed reference gave median estimated reductions of 6.7% in 4th
+(69 samples), 8.5% in 5th (80) and 4.3% in 6th (40). Timing reference coverage was respectively 22, 23 and 33 samples;
+the other estimates use airflow only. Sampling and cell coverage differ from the earlier table, so results are not identical.
 - Boost (MAP) best values are learned per airflow cell and exported, but not yet used for a gauge.
 
 Weather correction, from the weekend logs (held full pedal, 3,500–5,000 RPM, 3rd–6th, 1,011 samples):

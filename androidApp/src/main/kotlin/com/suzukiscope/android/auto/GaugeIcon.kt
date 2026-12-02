@@ -40,6 +40,7 @@ object GaugeIcon {
         stale: Boolean = false,
         shortPeak: Double? = null,
         limitHit: LimitLevel? = null,
+        available: Boolean = true,
     ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -90,7 +91,7 @@ object GaugeIcon {
         peak?.let { tick(it, Color.WHITE, 0.28f) }
         if (!stale) shortPeak?.let { tick(it, SHORT_PEAK_COLOR, 0.23f) }
 
-        val text = formatValue(value, decimals) + valueSuffix(unit)
+        val text = if (available) formatValue(value, decimals) + valueSuffix(unit) else "--"
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             // Readable white digits; only warning/critical recolour the number itself.
             this.color = if (stale) STALE_COLOR else alertColor(value, warningThreshold, criticalThreshold) ?: Color.WHITE

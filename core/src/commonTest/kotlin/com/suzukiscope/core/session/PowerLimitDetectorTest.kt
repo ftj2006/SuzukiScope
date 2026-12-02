@@ -64,8 +64,11 @@ class PowerLimitDetectorTest {
         store.detectorFor("JSAAZC33S00117221").feed(List(8) { 110.0 })
         store.detectorFor("JSAAZC33S00403051").feed(List(8) { 90.0 })
         val restored = PowerReferenceStore().apply { loadJson(store.toJson()) }
+        repeat(2) { restored.detectorFor("JSAAZC33S00117221").observe(pull(110.0), learn = false) }
         val mine = restored.detectorFor("JSAAZC33S00117221").observe(pull(110.0), learn = false)!!
-        assertEquals(100.0, mine.airflowAvailablePercent!!, 0.5)
+        assertEquals(110.0 / BoosterPowerReference.snapshot.airflowCells.getValue("3/4000").reference!! * 100, mine.airflowAvailablePercent!!, 0.5)
+        assertEquals(BoosterPowerReference.NAME, restored.detectorFor("JSAAZC33S00117221").referenceName)
+        assertNull(restored.detectorFor("JSAAZC33S00403051").referenceName)
 
         val export = store.exportJson(0)
         assertTrue("117221" !in export && "403051" !in export)
@@ -79,7 +82,7 @@ class PowerLimitDetectorTest {
         detector.feed(List(8) { 100.0 })
         // 90% airflow and 4 degrees below best timing: 1 - 0.9 * (1 - 0.0025 * 16) = 13.6%.
         assertEquals(13.6, detector.observe(pull(90.0, advance = 1.0), learn = false)!!.reductionPercent!!, 0.05)
-        assertEquals(0.0, detector.observe(pull(40.0, pedal = 50.0, target = 50.0), learn = false)!!.reductionPercent!!, 0.0)
+        assertEquals(13.6, detector.observe(pull(40.0, pedal = 50.0, target = 50.0).copy(timestampMs = 1000), learn = false)!!.reductionPercent!!, 0.05)
     }
 
     @Test
@@ -87,16 +90,104 @@ class PowerLimitDetectorTest {
         val detector = PowerLimitDetector()
         detector.feed(List(8) { 100.0 })
         detector.observe(pull(60.0).copy(manifoldKpa = 150.0), learn = false)
-        assertNull(detector.observe(pull(80.0).copy(manifoldKpa = 185.0), learn = false))
+        assertEquals(0, detector.observe(pull(80.0).copy(manifoldKpa = 185.0), learn = false)!!.reductionHeldAgeSeconds)
     }
 
     @Test
     fun longTermIgnoresOccasionalCutsButShowsAConstantShortfall() {
         val detector = PowerLimitDetector()
         detector.feed(List(8) { 100.0 })
-        repeat(80) { i -> detector.observe(pull(if (i % 10 == 0) 50.0 else 100.0), learn = false) }
-        assertEquals(0.0, detector.observe(pull(100.0), learn = false)!!.longTermReductionPercent!!, 0.5)
-        repeat(100) { detector.observe(pull(92.0), learn = false) }
-        assertEquals(8.0, detector.observe(pull(92.0), learn = false)!!.longTermReductionPercent!!, 0.5)
+        repeat(80) { index -> detector.observe(pull(if (index % 10 == 0) 50.0 else 100.0).copy(timestampMs = (index + 1) * 1000L), learn = false) }
+        assertEquals(0.0, detector.observe(pull(100.0).copy(timestampMs = 81_000), learn = false)!!.longTermReductionPercent!!, 0.5)
+        repeat(300) { index -> detector.observe(pull(92.0).copy(timestampMs = (index + 82) * 1000L), learn = false) }
+        assertEquals(8.0, detector.observe(pull(92.0).copy(timestampMs = 382_000), learn = false)!!.longTermReductionPercent!!, 0.5)
+    }
+
+    @Test
+    fun trendSamplesAtMostOncePerSecondAndRetainsFiveMinutes() {
+        val detector = PowerLimitDetector()
+        detector.feed(List(8) { 100.0 })
+        repeat(1500) { index ->
+            detector.observe(pull(90.0).copy(timestampMs = (index + 1) * 200L), learn = false)
+        }
+        assertEquals(300, detector.snapshot().recentReductions.size)
+        assertEquals(10.0, detector.observe(pull(90.0).copy(timestampMs = 301_000), learn = false)!!.longTermReductionPercent!!, 0.5)
+    }
+
+    @Test
+    fun comparisonBaselineIsFixedAndMissingCellsRemainUnavailable() {
+        val detector = PowerLimitDetector()
+        detector.feed(List(8) { 90.0 })
+        val learned = detector.snapshot()
+        val reference = PowerLimitDetector().apply { feed(List(8) { 100.0 }) }.snapshot()
+        detector.useComparisonBaseline("booster", reference)
+        repeat(10) { detector.observe(pull(120.0), learn = true) }
+        assertEquals(10.0, detector.observe(pull(90.0), learn = false)!!.reductionPercent!!, 0.1)
+        assertNull(detector.observe(pull(90.0).copy(gear = 5, timestampMs = 60_001), learn = false)!!.reductionPercent)
+        assertEquals(90.0, learned.airflowCells.getValue("3/4000").reference!!, 0.01)
+    }
+
+    @Test
+    fun holdsLastValidReductionForOneMinuteWithoutFillingTrend() {
+        val detector = PowerLimitDetector()
+        detector.feed(List(8) { 100.0 })
+        detector.observe(pull(90.0).copy(timestampMs = 1_000), learn = false)
+        val count = detector.snapshot().recentReductions.size
+        val held = detector.observe(pull(30.0, pedal = 20.0).copy(timestampMs = 31_000), learn = false)!!
+        assertEquals(10.0, held.reductionPercent!!, 0.1)
+        assertEquals(30, held.reductionHeldAgeSeconds)
+        assertEquals(count, detector.snapshot().recentReductions.size)
+        assertNull(detector.observe(pull(30.0, pedal = 20.0).copy(timestampMs = 61_001), learn = false)!!.reductionPercent)
+    }
+
+    @Test
+    fun baselineChoicePersistsAndSwitchingClearsTheOldTrend() {
+        val vin = "JSAAZC33S00117221"
+        val store = PowerReferenceStore()
+        val detector = store.detectorFor(vin)
+        repeat(60) { index -> detector.observe(pull(90.0).copy(timestampMs = index * 1000L), learn = false) }
+        assertTrue(detector.snapshot().recentReductions.isNotEmpty())
+        store.setBoosterReference(vin, false)
+        assertTrue(detector.snapshot().recentReductions.isEmpty())
+        val restored = PowerReferenceStore().apply { loadJson(store.toJson()) }
+        assertNull(restored.detectorFor(vin).referenceName)
+        restored.setBoosterReference(vin, true)
+        assertEquals(BoosterPowerReference.NAME, PowerReferenceStore().apply { loadJson(restored.toJson()) }.detectorFor(vin).referenceName)
+    }
+
+    @Test
+    fun oldTrendSamplingIsDiscardedWithoutLosingLearnedCells() {
+        val detector = PowerLimitDetector()
+        detector.load(PowerLimitDetector.Snapshot(
+            airflowCells = mapOf("3/4000" to PowerLimitDetector.Cell(listOf(100.0, 100.0, 100.0), 8)),
+            recentReductions = List(100) { 5.0 },
+        ))
+        assertTrue(detector.snapshot().recentReductions.isEmpty())
+        assertEquals(100.0, detector.snapshot().airflowCells.getValue("3/4000").reference!!)
+    }
+
+    @Test
+    fun boosterBaselineDetectsRecordedFifthGearShortfall() {
+        val detector = PowerLimitDetector().apply { useComparisonBaseline(BoosterPowerReference.NAME, BoosterPowerReference.snapshot) }
+        val sample = pull(104.0, advance = 6.5, chargeAirC = 44.0).copy(
+            gear = 5, rpm = 4100.0, manifoldKpa = 211.0,
+        )
+        repeat(2) { detector.observe(sample, learn = false) }
+        val result = detector.observe(sample, learn = false)!!
+        assertTrue(result.reductionPercent!! in 6.0..8.5)
+        assertEquals(10.0, result.boostDeficitKpa!!, 0.1)
+    }
+
+    @Test
+    fun trendExcludesBriefDemandAndActualThrottleClosure() {
+        val detector = PowerLimitDetector().apply { useComparisonBaseline("booster", BoosterPowerReference.snapshot) }
+        val sample = pull(100.0).copy(timestampMs = 1000, actualThrottlePercent = 100.0)
+        detector.observe(sample, learn = false)
+        detector.observe(sample.copy(timestampMs = 1200, actualThrottlePercent = 50.0), learn = false)
+        detector.observe(sample.copy(timestampMs = 1400), learn = false)
+        assertTrue(detector.snapshot().recentReductions.isEmpty())
+        val closed = detector.observe(sample.copy(timestampMs = 1600, actualThrottlePercent = 50.0), learn = false)!!
+        assertEquals(50.0, closed.throttleReductionPercent, 0.01)
+        assertTrue(detector.snapshot().recentReductions.isEmpty())
     }
 }

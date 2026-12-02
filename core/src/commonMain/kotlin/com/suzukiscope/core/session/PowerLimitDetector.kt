@@ -19,16 +19,18 @@ data class PowerLimitSample(
     val fuelCut: Boolean,
     val chargeAirTempC: Double,
     val baroKpa: Double,
+    val actualThrottlePercent: Double? = null,
 )
 
 data class PowerLimitValues(
-    /** Estimated share of this car's learned full power that is missing right now; 0 when the driver isn't asking for it. */
     val reductionPercent: Double?,
     val longTermReductionPercent: Double?,
     val airflowAvailablePercent: Double? = null,
     val throttleReductionPercent: Double = 0.0,
     val timingDeficitDegrees: Double? = null,
     val longTermTimingDeficitDegrees: Double? = null,
+    val boostDeficitKpa: Double? = null,
+    val reductionHeldAgeSeconds: Long? = null,
     val referenceChanged: Boolean,
 )
 
@@ -57,6 +59,9 @@ class PowerLimitDetector {
         val boostCells: Map<String, Cell> = emptyMap(),
         val recentReductions: List<Double> = emptyList(),
         val recentTimingDeficits: List<Double> = emptyList(),
+        val trendReference: String? = null,
+        val trendSamplingVersion: Int = 0,
+        val preferLearnedReference: Boolean = false,
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -66,11 +71,48 @@ class PowerLimitDetector {
     private val recentReductions = ArrayDeque<Double>()
     private val recentTimingDeficits = ArrayDeque<Double>()
     private var previousManifoldKpa: Double? = null
+    private var lastTrendSampleMs: Long? = null
+    private var comparisonBaseline: Snapshot? = null
+    var referenceName: String? = null
+        private set
+    private var trendReference: String? = null
+    private var lastReduction: Pair<Long, Double>? = null
+    private var lastQualifyingTimeMs: Long? = null
+    private var lastQualifyingGear: Int? = null
+    private var qualifyingSamples = 0
+    var preferLearnedReference: Boolean = false
+        private set
 
     fun coverage() = PowerReferenceCoverage(
-        airflowCells.values.count { it.reference != null },
-        timingCells.values.count { it.reference != null },
+        (comparisonBaseline?.airflowCells ?: airflowCells).values.count { it.reference != null },
+        (comparisonBaseline?.timingCells ?: timingCells).values.count { it.reference != null },
     )
+
+    fun useComparisonBaseline(name: String, baseline: Snapshot) {
+        if (trendReference != name) {
+            recentReductions.clear()
+            recentTimingDeficits.clear()
+            lastTrendSampleMs = null
+            lastReduction = null
+        }
+        trendReference = name
+        referenceName = name
+        comparisonBaseline = baseline
+        preferLearnedReference = false
+    }
+
+    fun useLearnedBaseline() {
+        if (referenceName != null) {
+            recentReductions.clear()
+            recentTimingDeficits.clear()
+            lastTrendSampleMs = null
+            lastReduction = null
+        }
+        trendReference = null
+        referenceName = null
+        comparisonBaseline = null
+        preferLearnedReference = true
+    }
 
     fun reset() {
         airflowCells.clear()
@@ -78,6 +120,12 @@ class PowerLimitDetector {
         boostCells.clear()
         recentReductions.clear()
         recentTimingDeficits.clear()
+        lastTrendSampleMs = null
+        lastReduction = null
+        previousManifoldKpa = null
+        lastQualifyingTimeMs = null
+        lastQualifyingGear = null
+        qualifyingSamples = 0
     }
 
     fun observe(sample: PowerLimitSample, learn: Boolean): PowerLimitValues? {
@@ -85,15 +133,35 @@ class PowerLimitDetector {
         previousManifoldKpa = sample.manifoldKpa
         val longTerm = longTermMedian(recentReductions)
         val longTiming = longTermMedian(recentTimingDeficits)
+        val actualThrottle = sample.actualThrottlePercent ?: sample.targetThrottlePercent
         val throttleReduction =
-            if (sample.pedalPercent >= 80.0) (sample.pedalPercent - sample.targetThrottlePercent).coerceAtLeast(0.0) else 0.0
+            if (sample.pedalPercent >= 80.0) (sample.pedalPercent - actualThrottle).coerceAtLeast(0.0) else 0.0
+        val held = lastReduction?.takeIf { sample.timestampMs - it.first in 0..HOLD_MS }
+        val heldAge = held?.let { (sample.timestampMs - it.first) / 1000 }
         if (sample.pedalPercent < DEMAND_PEDAL) {
-            return PowerLimitValues(0.0, longTerm, throttleReductionPercent = throttleReduction, longTermTimingDeficitDegrees = longTiming, referenceChanged = false)
+            qualifyingSamples = 0
+            return PowerLimitValues(
+                held?.second, longTerm, throttleReductionPercent = throttleReduction,
+                longTermTimingDeficitDegrees = longTiming,
+                reductionHeldAgeSeconds = heldAge,
+                referenceChanged = false,
+            )
         }
-        if (sample.gear !in 2..6 || sample.rpm !in 1800.0..6500.0 || sample.speedKmh < 10) return null
+        if (sample.gear !in 2..6 || sample.rpm !in 1800.0..6500.0 || sample.speedKmh < 10) {
+            qualifyingSamples = 0
+            return PowerLimitValues(held?.second, longTerm, reductionHeldAgeSeconds = heldAge, referenceChanged = false)
+        }
 
-        val fullPedal = sample.pedalPercent >= 95.0 && sample.targetThrottlePercent >= 95.0 && !sample.fuelCut
+        val fullPedal = sample.pedalPercent >= 95.0 && sample.targetThrottlePercent >= 95.0 && actualThrottle >= 95.0 && !sample.fuelCut
         val boostEstablished = sample.manifoldKpa >= MIN_BOOST_KPA
+        val previousTime = lastQualifyingTimeMs
+        qualifyingSamples = if (fullPedal && boostEstablished) {
+            if (previousTime != null && sample.timestampMs - previousTime in 0..MAX_QUALIFYING_GAP_MS &&
+                lastQualifyingGear == sample.gear && kotlin.math.abs(manifoldRise) < SPOOL_RISE_KPA
+            ) qualifyingSamples + 1 else 1
+        } else 0
+        lastQualifyingTimeMs = sample.timestampMs
+        lastQualifyingGear = sample.gear
         val airflow = correctedAirflow(sample)
         val airflowKey = airflowCell(sample)
         val timingKey = timingCell(sample)
@@ -105,24 +173,44 @@ class PowerLimitDetector {
                 record(boostCells, airflowKey, sample.manifoldKpa, sample)
         }
 
-        // Turbo still spooling with the throttle open: lag, not a limit.
-        if (fullPedal && manifoldRise >= SPOOL_RISE_KPA) return null
+        if (!fullPedal || !boostEstablished) {
+            return PowerLimitValues(
+                held?.second, longTerm, throttleReductionPercent = throttleReduction,
+                longTermTimingDeficitDegrees = longTiming, reductionHeldAgeSeconds = heldAge,
+                referenceChanged = changed,
+            )
+        }
 
-        val airRatio = airflowCells[airflowKey]?.reference?.let { (airflow / it).coerceIn(0.0, 1.0) }
-        val timingDeficit = timingCells[timingKey]?.reference
+        if (qualifyingSamples < MIN_SETTLED_SAMPLES) {
+            return PowerLimitValues(held?.second, longTerm, reductionHeldAgeSeconds = heldAge, referenceChanged = changed)
+        }
+
+        val airRatio = (comparisonBaseline?.airflowCells ?: airflowCells)[airflowKey]?.reference?.let { (airflow / it).coerceIn(0.0, 1.0) }
+        val timingDeficit = (comparisonBaseline?.timingCells ?: timingCells)[timingKey]?.reference
             ?.let { max(0.0, it - sample.advanceDegrees) }
             ?.takeIf { boostEstablished && !sample.fuelCut }
-        if (airRatio == null && timingDeficit == null) {
-            return PowerLimitValues(null, longTerm, throttleReductionPercent = throttleReduction, longTermTimingDeficitDegrees = longTiming, referenceChanged = changed)
+        val boostDeficit = (comparisonBaseline?.boostCells ?: boostCells)[airflowKey]?.reference
+            ?.let { max(0.0, it - sample.manifoldKpa) }
+        if (airRatio == null) {
+            return PowerLimitValues(
+                held?.second, longTerm, throttleReductionPercent = throttleReduction,
+                timingDeficitDegrees = timingDeficit, longTermTimingDeficitDegrees = longTiming,
+                boostDeficitKpa = boostDeficit, reductionHeldAgeSeconds = heldAge, referenceChanged = changed,
+            )
         }
         val sparkEfficiency = (1.0 - SPARK_LOSS_PER_DEG2 * (timingDeficit ?: 0.0).let { it * it }).coerceAtLeast(0.0)
-        val reduction = 100.0 * (1.0 - (airRatio ?: 1.0) * sparkEfficiency)
+        val reduction = 100.0 * (1.0 - airRatio * sparkEfficiency)
 
         // Only settled full-pedal readings say what the car can deliver; part pedal and throttle cuts are short-term.
-        if (fullPedal && boostEstablished) {
+        val lastSampleMs = lastTrendSampleMs
+        if (qualifyingSamples >= MIN_SETTLED_SAMPLES &&
+            (lastSampleMs == null || sample.timestampMs < lastSampleMs || sample.timestampMs - lastSampleMs >= TREND_SAMPLE_INTERVAL_MS)
+        ) {
             remember(recentReductions, reduction)
             timingDeficit?.let { remember(recentTimingDeficits, it) }
+            lastTrendSampleMs = sample.timestampMs
         }
+        if (fullPedal && boostEstablished) lastReduction = sample.timestampMs to reduction
 
         return PowerLimitValues(
             reductionPercent = reduction,
@@ -131,6 +219,7 @@ class PowerLimitDetector {
             throttleReductionPercent = throttleReduction,
             timingDeficitDegrees = timingDeficit,
             longTermTimingDeficitDegrees = longTermMedian(recentTimingDeficits),
+            boostDeficitKpa = boostDeficit,
             referenceChanged = true,
         )
     }
@@ -138,6 +227,9 @@ class PowerLimitDetector {
     fun snapshot() = Snapshot(
         airflowCells.toMap(), timingCells.toMap(), boostCells.toMap(),
         recentReductions = recentReductions.toList(), recentTimingDeficits = recentTimingDeficits.toList(),
+        trendReference = trendReference,
+        trendSamplingVersion = 1,
+        preferLearnedReference = preferLearnedReference,
     )
 
     fun toJson(): String = json.encodeToString(Snapshot.serializer(), snapshot())
@@ -149,8 +241,12 @@ class PowerLimitDetector {
         airflowCells.putAll(snapshot.airflowCells)
         timingCells.putAll(snapshot.timingCells)
         boostCells.putAll(snapshot.boostCells)
-        snapshot.recentReductions.takeLast(LONG_TERM_SAMPLES).forEach(recentReductions::addLast)
-        snapshot.recentTimingDeficits.takeLast(LONG_TERM_SAMPLES).forEach(recentTimingDeficits::addLast)
+        if (snapshot.trendSamplingVersion == 1) {
+            snapshot.recentReductions.takeLast(LONG_TERM_SAMPLES).forEach(recentReductions::addLast)
+            snapshot.recentTimingDeficits.takeLast(LONG_TERM_SAMPLES).forEach(recentTimingDeficits::addLast)
+        }
+        trendReference = snapshot.trendReference
+        preferLearnedReference = snapshot.preferLearnedReference
     }
 
     private fun remember(buffer: ArrayDeque<Double>, value: Double) {
@@ -178,8 +274,11 @@ class PowerLimitDetector {
         const val TOP_VALUES = 3
         const val MIN_REFERENCE_SAMPLES = 8
         const val MIN_LONG_TERM_SAMPLES = 50
-        // Median of the last 100 settled full-pedal readings (~20-30 s of full throttle, kept across drives).
-        const val LONG_TERM_SAMPLES = 100
+        const val TREND_SAMPLE_INTERVAL_MS = 1_000L
+        const val MAX_QUALIFYING_GAP_MS = 1_500L
+        const val MIN_SETTLED_SAMPLES = 3
+        const val LONG_TERM_SAMPLES = 300
+        const val HOLD_MS = 60_000L
         const val MIN_BOOST_KPA = 180.0
         const val DEMAND_PEDAL = 90.0
         const val SPOOL_RISE_KPA = 8.0

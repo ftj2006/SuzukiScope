@@ -49,5 +49,18 @@ class GaugeScaleTest {
         assertEquals(-6400.0, niceScaleMin(-6400.0))
         assertEquals(100.0, niceScaleMin(100.0))
     }
+
+    @Test
+    fun historyRangeStartsAtGaugeLimitsAndExpandsForOutliers() {
+        assertEquals(0.0 to 6.0, historyGraphRange(0.0, 6.0, emptyList()))
+        assertEquals(0.0 to 6.0, historyGraphRange(0.0, 6.0, listOf(0.0, 1.0)))
+        val expanded = historyGraphRange(0.0, 6.0, listOf(-1.91, 7.81))
+        assertEquals(-2.0, expanded.first, 1e-9)
+        assertEquals(7.9, expanded.second, 1e-9)
+        val boost = historyGraphRange(-0.1, 1.8, listOf(1.81))
+        assertEquals(-0.1, boost.first, 1e-9)
+        assertEquals(1.9, boost.second, 1e-9)
+        assertEquals(0.0 to 6.0, historyGraphRange(0.0, 6.0, listOf(Double.NaN)))
+    }
 }
 

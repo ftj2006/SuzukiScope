@@ -44,6 +44,7 @@ fun DashboardScreen(
     val values by viewModel.values.collectAsState()
     val peaks by viewModel.peaks.collectAsState()
     val staleFields by viewModel.staleFields.collectAsState()
+    val heldAge by viewModel.powerReductionHeldAge.collectAsState()
     val isLogging by viewModel.isLogging.collectAsState()
 
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -96,7 +97,7 @@ fun DashboardScreen(
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
                 items(enabledFields, key = { it.id }) { field ->
                     Gauge(
-                        label = viewModel.gaugeLabel(field),
+                        label = viewModel.gaugeLabel(field, heldAge),
                         unit = field.unit,
                         value = values[field.id] ?: field.gaugeMin,
                         min = field.gaugeMin,
@@ -106,6 +107,7 @@ fun DashboardScreen(
                         criticalThreshold = field.criticalThreshold,
                         decimals = field.decimals,
                         stale = field.id in staleFields,
+                        available = field.derivedMetric == null || field.id in values,
                         shortPeak = { viewModel.markers.shortPeak(field.id) },
                         limitHit = { viewModel.markers.limitHit(field.id) },
                         modifier = Modifier.clickable { onOpenGraph(field.id) },
@@ -136,7 +138,7 @@ private fun VehicleRow(summary: com.suzukiscope.core.ecu.EcuTables.VehicleSummar
             val style = MaterialTheme.typography.bodySmall
             summary.engineStarts?.let { Text("Engine starts: %,d".format(it), style = style) }
             if (summary.learnedTrims.isNotEmpty()) {
-                Text("Learned fuel trims: " + summary.learnedTrims.joinToString(" / ") { "%+.1f%%".format(it) }, style = style)
+                Text("Possible fuel-learning values: " + summary.learnedTrims.joinToString(" / ") { "%+.1f%%".format(it) }, style = style)
             }
             Text(
                 "Latest stored fault: " + (summary.latestFault?.let { f ->

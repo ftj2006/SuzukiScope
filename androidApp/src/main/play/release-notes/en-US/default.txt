@@ -1,3 +1,4 @@
-- Tap a phone gauge for a full-screen landscape history graph
-- Try larger Android Auto history graphs across multiple tiles
-- Detect the transmission on connection and show MT or AT on the gear gauge
+- Android Auto graph: improved tile alignment, gauge scale and back button
+- Longer power-reduction trend and a reference from earlier booster runs
+- Read-only BCM and module snapshots with change comparison
+- Updated fuel-trim names and additional diagnostic fields

@@ -59,6 +59,7 @@ fun Gauge(
     decimals: Int? = null,
     /** No recent reading: drawn grey so a frozen feed isn't mistaken for a steady value. */
     stale: Boolean = false,
+    available: Boolean = true,
     /** Queried every frame, so the short-term peak can fall and the halo expire between readings. */
     shortPeak: () -> Double? = { null },
     limitHit: () -> LimitLevel? = { null },
@@ -145,7 +146,7 @@ fun Gauge(
                     else -> Color.White
                 }
                 Text(
-                    formatValue(value, decimals),
+                    if (available) formatValue(value, decimals) else "--",
                     // Tabular digits keep the number from shifting as individual digits change.
                     style = androidx.compose.material3.MaterialTheme.typography.headlineMedium
                         .copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),

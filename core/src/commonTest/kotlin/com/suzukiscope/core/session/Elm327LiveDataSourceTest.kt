@@ -180,6 +180,31 @@ class Elm327LiveDataSourceTest {
     }
 
     @Test
+    fun moduleFinderSendsOnlyReadRequestsAndKeepsPositiveReplies() = runTest {
+        val requests = mutableListOf<String>()
+        val transport = LoopbackTransport { bytes ->
+            val command = bytes.decodeToString().trim()
+            requests += command
+            (when {
+                command == "2108" -> "61080102030405"
+                command.startsWith("21") -> "7F2112"
+                else -> "OK"
+            } + "\r>").encodeToByteArray()
+        }
+        val source = Elm327LiveDataSource(transport, Elm327Protocol.CAN_11BIT_500K)
+        source.connect()
+        requests.clear()
+        val tables = source.probeModuleTables(0x271) { _, _ -> }
+        assertEquals(listOf(8), tables)
+        val snapshot = source.readModuleSnapshot(0x271, "A", tables) {}
+        assertEquals(listOf(8), snapshot.tables.keys.toList())
+        assertEquals(listOf(0x61, 0x08, 1, 2, 3, 4, 5), snapshot.tables.getValue(8).map { it.toInt() and 0xFF })
+        val diagnosticRequests = requests.filterNot { it.startsWith("AT", ignoreCase = true) }
+        kotlin.test.assertTrue(diagnosticRequests.isNotEmpty())
+        kotlin.test.assertTrue(diagnosticRequests.all { it.startsWith("21") && it.length == 4 })
+    }
+
+    @Test
     fun tableRetriesDoNotBackOff() = runTest {
         val source = Elm327LiveDataSource(canAdapter(mutableListOf()), Elm327Protocol.CAN_11BIT_500K)
         source.connect()

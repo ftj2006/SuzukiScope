@@ -146,6 +146,17 @@ class DashboardViewModel(
                 now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > STALE_MS
             }.map { it.id }.toSet()
             if (stale != _staleFields.value) _staleFields.value = stale
+            val powerId = "engine.power_reduction"
+            val powerAt = fieldReadingAtMs[powerId]
+            if (powerAt != null && powerId in _values.value && powerId in stale) {
+                val age = now - powerAt
+                if (age > com.suzukiscope.core.session.PowerLimitDetector.HOLD_MS) {
+                    _values.value = _values.value - powerId
+                    _powerReductionHeldAge.value = null
+                } else {
+                    _powerReductionHeldAge.value = (age / 1000).coerceAtLeast(0)
+                }
+            }
             kotlinx.coroutines.delay(250)
         }
     }
@@ -194,15 +205,24 @@ class DashboardViewModel(
     var powerReferenceSink: ((String) -> Unit)? = null
     private val _powerReferenceStatus = MutableStateFlow("Power reference: not connected")
     val powerReferenceStatus: StateFlow<String> = _powerReferenceStatus.asStateFlow()
+    private val _usingBoosterReference = MutableStateFlow<Boolean?>(null)
+    val usingBoosterReference: StateFlow<Boolean?> = _usingBoosterReference.asStateFlow()
     @Volatile private var currentVin: String? = null
 
     private val _transmission = MutableStateFlow<com.suzukiscope.core.field.Transmission?>(null)
     /** Detected at connect; null while not connected to a CAN vehicle. */
     val transmission: StateFlow<com.suzukiscope.core.field.Transmission?> = _transmission.asStateFlow()
 
+    private val _powerReductionHeldAge = MutableStateFlow<Long?>(null)
+    val powerReductionHeldAge: StateFlow<Long?> = _powerReductionHeldAge.asStateFlow()
+
     /** Gauge label, with the detected MT/AT tag on the gear gauge. */
-    fun gaugeLabel(field: com.suzukiscope.core.field.FieldDefinition): String =
-        _transmission.value?.takeIf { field.decode.gearRatios != null }?.let { "${field.label} ${it.tag}" } ?: field.label
+    fun gaugeLabel(field: com.suzukiscope.core.field.FieldDefinition, heldAgeSeconds: Long? = _powerReductionHeldAge.value, compact: Boolean = false): String =
+        when {
+            field.id == "engine.power_reduction" && heldAgeSeconds != null -> if (compact) "Held ${heldAgeSeconds}s" else "${field.label} (held ${heldAgeSeconds}s)"
+            field.decode.gearRatios != null -> _transmission.value?.let { "${field.label} ${it.tag}" } ?: field.label
+            else -> field.label
+        }
     // Without a VIN nothing is learned or compared, so another car's reference is never applied.
     private val unidentifiedDetector = com.suzukiscope.core.session.PowerLimitDetector()
     private var powerPersistJob: Job? = null
@@ -218,7 +238,18 @@ class DashboardViewModel(
         powerReferences.reset(vin)
         powerReferenceSink?.invoke(powerReferences.toJson())
         updatePowerReferenceStatus()
-        _fieldProbeStatus.value = "Power reference cleared for ${vin.take(11)}…; relearning from the next full-pedal pulls"
+        _fieldProbeStatus.value = "Learned reference cleared for ${vin.take(11)}…; the fixed historical reference, if present, is unchanged"
+    }
+
+    fun setBoosterReference(enabled: Boolean) {
+        val vin = currentVin ?: return
+        if (!powerReferences.hasBoosterReference(vin)) return
+        powerReferences.setBoosterReference(vin, enabled)
+        val derivedIds = fields.value.filter { it.derivedMetric != null }.map { it.id }.toSet()
+        _values.value = _values.value - derivedIds
+        _powerReductionHeldAge.value = null
+        powerReferenceSink?.invoke(powerReferences.toJson())
+        updatePowerReferenceStatus()
     }
 
     fun exportPowerReferences() {
@@ -233,11 +264,15 @@ class DashboardViewModel(
 
     private fun updatePowerReferenceStatus() {
         val vin = currentVin
+        _usingBoosterReference.value = vin?.takeIf { isUsingHardwareSource() && powerReferences.hasBoosterReference(it) }
+            ?.let { powerReferences.detectorFor(it).referenceName != null }
         _powerReferenceStatus.value = when {
             !isUsingHardwareSource() -> "Power reference: not connected (${powerReferences.vehicleCount()} vehicle(s) stored)"
             vin == null -> "Power reference: VIN not read, so nothing is learned or compared"
-            else -> powerReferences.detectorFor(vin).coverage().let {
-                "Power reference ${vin.take(11)}…: ${it.airflowCells} airflow and ${it.timingCells} timing cells ready; learning"
+            else -> powerReferences.detectorFor(vin).let { detector ->
+                val coverage = detector.coverage()
+                val name = detector.referenceName ?: "learned"
+                "Power reference ${vin.take(11)}…: $name; ${coverage.airflowCells} airflow and ${coverage.timingCells} timing cells ready"
             }
         }
     }
@@ -265,11 +300,13 @@ class DashboardViewModel(
             fuelCut = u(138) and 1 == 1,
             chargeAirTempC = u(147) - 40.0,
             baroKpa = u(46).toDouble(),
+            actualThrottlePercent = u(66) / 2.55,
         )
         val vin = currentVin
         val detector = vin?.let { powerReferences.detectorFor(it) } ?: unidentifiedDetector
         val result = detector.observe(sample, learn = vin != null)
         if (result?.referenceChanged == true) schedulePowerPersist()
+        _powerReductionHeldAge.value = result?.reductionHeldAgeSeconds
         for (field in derived) {
             val value = when (field.derivedMetric) {
                 com.suzukiscope.core.field.DerivedMetric.POWER_REDUCTION -> result?.reductionPercent
@@ -278,8 +315,14 @@ class DashboardViewModel(
                 com.suzukiscope.core.field.DerivedMetric.THROTTLE_REDUCTION -> result?.throttleReductionPercent
                 com.suzukiscope.core.field.DerivedMetric.TIMING_DEFICIT_SHORT -> result?.timingDeficitDegrees
                 com.suzukiscope.core.field.DerivedMetric.TIMING_DEFICIT_LONG -> result?.longTermTimingDeficitDegrees
+                com.suzukiscope.core.field.DerivedMetric.BOOST_DEFICIT -> result?.boostDeficitKpa
                 null -> null
-            } ?: continue
+            }
+            if (value == null) {
+                if (field.derivedMetric == com.suzukiscope.core.field.DerivedMetric.POWER_REDUCTION) _values.value = _values.value - field.id
+                continue
+            }
+            if (field.derivedMetric == com.suzukiscope.core.field.DerivedMetric.POWER_REDUCTION && result?.reductionHeldAgeSeconds != null) continue
             handleReading(Reading(field.id, timeMs, value))
         }
     }
@@ -485,6 +528,10 @@ class DashboardViewModel(
     /** Swaps the live-data backend (e.g. simulated -> real ELM327 hardware); [startPolling] null = keep polling if it was. */
     fun useSource(newSource: LiveDataSource, startPolling: Boolean? = null) {
         val wasRunning = pollJob != null
+        moduleJob?.cancel()
+        moduleSequence.clear()
+        moduleTables.clear()
+        _moduleStages.value = emptySet()
         stop()
         (source as? Elm327LiveDataSource)?.stopKeepAlive()
         (source as? Elm327LiveDataSource)?.onRawReply = null
@@ -495,6 +542,7 @@ class DashboardViewModel(
         (newSource as? Elm327LiveDataSource)?.ioLog?.let { currentIoLog = it }
         currentVin = (newSource as? Elm327LiveDataSource)?.vin
         _transmission.value = (newSource as? Elm327LiveDataSource)?.transmission
+        _powerReductionHeldAge.value = null
         updatePowerReferenceStatus()
         _values.value = emptyMap()
         _peaks.value = emptyMap()
@@ -730,6 +778,83 @@ class DashboardViewModel(
         "ECU snapshot saved as $file in Documents/SuzukiScope"
     }
 
+    private val _moduleIndex = MutableStateFlow(0)
+    val moduleIndex: StateFlow<Int> = _moduleIndex.asStateFlow()
+    private val _moduleStages = MutableStateFlow<Set<String>>(emptySet())
+    val moduleStages: StateFlow<Set<String>> = _moduleStages.asStateFlow()
+    private val _moduleBusy = MutableStateFlow(false)
+    val moduleBusy: StateFlow<Boolean> = _moduleBusy.asStateFlow()
+    private val moduleSequence = com.suzukiscope.core.ecu.ModuleSnapshotSequence()
+    private val moduleTables = HashMap<Int, List<Int>>()
+    private var moduleJob: Job? = null
+
+    fun selectModule(index: Int) {
+        if (_moduleBusy.value || index !in com.suzukiscope.core.ecu.KnownModules.ALL.indices || index == _moduleIndex.value) return
+        _moduleIndex.value = index
+        moduleSequence.clear()
+        _moduleStages.value = emptySet()
+    }
+
+    fun clearModuleSnapshots() {
+        if (_moduleBusy.value) return
+        moduleSequence.clear()
+        _moduleStages.value = emptySet()
+        _fieldProbeStatus.value = "Module snapshots cleared"
+    }
+
+    fun startModuleSnapshot(role: String) {
+        if (moduleJob?.isActive == true || role !in setOf("A", "B", "C")) return
+        moduleJob = scope.launch { captureModuleSnapshot(role) }
+    }
+
+    fun cancelModuleSnapshot() {
+        moduleJob?.cancel()
+    }
+
+    private suspend fun captureModuleSnapshot(role: String) {
+        _moduleBusy.value = true
+        try {
+            withPollingPaused("Module snapshot") { liveSource, progress ->
+                check(role == "A" || "A" in moduleSequence.stages) { "Take baseline A first" }
+                check(role != "C" || "B" in moduleSequence.stages) { "Take baseline B first" }
+                val module = com.suzukiscope.core.ecu.KnownModules.ALL[_moduleIndex.value]
+                val tables = moduleTables[module.canId] ?: liveSource.probeModuleTables(module.canId) { index, total ->
+                    progress("Finding ${module.name} tables $index/$total")
+                }.also { found -> if (found.isNotEmpty()) moduleTables[module.canId] = found }
+                check(source === liveSource) { "Connection changed; start again" }
+                check(tables.isNotEmpty()) { "${module.name} answered no 21 xx tables" }
+                val snapshot = liveSource.readModuleSnapshot(module.canId, role, tables, progress)
+                check(source === liveSource) { "Connection changed; start again" }
+                val report = moduleSequence.add(snapshot)
+                _moduleStages.value = moduleSequence.stages
+                val hexId = module.canId.toString(16).uppercase().padStart(3, '0')
+                val id = newSessionId()
+                val file = "pj-suzukiscope-module-$hexId-$role-$id.txt"
+                val exports = mutableListOf(ExportFile(file, snapshot.toText()))
+                val reportFile = "pj-suzukiscope-module-$hexId-report-$id.txt"
+                if (report != null) exports += ExportFile(reportFile, com.suzukiscope.core.ecu.ChangeFinder.toText(report))
+                exportSink(exports)
+                logConnectionEvent("Module snapshot $role saved as $file (${snapshot.tables.size}/${tables.size} tables)")
+                if (report != null) {
+                    val summary = when {
+                        report.comparedBytes == 0 -> "no comparable table data"
+                        report.comparedBytes == report.volatileBytes -> "no stable bytes to compare"
+                        report.changes.size > com.suzukiscope.core.ecu.ChangeFinder.NOISY_THRESHOLD -> "${report.changes.size} candidate bytes; comparison is noisy"
+                        else -> "${report.changes.size} candidate byte(s)"
+                    }
+                    "Saved $file and $reportFile: $summary, ${report.skippedTables.size} table(s) skipped"
+                } else {
+                    "Saved $file (${snapshot.tables.size}/${tables.size} tables)"
+                }
+            }
+        } catch (error: CancellationException) {
+            _fieldProbeStatus.value = "Module snapshot cancelled"
+            throw error
+        } finally {
+            _moduleBusy.value = false
+        }
+    }
+
     // Engine ECU tables from the latest snapshot, kept across restarts via [ecuTablesSink].
     private val _ecuTables = MutableStateFlow<Map<Int, ByteArray>>(emptyMap())
     val ecuTables: StateFlow<Map<Int, ByteArray>> = _ecuTables.asStateFlow()
@@ -774,6 +899,7 @@ class DashboardViewModel(
      * [block] calls its heartbeat after each request so the reconnect watchdog doesn't see a stall.
      */
     suspend fun withBusPaused(block: suspend (heartbeat: () -> Unit) -> Unit) {
+        check(!diagnosticsInProgress) { "Another diagnostic task is already running" }
         val wasRunning = pollJob != null
         val current = source
         diagnosticsInProgress = true
@@ -793,6 +919,10 @@ class DashboardViewModel(
         requireCan: Boolean = true,
         block: suspend (Elm327LiveDataSource, (String) -> Unit) -> String,
     ) {
+        if (diagnosticsInProgress) {
+            _fieldProbeStatus.value = "Another diagnostic task is already running"
+            return
+        }
         val liveSource = source as? Elm327LiveDataSource
         if (liveSource == null || (requireCan && liveSource.protocol != Elm327Protocol.CAN_11BIT_500K)) {
             _fieldProbeStatus.value = if (requireCan) "Connect to the real adapter on CAN first" else "Connect to the real adapter first"

@@ -14,6 +14,8 @@ class PowerReferenceStore {
         /** Model/engine part of the VIN; the serial is left out. */
         val vinPrefix: String,
         val reference: PowerLimitDetector.Snapshot,
+        val comparisonReferenceName: String? = null,
+        val comparisonReference: PowerLimitDetector.Snapshot? = null,
     )
 
     @Serializable
@@ -23,17 +25,34 @@ class PowerReferenceStore {
         val airflowCell: String = "gear/rpm in ${PowerLimitDetector.AIRFLOW_RPM_BIN} rpm steps; also used for boost",
         val timingCell: String = "gear/rpm in ${PowerLimitDetector.TIMING_RPM_BIN} rpm steps/MAP in ${PowerLimitDetector.TIMING_MAP_BIN} kPa steps",
         val airflowCorrection: String = "g/s x sqrt((charge-air temp C + 273.15) / 298.15); no baro or humidity correction",
-        val learningRule: String = "held full pedal, target throttle >= 95%, MAP >= ${PowerLimitDetector.MIN_BOOST_KPA.toInt()} kPa, no fuel cut; " +
+        val learningRule: String = "full pedal, actual and target throttle >= 95%, MAP >= ${PowerLimitDetector.MIN_BOOST_KPA.toInt()} kPa, no fuel cut; " +
             "reference = 3rd-best of >= ${PowerLimitDetector.MIN_REFERENCE_SAMPLES} samples",
         val reduction: String = "100 x (1 - airflow/reference x (1 - ${PowerLimitDetector.SPARK_LOSS_PER_DEG2} x timing deficit^2)); " +
-            "long-term = median of the last ${PowerLimitDetector.LONG_TERM_SAMPLES} settled full-pedal readings",
+            "long-term = median of up to ${PowerLimitDetector.LONG_TERM_SAMPLES} settled full-pedal readings, at most one per second",
         val vehicles: List<ExportedVehicle>,
     )
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val detectors = LinkedHashMap<String, PowerLimitDetector>()
 
-    fun detectorFor(vin: String): PowerLimitDetector = detectors.getOrPut(vin) { PowerLimitDetector() }
+    fun detectorFor(vin: String): PowerLimitDetector = detectors.getOrPut(vin) { createDetector(vin) }
+
+    private fun createDetector(vin: String, snapshot: PowerLimitDetector.Snapshot? = null): PowerLimitDetector =
+        PowerLimitDetector().also { detector ->
+            snapshot?.let(detector::load)
+            if (hasBoosterReference(vin) && !detector.preferLearnedReference) {
+                detector.useComparisonBaseline(BoosterPowerReference.NAME, BoosterPowerReference.snapshot)
+            }
+        }
+
+    fun hasBoosterReference(vin: String): Boolean = anonymousId(vin) == BoosterPowerReference.VEHICLE_ID
+
+    fun setBoosterReference(vin: String, enabled: Boolean) {
+        require(hasBoosterReference(vin))
+        val detector = detectorFor(vin)
+        if (enabled) detector.useComparisonBaseline(BoosterPowerReference.NAME, BoosterPowerReference.snapshot)
+        else detector.useLearnedBaseline()
+    }
 
     fun vehicleCount(): Int = detectors.size
 
@@ -44,14 +63,19 @@ class PowerReferenceStore {
     fun loadJson(text: String) {
         val saved = json.decodeFromString(Saved.serializer(), text)
         detectors.clear()
-        saved.vehicles.forEach { (vin, snapshot) -> detectors[vin] = PowerLimitDetector().also { it.load(snapshot) } }
+        saved.vehicles.forEach { (vin, snapshot) -> detectors[vin] = createDetector(vin, snapshot) }
     }
 
     fun exportJson(nowMs: Long): String = json.encodeToString(
         Export.serializer(),
         Export(
             exportedAtMs = nowMs,
-            vehicles = detectors.map { (vin, detector) -> ExportedVehicle(anonymousId(vin), vin.take(11), detector.snapshot()) },
+            vehicles = detectors.map { (vin, detector) ->
+                ExportedVehicle(
+                    anonymousId(vin), vin.take(11), detector.snapshot(), detector.referenceName,
+                    BoosterPowerReference.snapshot.takeIf { detector.referenceName == BoosterPowerReference.NAME },
+                )
+            },
         ),
     )
 

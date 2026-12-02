@@ -14,7 +14,7 @@ object EcuTables {
     data class VehicleSummary(
         val engineStarts: Int?,
         val odometerKm: Int?,
-        /** Learned (long-term) fuel trims in %, from the 21 35 pairs. */
+        /** Possible fuel-learning values in %, from the 21 35 pairs. */
         val learnedTrims: List<Double>,
         val latestFault: FaultEntry?,
     )

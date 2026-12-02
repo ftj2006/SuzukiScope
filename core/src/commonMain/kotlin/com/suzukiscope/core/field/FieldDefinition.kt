@@ -60,6 +60,7 @@ enum class DerivedMetric {
     THROTTLE_REDUCTION,
     TIMING_DEFICIT_SHORT,
     TIMING_DEFICIT_LONG,
+    BOOST_DEFICIT,
 }
 
 @Serializable

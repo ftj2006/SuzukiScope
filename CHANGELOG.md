@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.22-alpha (87)
+- Android Auto history graphs use gauge scales, adjusted tile spacing and a back button; phone graphs also use gauge scales.
+- Power-reduction estimates retain a longer qualifying-sample trend and use the earlier booster-run reference for the identified vehicle.
+- Add read-only module snapshots and change comparison for BCM, instrument cluster, power steering and combination switch.
+- Update fuel-trim labels and add selected diagnostic fields from MotorData; unconfirmed additions remain disabled by default.
+
 ## 1.6.21-alpha (86)
 - Tap a phone gauge to view its recent history in a full-screen landscape graph.
 - Android Auto: try a larger history graph across two rows of tiles.

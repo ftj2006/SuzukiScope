@@ -64,3 +64,12 @@ fun niceScaleMin(value: Double): Double {
     val step = 10.0.pow(floor(log10(magnitude)) - 1)
     return floor(value / step) * step
 }
+
+fun historyGraphRange(gaugeMin: Double, gaugeMax: Double, values: List<Double>): Pair<Double, Double> {
+    val finiteValues = values.filter { it.isFinite() }
+    val observedMin = finiteValues.minOrNull() ?: gaugeMin
+    val observedMax = finiteValues.maxOrNull() ?: gaugeMax
+    val low = if (observedMin < gaugeMin) niceScaleMin(observedMin) else gaugeMin
+    val high = if (observedMax > gaugeMax) niceScaleMax(observedMax) else gaugeMax
+    return low to if (high > low) high else low + 1.0
+}

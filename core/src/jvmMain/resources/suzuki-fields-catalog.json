@@ -22,11 +22,18 @@
     },
     "enabled": false,
     "sourceClass": "com.malykh.szviewer.common.sdlmod.data.local.abs.ABS_CAN_00_Local$",
-    "verified": true
+    "verified": true,
+    "motordataDecode": {
+      "skipBytes": 15,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 0.0803337306317044,
+      "offset": 0
+    }
   },
   {
     "id": "abs.can.00.steering_angle_offset_p14",
-    "label": "Steering angle offset",
+    "label": "Steering position sensor",
     "unit": "degreeAngle",
     "request": {
       "targetAddress": 609,
@@ -101,7 +108,7 @@
   },
   {
     "id": "abs.can.00.g_sensor_lateral_p18",
-    "label": "G sensor (lateral)",
+    "label": "Lateral acceleration",
     "unit": "G",
     "request": {
       "targetAddress": 609,
@@ -126,7 +133,7 @@
   },
   {
     "id": "abs.can.00.yaw_rate_sensor_p19",
-    "label": "Yaw rate sensor",
+    "label": "Yaw rate",
     "unit": "degreeS",
     "request": {
       "targetAddress": 609,
@@ -5873,7 +5880,7 @@
   },
   {
     "id": "engine.can.00.target_fuel_rail_pressure_p30",
-    "label": "Target fuel rail pressure",
+    "label": "Fuel rail pressure - target value",
     "unit": "kpa",
     "request": {
       "targetAddress": 2016,
@@ -5898,7 +5905,7 @@
   },
   {
     "id": "engine.can.00.calculated_load_value_p34",
-    "label": "Calculated load value",
+    "label": "Engine load - calculated value",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -5948,7 +5955,7 @@
   },
   {
     "id": "engine.can.00.evap_canister_purge_value_p45",
-    "label": "EVAP Canister purge value",
+    "label": "EVAP purge solenoid valve",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -5998,7 +6005,7 @@
   },
   {
     "id": "engine.can.00.wastegate_valve_p47",
-    "label": "Wastegate valve",
+    "label": "WGT control valve",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6049,7 +6056,14 @@
     },
     "enabled": false,
     "sourceClass": "com.malykh.szviewer.common.sdlmod.data.local.engine.Engine_CAN_00_Local$",
-    "verified": true
+    "verified": true,
+    "motordataDecode": {
+      "skipBytes": 51,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 0.35294117647058826,
+      "offset": -45.18
+    }
   },
   {
     "id": "engine.can.00.vvt_ex_bank_1_diff_target_actual_p52",
@@ -6103,7 +6117,7 @@
   },
   {
     "id": "engine.can.00.isc_iac_control_throttle_p58",
-    "label": "ISC/IAC control throttle",
+    "label": "Throttle - idle position",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6128,7 +6142,7 @@
   },
   {
     "id": "engine.can.00.main_throttle_sensor_p59",
-    "label": "Main throttle sensor",
+    "label": "Throttle position sensor 1 - voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6153,7 +6167,7 @@
   },
   {
     "id": "engine.can.00.assistant_throttle_sensor_p60",
-    "label": "Assistant throttle sensor",
+    "label": "Throttle position sensor 2 - voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6178,7 +6192,7 @@
   },
   {
     "id": "engine.can.00.main_accelerator_sensor_p61",
-    "label": "Main accelerator sensor",
+    "label": "Accelerator pedal position sensor 1 - voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6203,7 +6217,7 @@
   },
   {
     "id": "engine.can.00.assistant_accelerator_sensor_p62",
-    "label": "Assistant accelerator sensor",
+    "label": "Accelerator pedal position sensor 2 - voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6228,7 +6242,7 @@
   },
   {
     "id": "engine.can.00.target_throttle_position_p65",
-    "label": "Target throttle position",
+    "label": "Throttle - target position",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6278,7 +6292,7 @@
   },
   {
     "id": "engine.can.00.refrigerant_pressure_p100",
-    "label": "Refrigerant pressure",
+    "label": "A/C pressure",
     "unit": "kpa",
     "request": {
       "targetAddress": 2016,
@@ -6353,7 +6367,7 @@
   },
   {
     "id": "engine.can.00.generator_field_monitor_duty_p103",
-    "label": "Generator field monitor duty",
+    "label": "Generator - duty ratio",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6478,7 +6492,7 @@
   },
   {
     "id": "engine.can.00.generator_regulator_voltage_com_p120",
-    "label": "Generator regulator voltage (com)",
+    "label": "Generator - regulator voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6559,7 +6573,7 @@
   },
   {
     "id": "engine.can.00.oil_temp_p8",
-    "label": "Oil Temp",
+    "label": "Engine oil temperature",
     "unit": "celsius",
     "request": {
       "targetAddress": 2016,
@@ -6584,7 +6598,7 @@
   },
   {
     "id": "engine.can.00.bank_1_p17",
-    "label": "Unconfirmed: Bank 1 channel A, possible short-term trim (byte 17)",
+    "label": "Short term fuel trim",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6616,7 +6630,7 @@
   },
   {
     "id": "engine.can.00.bank_1_p18",
-    "label": "Unconfirmed: Bank 1 channel B, possible long-term trim (byte 18)",
+    "label": "Long term fuel trim",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6647,7 +6661,7 @@
   },
   {
     "id": "engine.can.00.bank_1_p21",
-    "label": "Unconfirmed: Bank 1 channel C, possible long-term trim (byte 21)",
+    "label": "Fuel trim - total",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6774,11 +6788,18 @@
     },
     "enabled": false,
     "sourceClass": "com.malykh.szviewer.common.sdlmod.data.local.engine.Engine_CAN_00_Local$",
-    "verified": true
+    "verified": true,
+    "motordataDecode": {
+      "skipBytes": 25,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 0.255859375,
+      "offset": 0.14
+    }
   },
   {
     "id": "engine.can.00.advance_angle_p27",
-    "label": "Advance Angle",
+    "label": "Timing advance",
     "unit": "degreeAngle",
     "request": {
       "targetAddress": 2016,
@@ -6803,7 +6824,7 @@
   },
   {
     "id": "engine.can.00.engine_rpm_p35",
-    "label": "Engine Rpm",
+    "label": "Engine speed",
     "unit": "rpm",
     "request": {
       "targetAddress": 2016,
@@ -6859,7 +6880,7 @@
   },
   {
     "id": "engine.can.00.speed_p40",
-    "label": "Speed",
+    "label": "Vehicle speed",
     "unit": "kmh",
     "request": {
       "targetAddress": 2016,
@@ -6884,7 +6905,7 @@
   },
   {
     "id": "engine.can.00.abs_pressure_p41",
-    "label": "Abs Pressure",
+    "label": "Intake manifold absolute pressure",
     "unit": "kpa",
     "request": {
       "targetAddress": 2016,
@@ -6909,7 +6930,7 @@
   },
   {
     "id": "engine.can.00.engine_temp_p42",
-    "label": "Engine Temp",
+    "label": "Engine coolant temperature",
     "unit": "celsius",
     "request": {
       "targetAddress": 2016,
@@ -6934,7 +6955,7 @@
   },
   {
     "id": "engine.can.00.intake_temp_p43",
-    "label": "Intake Temp",
+    "label": "Intake air temperature",
     "unit": "celsius",
     "request": {
       "targetAddress": 2016,
@@ -6959,7 +6980,7 @@
   },
   {
     "id": "engine.can.00.bar_pressure_p44",
-    "label": "Bar Pressure",
+    "label": "Barometric pressure",
     "unit": "kpa",
     "request": {
       "targetAddress": 2016,
@@ -6984,7 +7005,7 @@
   },
   {
     "id": "engine.can.00.throttle_p64",
-    "label": "Throttle",
+    "label": "Throttle - actual position",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -7087,7 +7108,7 @@
   },
   {
     "id": "engine.can.00.voltage_p97",
-    "label": "Voltage",
+    "label": "Battery voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -7112,7 +7133,7 @@
   },
   {
     "id": "engine.can.00.fuel_level_p99",
-    "label": "Fuel Level",
+    "label": "Fuel tank level",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -14762,7 +14783,7 @@
   },
   {
     "id": "engine.can.00.acceleration_pedal_position_p63",
-    "label": "Acceleration pedal position",
+    "label": "Accelerator pedal position",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -14785,7 +14806,7 @@
     "gaugeMax": 100.0,
     "enabled": false,
     "sourceClass": "szviewer:uaz",
-    "verified": false
+    "verified": true
   },
   {
     "id": "engine.can.00.brake_booster_sensor_information_p123b0",
@@ -17723,7 +17744,7 @@
     "gaugeMax": 20.0,
     "enabled": false,
     "sourceClass": "szviewer:g1s",
-    "verified": false
+    "verified": true
   },
   {
     "id": "abs.can.00.engine_speed_p22",
@@ -17750,7 +17771,7 @@
     "gaugeMax": 16383.75,
     "enabled": false,
     "sourceClass": "szviewer:g1s",
-    "verified": false
+    "verified": true
   },
   {
     "id": "hvac.can.08.engine_speed_p14",
@@ -25737,5 +25758,516 @@
     "enabled": false,
     "verified": false,
     "sourceClass": "derived: weekend log analysis; meaning unconfirmed"
+  },
+  {
+    "id": "engine.can.00.brake_switch_p125b0",
+    "label": "Unconfirmed: Brake switch",
+    "unit": "",
+    "request": {
+      "targetAddress": 2016,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 127,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 0,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "engine.can.00.electric_load_p125b2",
+    "label": "Unconfirmed: Electric load",
+    "unit": "",
+    "request": {
+      "targetAddress": 2016,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 127,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 2,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "engine.can.00.pnp_signal_p127b1",
+    "label": "Unconfirmed: PNP signal",
+    "unit": "",
+    "request": {
+      "targetAddress": 2016,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 129,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 1,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "engine.can.00.res_acc_switch_cruise_control_p131b1",
+    "label": "Unconfirmed: RES/ACC switch (cruise control)",
+    "unit": "",
+    "request": {
+      "targetAddress": 2016,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 133,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 1,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "engine.can.00.set_coast_switch_cruise_control_p131b3",
+    "label": "Unconfirmed: SET/COAST switch (cruise control)",
+    "unit": "",
+    "request": {
+      "targetAddress": 2016,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 133,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 3,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "engine.can.00.on_off_switch_cruise_control_p131b6",
+    "label": "Unconfirmed: ON/OFF switch (cruise control)",
+    "unit": "",
+    "request": {
+      "targetAddress": 2016,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 133,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 6,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.brake_switch_p24",
+    "label": "Unconfirmed: Brake switch",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 26,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.stability_control_p40b0",
+    "label": "Unconfirmed: Stability control",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 42,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 0,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.abs_solenoid_fr_out_p43b0",
+    "label": "Unconfirmed: ABS solenoid (FR-OUT)",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 0,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.abs_solenoid_fl_in_p43b1",
+    "label": "Unconfirmed: ABS solenoid (FL-IN)",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 1,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.abs_solenoid_fl_out_p43b2",
+    "label": "Unconfirmed: ABS solenoid (FL-OUT)",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 2,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.abs_solenoid_rr_in_p43b3",
+    "label": "Unconfirmed: ABS solenoid (RR-IN)",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 3,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.abs_solenoid_rr_out_p43b4",
+    "label": "Unconfirmed: ABS solenoid (RR-OUT)",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 4,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.abs_solenoid_rl_in_p43b5",
+    "label": "Unconfirmed: ABS solenoid (RL-IN)",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 5,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.abs_solenoid_rl_out_p43b6",
+    "label": "Unconfirmed: ABS solenoid (RL-OUT)",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 6,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.cut_solenoid_1_p43b7",
+    "label": "Unconfirmed: Cut solenoid 1",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 45,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 7,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.solenoid_valve_relay_p44b0",
+    "label": "Unconfirmed: Solenoid valve relay",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 46,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 0,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.hill_hold_control_p44b7",
+    "label": "Unconfirmed: Hill Hold - control",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 46,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 7,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
+  },
+  {
+    "id": "abs.can.00.ipc_communication_state_p46b0",
+    "label": "Unconfirmed: IPC communication - state",
+    "unit": "",
+    "request": {
+      "targetAddress": 609,
+      "isFunctionalAddress": false,
+      "mode": 33,
+      "params": [
+        0
+      ],
+      "responsePrefixBytes": 0,
+      "responseSuffixBytes": 0
+    },
+    "decode": {
+      "skipBytes": 48,
+      "byteLength": 1,
+      "signed": false,
+      "scale": 1,
+      "offset": 0,
+      "bit": 0,
+      "bitCount": 1
+    },
+    "enabled": false,
+    "source": "motordata",
+    "verified": false
   }
 ]

@@ -1,5 +1,6 @@
 package com.suzukiscope.android.auto
 
+import androidx.activity.OnBackPressedCallback
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.constraints.ConstraintManager
@@ -67,8 +68,14 @@ internal fun centredSlots(count: Int, columns: Int): List<Int?> {
  */
 class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     private var graphFieldId by mutableStateOf<String?>(null)
+    private val graphBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            showGraph(null)
+        }
+    }
 
     init {
+        carContext.onBackPressedDispatcher.addCallback(this, graphBackCallback)
         // Car head unit resolution/density varies a lot and isn't knowable from a photo of the
         // screen, so log it once per connection to size the grid layout from real numbers instead
         // of guessing — see Documents/SuzukiScope/Debug/android-auto-crash.log on the phone.
@@ -131,6 +138,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         launch { AppState.dashboardViewModel.autoLayout.collect { dirty = true } }
                         launch { AppState.dashboardViewModel.peaks.collect { dirty = true } }
                         launch { AppState.dashboardViewModel.staleFields.collect { dirty = true } }
+                        launch { AppState.dashboardViewModel.powerReductionHeldAge.collect { dirty = true } }
                         launch { AppState.dashboardViewModel.isLogging.collect { dirty = true } }
                         launch {
                             AppState.recordingSaved.collect { path ->
@@ -177,6 +185,10 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun buildTemplate(): Template {
         val fields = AppState.dashboardViewModel.fields.value.filter { it.enabled }
+        if (graphFieldId != null && fields.none { it.id == graphFieldId }) {
+            graphFieldId = null
+            graphBackCallback.isEnabled = false
+        }
         val values = AppState.dashboardViewModel.values.value
         val peaks = AppState.dashboardViewModel.peaks.value
         val staleFields = AppState.dashboardViewModel.staleFields.value
@@ -192,9 +204,9 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 // No title (optional since car-app 1.7): the label is baked into the GaugeIcon bitmap.
                 .setImage(
                     if (graphFieldId == field.id) {
-                        GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now)
+                        GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
                     } else GaugeIcon.render(
-                        AppState.dashboardViewModel.gaugeLabel(field),
+                        AppState.dashboardViewModel.gaugeLabel(field, compact = true),
                         field.unit,
                         shownValue(field, values[field.id]),
                         field.gaugeMin,
@@ -206,12 +218,12 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         field.id in staleFields,
                         markers.shortPeak(field.id, now),
                         markers.limitHit(field.id, now),
+                        available = field.derivedMetric == null || field.id in values,
                     ),
                     GridItem.IMAGE_TYPE_LARGE,
                 )
                 .setOnClickListener {
-                    graphFieldId = if (graphFieldId == field.id) null else field.id
-                    invalidate()
+                    showGraph(if (graphFieldId == field.id) null else field.id)
                 }
                 .build()
         }
@@ -282,7 +294,9 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                     }
                 }
                 .setSingleList(itemListBuilder.build())
-                .apply { fabs.forEach { addAction(it) } }
+                .apply {
+                    if (graphFieldId != null) addAction(graphBackAction()) else fabs.forEach { addAction(it) }
+                }
                 .build()
         }
 
@@ -305,18 +319,27 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun TileSize.gridItemSize() = if (this == TileSize.EXTRA_LARGE) GridSection.ITEM_SIZE_EXTRA_LARGE else GridSection.ITEM_SIZE_LARGE
 
+    private fun showGraph(fieldId: String?) {
+        graphFieldId = fieldId
+        graphBackCallback.isEnabled = fieldId != null
+        invalidate()
+    }
+
+    private fun graphBackAction(): Action = Action.Builder()
+        .setIcon(CarIcon.BACK)
+        .setBackgroundColor(CarColor.SECONDARY)
+        .setOnClickListener { showGraph(null) }
+        .build()
+
     // Templates can't draw full screen for this app category, so one large graph is sliced across the dashboard's rows of tiles.
     private fun graphTemplate(
         field: com.suzukiscope.core.field.FieldDefinition,
         points: List<com.suzukiscope.core.log.Reading>,
         now: Long,
     ): Template {
-        val tiles = GaugeHistoryIcon.renderTiles(AppState.dashboardViewModel.gaugeLabel(field), points, field.unit, now, listOf(5, 5))
-        val close = OnClickListener {
-            graphFieldId = null
-            invalidate()
-        }
-        val builder = SectionedItemTemplate.Builder()
+        val tiles = GaugeHistoryIcon.renderTiles(AppState.dashboardViewModel.gaugeLabel(field), points, field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
+        val close = OnClickListener { showGraph(null) }
+        val builder = SectionedItemTemplate.Builder().addAction(graphBackAction())
         tiles.forEach { row ->
             builder.addSection(
                 GridSection.Builder()

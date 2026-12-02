@@ -1,6 +1,8 @@
 package com.suzukiscope.core.session
 
 import com.suzukiscope.core.ecu.EcuTables
+import com.suzukiscope.core.ecu.ModuleSnapshot
+import com.suzukiscope.core.ecu.ReadOnlyServices
 import com.suzukiscope.core.elm327.Elm327Client
 import com.suzukiscope.core.elm327.Elm327Protocol
 import com.suzukiscope.core.elm327.busProtocol
@@ -475,6 +477,49 @@ class Elm327LiveDataSource(
         ioLog.append(IoDirection.RECEIVED, "ECU IDENT\n" + ident.joinToString("\n"))
         val snapshot = buildSnapshot(results)
         return EcuSnapshot(snapshot.tables, snapshot.text + "\n\nECU %03X identification (KWP2000 service 1A)\n".format(ENGINE_ECU) + ident.joinToString("\n"))
+    }
+
+    suspend fun probeModuleTables(target: Int, onProgress: (index: Int, total: Int) -> Unit): List<Int> {
+        check(protocol == Elm327Protocol.CAN_11BIT_500K) { "Module probe needs a CAN connection" }
+        require(target in 0..0x7FF) { "Invalid CAN address" }
+        ioLog.append(IoDirection.RECEIVED, "MODULE PROBE start: %03X, 21 00-21 FF (read-only)".format(target))
+        val found = ArrayList<Int>()
+        for (id in 0x00..0xFF) {
+            onProgress(id + 1, 256)
+            if (readModuleTable(target, id, 800) != null) found += id
+            delay(30)
+        }
+        ioLog.append(IoDirection.RECEIVED, "MODULE PROBE %03X done: %d table(s)".format(target, found.size))
+        return found
+    }
+
+    suspend fun readModuleSnapshot(target: Int, label: String, tables: List<Int>, onProgress: (String) -> Unit): ModuleSnapshot {
+        check(protocol == Elm327Protocol.CAN_11BIT_500K) { "Module snapshot needs a CAN connection" }
+        require(target in 0..0x7FF && tables.all { it in 0..0xFF }) { "Invalid CAN address or table ID" }
+        val results = LinkedHashMap<Int, ByteArray>()
+        for ((index, id) in tables.withIndex()) {
+            onProgress("Reading %03X table %d/%d".format(target, index + 1, tables.size))
+            readModuleTable(target, id, 1500)?.let { results[id] = it }
+            delay(50)
+        }
+        ioLog.append(IoDirection.RECEIVED, "MODULE SNAPSHOT %03X '%s': %d/%d tables".format(target, label, results.size, tables.size))
+        return ModuleSnapshot(target, label, results)
+    }
+
+    private suspend fun readModuleTable(target: Int, id: Int, timeoutMs: Long): ByteArray? {
+        check(!client.transportBroken) { "Adapter connection lost during module read" }
+        ensureCanHeader(target)
+        val payload = byteArrayOf(0x21, id.toByte())
+        ReadOnlyServices.assertReadOnly(payload)
+        val answer = try {
+            client.requestHex(payload, timeoutMs, checkReply = true)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            check(!client.transportBroken) { "Adapter connection lost during module read" }
+            return null
+        }
+        return answer.takeIf { it.size >= 2 && it[0] == 0x61.toByte() && it[1] == id.toByte() }
     }
 
 

@@ -28,11 +28,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.suzukiscope.core.field.FieldDefinition
+import com.suzukiscope.core.field.historyGraphRange
 import com.suzukiscope.core.log.Reading
 import com.suzukiscope.core.session.currentTimeMillis
 import kotlinx.coroutines.delay
-import kotlin.math.abs
-import kotlin.math.max
 
 @Composable
 internal fun FullScreenHistoryGraph(
@@ -50,15 +49,9 @@ internal fun FullScreenHistoryGraph(
         }
     }
     val start = now - GRAPH_WINDOW_MS
-    val visible = points.filter { it.timestampMs in start..now }
+    val visible = points.filter { it.timestampMs in start..now && it.value.isFinite() }
     val values = visible.map { it.value }
-    val anchor = currentValue ?: values.lastOrNull() ?: field.gaugeMin
-    val dataMin = values.minOrNull() ?: anchor
-    val dataMax = values.maxOrNull() ?: anchor
-    val span = dataMax - dataMin
-    val padding = if (span > 0.0) span * 0.08 else max(abs(anchor) * 0.08, 1.0)
-    val low = dataMin - padding
-    val high = dataMax + padding
+    val (low, high) = historyGraphRange(field.gaugeMin, field.gaugeMax, values)
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val lineColor = MaterialTheme.colorScheme.primary

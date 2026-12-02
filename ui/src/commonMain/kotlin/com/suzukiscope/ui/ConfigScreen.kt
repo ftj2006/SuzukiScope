@@ -1,6 +1,7 @@
 package com.suzukiscope.ui
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,6 +89,11 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
     val rawRepliesEnabled by viewModel.rawRepliesEnabled.collectAsState()
     val fieldProbeStatus by viewModel.fieldProbeStatus.collectAsState()
     val powerReferenceStatus by viewModel.powerReferenceStatus.collectAsState()
+    val usingBoosterReference by viewModel.usingBoosterReference.collectAsState()
+    val moduleIndex by viewModel.moduleIndex.collectAsState()
+    val moduleStages by viewModel.moduleStages.collectAsState()
+    val moduleBusy by viewModel.moduleBusy.collectAsState()
+    var moduleMenuOpen by remember { mutableStateOf(false) }
     val noDataCount = busFields.count { it.verifiedNoData && !it.enabled }
 
     editingField?.let { field ->
@@ -190,12 +196,41 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                 ActionRow("Log the size and time of tables 21 00\u201321 FF", "Probe tables") {
                     viewModel.launch { probeEcuTables() }
                 }
+                SubHeading("Module settings finder (read-only)")
+                Text("Ignition on, engine off, doors closed", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(com.suzukiscope.core.ecu.KnownModules.ALL[moduleIndex].name, modifier = Modifier.weight(1f))
+                    Box {
+                        TextButton(onClick = { moduleMenuOpen = true }, enabled = !moduleBusy) { Text("Module") }
+                        DropdownMenu(expanded = moduleMenuOpen, onDismissRequest = { moduleMenuOpen = false }) {
+                            com.suzukiscope.core.ecu.KnownModules.ALL.forEachIndexed { index, module ->
+                                DropdownMenuItem(text = { Text(module.name) }, onClick = {
+                                    viewModel.selectModule(index)
+                                    moduleMenuOpen = false
+                                })
+                            }
+                        }
+                    }
+                }
+                ActionRow("Baseline A", "Capture", enabled = !moduleBusy) { viewModel.startModuleSnapshot("A") }
+                ActionRow("Baseline B (unchanged)", "Capture", enabled = !moduleBusy && "A" in moduleStages) { viewModel.startModuleSnapshot("B") }
+                ActionRow("Changed setting C", "Capture", enabled = !moduleBusy && "B" in moduleStages) { viewModel.startModuleSnapshot("C") }
+                if (moduleBusy) {
+                    TextButton(onClick = { viewModel.cancelModuleSnapshot() }) { Text("Cancel") }
+                } else {
+                    TextButton(onClick = { viewModel.clearModuleSnapshots() }, enabled = moduleStages.isNotEmpty()) { Text("Clear snapshots") }
+                }
                 SubHeading("Power reference (learned per vehicle on this phone)")
                 Text(powerReferenceStatus, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                usingBoosterReference?.let { usingBooster ->
+                    ActionRow(if (usingBooster) "Use the phone's learned reference" else "Use the 21 Nov booster reference", "Switch") {
+                        viewModel.setBoosterReference(!usingBooster)
+                    }
+                }
                 ActionRow("Share every vehicle's learned reference (VIN serials left out)", "Export") {
                     viewModel.exportPowerReferences()
                 }
-                ActionRow("Relearn this car after a tune or hardware change", "Reset") {
+                ActionRow("Clear learned values; fixed historical baseline remains", "Reset") {
                     viewModel.resetPowerReference()
                 }
             }

@@ -30,8 +30,9 @@ Catalogued fields that are constant `FF` on this car (not supported): 19, 20, 22
 
 | Offset | Catalogue label | Finding | Status |
 |---|---|---|---|
-| 17 | Bank 1 channel A | Behaves like a short-term fuel trim: moves −4.7…+1.6% around 0 in closed loop, held at exactly 0 in open loop (offset 15 = 4). | Likely |
-| 18, 21 | Bank 1 channel B / C | Slow values, −6…+4%, drift between sessions (median 0.8% on the highway, 2.3–3.1% on track). Consistent with long-term trims, but not proven. | Candidate |
+| 17 | Short-term fuel trim | Behaves like a short-term fuel trim: moves −4.7…+1.6% around 0 in closed loop, held at exactly 0 in open loop (offset 15 = 4). MotorData labels it short-term fuel trim. | Likely |
+| 18 | Long-term fuel trim | Slow value consistent with adaptation; MotorData labels it long-term fuel trim. Independent OBD PID 07 comparison remains outstanding. | Likely |
+| 21 | Total fuel trim | MotorData labels it total fuel trim. In closed loop with byte 17 non-zero, it is within one encoded step (0.78125%) of bytes 17 + 18 in 866/887 samples on the 1 Dec 15:42 manual run and 4,126/4,242 on the 18:43 automatic run. | Likely |
 | 147 | Boost pressure (absolute) | Pressure upstream of the throttle (charge pressure): equals MAP at full throttle, stays high when the throttle closes. | Confirmed |
 | 38–39 | Air flow (0.01 g/s) | 1.55–1.63 g/s at idle, 99–120 g/s at full pedal 3,000–5,500 RPM; usable as the power proxy. | Likely |
 | 47 | Wastegate valve | 90–98% while spooling, 55–65% holding boost, ≤ 35% when the ECU does not want boost (torque interventions, lift-off). Higher = more closed. | Likely |
