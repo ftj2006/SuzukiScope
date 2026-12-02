@@ -16,6 +16,9 @@ import androidx.car.app.model.GridTemplate
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.Template
 import androidx.core.graphics.drawable.IconCompat
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -63,6 +66,7 @@ internal fun centredSlots(count: Int, columns: Int): List<Int?> {
  * same app-wide AppState the phone Activity uses.
  */
 class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
+    private var graphFieldId by mutableStateOf<String?>(null)
 
     init {
         // Car head unit resolution/density varies a lot and isn't knowable from a photo of the
@@ -179,6 +183,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         val isLogging = AppState.dashboardViewModel.isLogging.value
         val isConnected = AppState.dashboardViewModel.isUsingHardwareSource()
         val markers = AppState.dashboardViewModel.markers
+        val timestampedHistory = AppState.dashboardViewModel.timestampedHistory.value
         val now = com.suzukiscope.core.session.currentTimeMillis()
 
         val itemListBuilder = ItemList.Builder()
@@ -186,8 +191,10 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             GridItem.Builder()
                 // No title (optional since car-app 1.7): the label is baked into the GaugeIcon bitmap.
                 .setImage(
-                    GaugeIcon.render(
-                        field.label,
+                    if (graphFieldId == field.id) {
+                        GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now)
+                    } else GaugeIcon.render(
+                        AppState.dashboardViewModel.gaugeLabel(field),
                         field.unit,
                         shownValue(field, values[field.id]),
                         field.gaugeMin,
@@ -203,8 +210,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                     GridItem.IMAGE_TYPE_LARGE,
                 )
                 .setOnClickListener {
-                    carContext.getCarService(androidx.car.app.ScreenManager::class.java)
-                        .push(GaugeHistoryScreen(carContext, field.id))
+                    graphFieldId = if (graphFieldId == field.id) null else field.id
+                    invalidate()
                 }
                 .build()
         }
@@ -246,13 +253,16 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             // The plain grid's largest tile leaves most of the screen empty with only a few gauges;
             // the sectioned grid (Car API 8) offers an extra-large tile size.
             if (carContext.carAppApiLevel >= 8 && fields.isNotEmpty()) {
+                fields.firstOrNull { it.id == graphFieldId }?.let { field ->
+                    return graphTemplate(field, timestampedHistory[field.id].orEmpty(), now)
+                }
                 // Rows and tile sizes come from the Config tab; each row is its own section, padded to its full width.
                 val builder = SectionedItemTemplate.Builder()
                     .setScrollStatePersistenceStrategy(SectionedItemTemplate.SCROLL_STATE_PRESERVE_INDEX)
                 for (row in AppState.dashboardViewModel.autoLayout.value.arrange(fields.map { Placement(it.autoRow, it.autoSlot) })) {
                     builder.addSection(
                         GridSection.Builder()
-                            .setItemSize(if (row.size == TileSize.EXTRA_LARGE) GridSection.ITEM_SIZE_EXTRA_LARGE else GridSection.ITEM_SIZE_LARGE)
+                            .setItemSize(row.size.gridItemSize())
                             .setItemImageShape(GridSection.ITEM_IMAGE_SHAPE_CIRCLE)
                             .setItems(row.slots.map { slot -> if (slot == null) blankItem() else gaugeItems[slot] })
                             .build(),
@@ -266,7 +276,11 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             // controls float over the grid instead, giving the gauges the full screen height.
             return GridTemplate.Builder()
                 .setItemSize(GridTemplate.ITEM_SIZE_LARGE)
-                .setItemImageShape(GridTemplate.ITEM_IMAGE_SHAPE_CIRCLE)
+                .apply {
+                    if (carContext.carAppApiLevel >= 8) {
+                        setItemImageShape(if (graphFieldId == null) GridTemplate.ITEM_IMAGE_SHAPE_CIRCLE else GridTemplate.ITEM_IMAGE_SHAPE_UNSET)
+                    }
+                }
                 .setSingleList(itemListBuilder.build())
                 .apply { fabs.forEach { addAction(it) } }
                 .build()
@@ -288,6 +302,32 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun blankItem(): GridItem = GridItem.Builder().setImage(GaugeIcon.blankIcon(), GridItem.IMAGE_TYPE_LARGE).build()
+
+    private fun TileSize.gridItemSize() = if (this == TileSize.EXTRA_LARGE) GridSection.ITEM_SIZE_EXTRA_LARGE else GridSection.ITEM_SIZE_LARGE
+
+    // Templates can't draw full screen for this app category, so one large graph is sliced across the dashboard's rows of tiles.
+    private fun graphTemplate(
+        field: com.suzukiscope.core.field.FieldDefinition,
+        points: List<com.suzukiscope.core.log.Reading>,
+        now: Long,
+    ): Template {
+        val tiles = GaugeHistoryIcon.renderTiles(AppState.dashboardViewModel.gaugeLabel(field), points, field.unit, now, listOf(5, 5))
+        val close = OnClickListener {
+            graphFieldId = null
+            invalidate()
+        }
+        val builder = SectionedItemTemplate.Builder()
+        tiles.forEach { row ->
+            builder.addSection(
+                GridSection.Builder()
+                    .setItemSize(GridSection.ITEM_SIZE_LARGE)
+                    .setItemImageShape(GridSection.ITEM_IMAGE_SHAPE_UNSET)
+                    .setItems(row.map { GridItem.Builder().setImage(it, GridItem.IMAGE_TYPE_LARGE).setOnClickListener(close).build() })
+                    .build(),
+            )
+        }
+        return builder.build()
+    }
 
     private val shownValues = HashMap<String, Double>()
 

@@ -7,6 +7,7 @@ import com.suzukiscope.core.elm327.busProtocol
 import com.suzukiscope.core.field.FieldCodec
 import com.suzukiscope.core.field.FieldDefinition
 import com.suzukiscope.core.field.OBD_MODE_CURRENT_DATA
+import com.suzukiscope.core.field.Transmission
 import com.suzukiscope.core.log.Elm327IoLog
 import com.suzukiscope.core.log.IoDirection
 import com.suzukiscope.core.log.describeError
@@ -113,7 +114,24 @@ class Elm327LiveDataSource(
         if (protocol == Elm327Protocol.CAN_11BIT_500K) {
             querySupportedPids()
             vin = readVin()
+            transmission = detectTransmission()
         }
+    }
+
+    /** MANUAL unless the TCM answered at connect; null until detected (e.g. K-Line, which has no TCM probe). */
+    var transmission: Transmission? = null
+        private set
+
+    // Only automatic cars have a TCM; its 21 05 table (selector sensors) is the one it answered on the AT car.
+    private suspend fun detectTransmission(): Transmission {
+        val automatic = runCatching {
+            ensureCanHeader(TCM)
+            val reply = client.requestHex(byteArrayOf(0x21, 0x05), 1000, checkReply = true)
+            reply.size >= 2 && reply[0] == 0x61.toByte() && reply[1] == 0x05.toByte()
+        }.getOrDefault(false)
+        val detected = if (automatic) Transmission.AUTOMATIC else Transmission.MANUAL
+        ioLog.append(IoDirection.RECEIVED, "transmission: ${detected.tag} (TCM ${if (automatic) "answered" else "did not answer"} 21 05)")
+        return detected
     }
 
     /** Engine ECU VIN read at connect (KWP2000 1A 90); null if the ECU didn't answer. */
@@ -311,7 +329,7 @@ class Elm327LiveDataSource(
             "Response too short to strip ${prefix + suffix} framing bytes: ${rawAnswer.size} bytes for field ${field.id}"
         }
         val dataPayload = rawAnswer.copyOfRange(prefix, rawAnswer.size - suffix)
-        return FieldCodec.decode(field.decode, dataPayload)
+        return FieldCodec.decode(field.decode, dataPayload, transmission ?: Transmission.MANUAL)
     }
 
     /**
@@ -509,6 +527,7 @@ class Elm327LiveDataSource(
 
     internal companion object {
         const val ENGINE_ECU = 0x7E0
+        const val TCM = 0x7E1
         // KWP2000 service 1A identifiers SZ Viewer reads; 87 (part number) selects its part-specific tables.
         val IDENTIFIERS = listOf(
             0x87 to "Part number", 0x90 to "VIN", 0x8A to "Supplier", 0x91 to "Hardware number",

@@ -175,7 +175,8 @@ class Elm327LiveDataSourceTest {
         val source = Elm327LiveDataSource(canAdapter(requests), Elm327Protocol.CAN_11BIT_500K)
         source.connect()
         repeat(20) { source.endCycle() }
-        assertEquals(0, requests.count { it.startsWith("21") })
+        assertEquals(listOf("2105"), requests.filter { it.startsWith("21") }) // TCM probe only
+        assertEquals(com.suzukiscope.core.field.Transmission.MANUAL, source.transmission)
     }
 
     @Test

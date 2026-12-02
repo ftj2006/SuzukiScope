@@ -1,8 +1,11 @@
 package com.suzukiscope.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Tune
@@ -13,10 +16,12 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.suzukiscope.core.field.FieldCatalogLoader
@@ -33,10 +38,18 @@ fun AppScreen(
     connectionBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onShareLogs: (() -> Unit)? = null,
+    fullScreenGraphFieldId: String? = null,
+    onOpenFullScreenGraph: (String) -> Unit = {},
+    onCloseFullScreenGraph: () -> Unit = {},
+    onLandscapeGraphChange: (Boolean) -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(0) }
     val fields by dashboardViewModel.fields.collectAsState()
     val ecuTables by dashboardViewModel.ecuTables.collectAsState()
+    val graphField = fullScreenGraphFieldId?.let(dashboardViewModel.registry::get)
+    LaunchedEffect(fullScreenGraphFieldId) {
+        onLandscapeGraphChange(fullScreenGraphFieldId != null)
+    }
 
     // The full 588-field extraction catalog loads in (disabled by default) the first time the
     // Configure fields tab is opened, instead of requiring a manual button press.
@@ -44,7 +57,17 @@ fun AppScreen(
         if (tab == 2) dashboardViewModel.loadFullCatalog(FieldCatalogLoader.loadFullCatalog())
     }
 
-    Column(modifier.fillMaxSize()) {
+    if (graphField != null) {
+        val history by dashboardViewModel.timestampedHistory.collectAsState()
+        val values by dashboardViewModel.values.collectAsState()
+        FullScreenHistoryGraph(
+            field = graphField,
+            points = history[graphField.id].orEmpty(),
+            currentValue = values[graphField.id],
+            onClose = onCloseFullScreenGraph,
+            modifier = modifier.fillMaxSize(),
+        )
+    } else Column(modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
             Tab(
                 selected = tab == 0,
@@ -67,16 +90,24 @@ fun AppScreen(
                 icon = { Icon(Icons.Outlined.Warning, contentDescription = "Diagnostic trouble codes") },
             )
         }
-        when (tab) {
-            0 -> DashboardScreen(dashboardViewModel, onExportCsv, connectionBar, Modifier.fillMaxSize())
-            1 -> HistoryScreen(dashboardViewModel, Modifier.fillMaxSize())
-            2 -> ConfigScreen(dashboardViewModel, Modifier.fillMaxSize(), onShareLogs)
-            else -> DtcScreen(
-                dtcViewModel,
-                moduleOptionsFrom(fields),
-                Modifier.fillMaxSize(),
-                faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(ecuTables),
-            )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                0 -> DashboardScreen(
+                    dashboardViewModel,
+                    onExportCsv,
+                    onOpenGraph = onOpenFullScreenGraph,
+                    connectionBar = connectionBar,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                1 -> HistoryScreen(dashboardViewModel, Modifier.fillMaxSize())
+                2 -> ConfigScreen(dashboardViewModel, Modifier.fillMaxSize(), onShareLogs)
+                else -> DtcScreen(
+                    dtcViewModel,
+                    moduleOptionsFrom(fields),
+                    Modifier.fillMaxSize(),
+                    faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(ecuTables),
+                )
+            }
         }
     }
 }

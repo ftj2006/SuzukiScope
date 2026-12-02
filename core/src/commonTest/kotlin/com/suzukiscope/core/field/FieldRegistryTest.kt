@@ -43,4 +43,16 @@ class FieldRegistryTest {
         assertEquals(listOf("new alias"), registry.get(id)?.searchTerms)
         assertEquals(true, registry.get(id)?.enabled)
     }
+
+    @Test
+    fun throttleFieldsDistinguishPedalActualAndTarget() {
+        val fields = FieldRegistry.withExampleDefaults().fields.associateBy { it.id }
+
+        assertEquals("Accelerator pedal", fields.getValue("engine.accelerator_pedal").label)
+        assertEquals(65, fields.getValue("engine.accelerator_pedal").decode.skipBytes)
+        assertEquals("Throttle plate (actual)", fields.getValue("engine.throttle").label)
+        assertEquals(66, fields.getValue("engine.throttle").fallback?.decode?.skipBytes)
+        assertEquals("Throttle target", fields.getValue("engine.throttle_target").label)
+        assertEquals(67, fields.getValue("engine.throttle_target").decode.skipBytes)
+    }
 }

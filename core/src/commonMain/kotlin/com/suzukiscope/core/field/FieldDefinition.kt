@@ -105,4 +105,6 @@ data class DecodeSpec(
     /** Gear indicator: the decoded value is RPM, divided by the speed byte here; matched to [gearRatios] (RPM per km/h). */
     val gearSpeedSkipBytes: Int? = null,
     val gearRatios: List<Double>? = null,
+    /** Used instead of [gearRatios] when the vehicle has an automatic gearbox (a TCM answered at connect). */
+    val automaticGearRatios: List<Double>? = null,
 )

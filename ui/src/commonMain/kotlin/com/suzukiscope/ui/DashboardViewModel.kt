@@ -195,6 +195,14 @@ class DashboardViewModel(
     private val _powerReferenceStatus = MutableStateFlow("Power reference: not connected")
     val powerReferenceStatus: StateFlow<String> = _powerReferenceStatus.asStateFlow()
     @Volatile private var currentVin: String? = null
+
+    private val _transmission = MutableStateFlow<com.suzukiscope.core.field.Transmission?>(null)
+    /** Detected at connect; null while not connected to a CAN vehicle. */
+    val transmission: StateFlow<com.suzukiscope.core.field.Transmission?> = _transmission.asStateFlow()
+
+    /** Gauge label, with the detected MT/AT tag on the gear gauge. */
+    fun gaugeLabel(field: com.suzukiscope.core.field.FieldDefinition): String =
+        _transmission.value?.takeIf { field.decode.gearRatios != null }?.let { "${field.label} ${it.tag}" } ?: field.label
     // Without a VIN nothing is learned or compared, so another car's reference is never applied.
     private val unidentifiedDetector = com.suzukiscope.core.session.PowerLimitDetector()
     private var powerPersistJob: Job? = null
@@ -241,7 +249,9 @@ class DashboardViewModel(
         fun u(at: Int) = reply[at].toInt() and 0xFF
         val rpm = ((u(37) shl 8) or u(38)) * 0.25
         val kmh = u(42).toDouble()
-        val ratios = registry.get("engine.gear")?.decode?.gearRatios.orEmpty()
+        val ratios = registry.get("engine.gear")?.decode?.let {
+            com.suzukiscope.core.field.FieldCodec.gearRatios(it, _transmission.value ?: com.suzukiscope.core.field.Transmission.MANUAL)
+        }.orEmpty()
         val sample = com.suzukiscope.core.session.PowerLimitSample(
             timestampMs = timeMs,
             rpm = rpm,
@@ -484,6 +494,7 @@ class DashboardViewModel(
         session = newSession()
         (newSource as? Elm327LiveDataSource)?.ioLog?.let { currentIoLog = it }
         currentVin = (newSource as? Elm327LiveDataSource)?.vin
+        _transmission.value = (newSource as? Elm327LiveDataSource)?.transmission
         updatePowerReferenceStatus()
         _values.value = emptyMap()
         _peaks.value = emptyMap()

@@ -7,24 +7,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,8 +104,39 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
         )
     }
 
-    Column(modifier.fillMaxSize().padding(12.dp)) {
-        // Rarely changed settings live in collapsible cards so the field list gets most of the screen.
+    val density = LocalDensity.current
+    val rowHeightPx = with(density) { 48.dp.toPx() }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
+    var dragMessage by remember { mutableStateOf<String?>(null) }
+    // Dashboard fields are grouped under their Android Auto row headers; row layout is hidden during search.
+    val showRows = filter.isBlank()
+    val entries: List<ListEntry> = if (showRows) {
+        val shown = visible.filter { it.enabled }
+        buildList {
+            val overflow = ArrayList<Int>()
+            autoLayout.rows.indices.forEach { row ->
+                add(ListEntry.Header(row))
+                val members = shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == row }.map { it to shown[it].autoSlot }
+                val (slots, extra) = autoLayout.slotsForRow(row, members)
+                slots.forEachIndexed { slot, gauge ->
+                    add(if (gauge == null) ListEntry.EmptySlot(row, slot) else ListEntry.Field(shown[gauge], Placement(row, slot)))
+                }
+                overflow.addAll(extra)
+            }
+            add(ListEntry.Header(null))
+            (shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == null } + overflow).sorted()
+                .forEach { add(ListEntry.Field(shown[it], Placement(null, null))) }
+            val hidden = visible.filter { !it.enabled }
+            if (hidden.isNotEmpty()) add(ListEntry.Divider)
+            hidden.forEach { add(ListEntry.Field(it, null)) }
+        }
+    } else {
+        visible.map { ListEntry.Field(it, null) }
+    }
+
+    LazyColumn(modifier.fillMaxSize().padding(12.dp)) {
+        item {
         SectionCard(
             icon = Icons.Outlined.Settings,
             title = "Settings",
@@ -126,6 +164,8 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
         }
         ToggleRow("Show $noDataCount field(s) with no data", showNoDataFields) { showNoDataFields = it }
         }
+        }
+        item {
         SectionCard(
             icon = Icons.Outlined.BugReport,
             title = "Diagnostics",
@@ -163,6 +203,8 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                 Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
             }
         }
+        }
+        item {
         OutlinedTextField(
             value = filter,
             onValueChange = { filter = it },
@@ -177,45 +219,13 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(modifier = Modifier.padding(top = 8.dp)) {
-            Text("Display", style = androidx.compose.material3.MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
-            Text("Record", style = androidx.compose.material3.MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
         }
-        val density = LocalDensity.current
-        val rowHeightPx = with(density) { 48.dp.toPx() }
-        var draggingId by remember { mutableStateOf<String?>(null) }
-        var dragOffsetY by remember { mutableStateOf(0f) }
-        var dragMessage by remember { mutableStateOf<String?>(null) }
-        // Dashboard fields are grouped under their Android Auto row headers; rows only apply without a search.
-        val showRows = filter.isBlank()
-        val entries: List<ListEntry> = if (showRows) {
-            val shown = visible.filter { it.enabled }
-            buildList {
-                val overflow = ArrayList<Int>()
-                autoLayout.rows.indices.forEach { row ->
-                    add(ListEntry.Header(row))
-                    val members = shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == row }.map { it to shown[it].autoSlot }
-                    val (slots, extra) = autoLayout.slotsForRow(row, members)
-                    slots.forEachIndexed { slot, gauge ->
-                        add(if (gauge == null) ListEntry.EmptySlot(row, slot) else ListEntry.Field(shown[gauge], Placement(row, slot)))
-                    }
-                    overflow.addAll(extra)
-                }
-                add(ListEntry.Header(null))
-                (shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == null } + overflow).sorted()
-                    .forEach { add(ListEntry.Field(shown[it], Placement(null, null))) }
-                val hidden = visible.filter { !it.enabled }
-                if (hidden.isNotEmpty()) add(ListEntry.Divider)
-                hidden.forEach { add(ListEntry.Field(it, null)) }
+        dragMessage?.let { message ->
+            item {
+                Text(message, color = androidx.compose.material3.MaterialTheme.colorScheme.error, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
             }
-        } else {
-            visible.map { ListEntry.Field(it, null) }
         }
-        dragMessage?.let {
-            Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
-        }
-        LazyColumn {
-            items(entries, key = { it.key }) { entry ->
+        items(entries, key = { it.key }) { entry ->
                 when (entry) {
                     is ListEntry.Header -> {
                         val placed = entries.filterIsInstance<ListEntry.Field>().filter { it.placement != null && it.placement.row == entry.row }
@@ -255,19 +265,37 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                         .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                         .zIndex(if (isDragging) 1f else 0f),
                 ) {
-                    Checkbox(
-                        checked = field.enabled,
-                        onCheckedChange = { checked -> viewModel.setFieldEnabled(field.id, checked) },
-                    )
-                    Checkbox(
-                        checked = field.recordEnabled,
-                        onCheckedChange = { checked -> viewModel.setRecordEnabled(field.id, checked) },
-                    )
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                        IconButton(
+                            onClick = { viewModel.setFieldEnabled(field.id, !field.enabled) },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (field.enabled) Icons.Filled.Visibility else Icons.Outlined.VisibilityOff,
+                                contentDescription = if (field.enabled) "Hide ${field.label} from dashboard" else "Show ${field.label} on dashboard",
+                                tint = if (field.enabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.setRecordEnabled(field.id, !field.recordEnabled) },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (field.recordEnabled) Icons.Filled.Description else Icons.Outlined.Description,
+                                contentDescription = if (field.recordEnabled) "Stop logging ${field.label}" else "Include ${field.label} in log",
+                                tint = if (field.recordEnabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                     Text(
                         "\u2261", // drag handle — press and drag up/down to reorder
                         textAlign = TextAlign.Center,
                         modifier = Modifier
-                            .width(28.dp)
+                            .width(24.dp)
                             .pointerInput(field.id, entries, autoLayout) {
                                 detectDragGestures(
                                     onDragStart = { draggingId = field.id; dragOffsetY = 0f; dragMessage = null },
@@ -290,12 +318,17 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                                 }
                             },
                     )
-                    Text(
-                        if (field.unit.isBlank()) field.label else "${field.label} (${field.unit})",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    )
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text(
+                            field.label,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                        )
+                        if (field.unit.isNotBlank()) {
+                            Text(field.unit, maxLines = 1, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     Surface(
                         color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
@@ -315,7 +348,6 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                 }
             }
         }
-    }
 
     if (debugLogOpen) {
         AlertDialog(

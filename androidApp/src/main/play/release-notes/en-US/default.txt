@@ -1,4 +1,3 @@
-- Tap an Android Auto gauge to view its recent history graph
-- Boost (relative) learned range now rounds in 0.1 bar steps
-- A/F and O2 sensor readings display two decimal places
-- Power reduction gauges learned per vehicle; export references in Diagnostics
+- Tap a phone gauge for a full-screen landscape history graph
+- Try larger Android Auto history graphs across multiple tiles
+- Detect the transmission on connection and show MT or AT on the gear gauge

@@ -3,11 +3,13 @@ package com.suzukiscope.android
 import android.Manifest
 import android.bluetooth.BluetoothDevice
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -15,8 +17,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -30,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -94,6 +100,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel = AppState.dashboardViewModel
             val dtcViewModel = AppState.dtcViewModel
+            var fullScreenGraphFieldId by rememberSaveable { mutableStateOf<String?>(null) }
+            var orientationBeforeGraph by rememberSaveable { mutableStateOf(requestedOrientation) }
+            var landscapeGraphActive by rememberSaveable { mutableStateOf(false) }
+            BackHandler(enabled = fullScreenGraphFieldId != null) { fullScreenGraphFieldId = null }
             val connectionStatus by AppState.connectionStatus.collectAsState()
             val wifiConfig by AppState.wifiConfig.collectAsState()
             val currentSsid by AppState.currentSsidFlow.collectAsState()
@@ -125,6 +135,19 @@ class MainActivity : ComponentActivity() {
                         dtcViewModel = dtcViewModel,
                         onExportCsv = { files -> exportFiles(files) },
                         onShareLogs = { shareDebugLogs() },
+                        fullScreenGraphFieldId = fullScreenGraphFieldId,
+                        onOpenFullScreenGraph = { fullScreenGraphFieldId = it },
+                        onCloseFullScreenGraph = { fullScreenGraphFieldId = null },
+                        onLandscapeGraphChange = { landscape ->
+                            if (landscape) {
+                                if (!landscapeGraphActive) orientationBeforeGraph = requestedOrientation
+                                landscapeGraphActive = true
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            } else if (landscapeGraphActive) {
+                                landscapeGraphActive = false
+                                requestedOrientation = orientationBeforeGraph
+                            }
+                        },
                         connectionBar = {
                             ConnectionBar(
                                 status = connectionStatus,
@@ -160,15 +183,17 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.foundation.layout.Box(
                     Modifier.fillMaxSize().background(flashColor),
                 )
-                androidx.compose.foundation.layout.Box(
-                    Modifier.fillMaxSize().safeDrawingPadding().padding(end = 4.dp, bottom = 2.dp),
-                    contentAlignment = androidx.compose.ui.Alignment.BottomEnd,
-                ) {
-                    Text(
-                        "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    )
+                if (fullScreenGraphFieldId == null) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxSize().safeDrawingPadding().padding(end = 4.dp, bottom = 2.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.BottomEnd,
+                    ) {
+                        Text(
+                            "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                        )
+                    }
                 }
                 if (reconnectPrompt != null) {
                     AlertDialog(
@@ -218,8 +243,8 @@ class MainActivity : ComponentActivity() {
                         },
                         title = { Text("Choose Bluetooth adapter") },
                         text = {
-                            androidx.compose.foundation.layout.Column {
-                                bluetoothDeviceChoices.forEach { device ->
+                            LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                                items(bluetoothDeviceChoices, key = { it.address }) { device ->
                                     ListItem(
                                         headlineContent = { Text(device.name ?: device.address) },
                                         supportingContent = { Text(device.address) },

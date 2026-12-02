@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileDownload
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 fun DashboardScreen(
     viewModel: DashboardViewModel,
     onExport: (files: List<DashboardViewModel.ExportFile>) -> Unit,
+    onOpenGraph: (fieldId: String) -> Unit = {},
     connectionBar: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -94,7 +96,7 @@ fun DashboardScreen(
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
                 items(enabledFields, key = { it.id }) { field ->
                     Gauge(
-                        label = field.label,
+                        label = viewModel.gaugeLabel(field),
                         unit = field.unit,
                         value = values[field.id] ?: field.gaugeMin,
                         min = field.gaugeMin,
@@ -106,6 +108,7 @@ fun DashboardScreen(
                         stale = field.id in staleFields,
                         shortPeak = { viewModel.markers.shortPeak(field.id) },
                         limitHit = { viewModel.markers.limitHit(field.id) },
+                        modifier = Modifier.clickable { onOpenGraph(field.id) },
                     )
                 }
             }

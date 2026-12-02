@@ -1,16 +1,22 @@
 package com.suzukiscope.core.field
 
+/** Gearbox type, detected at connect from whether the TCM answers; [tag] is shown on the gear gauge. */
+enum class Transmission(val tag: String) { MANUAL("MT"), AUTOMATIC("AT") }
+
 /** Decodes a raw diagnostic response payload into a physical value, per [DecodeSpec]. */
 object FieldCodec {
 
-    fun decode(spec: DecodeSpec, payload: ByteArray): Double {
+    fun decode(spec: DecodeSpec, payload: ByteArray, transmission: Transmission = Transmission.MANUAL): Double {
         val reference = spec.subtractSkipBytes?.let { rawAt(spec, payload, it) } ?: 0L
         val value = (rawAt(spec, payload, spec.skipBytes) - reference) * spec.scale + spec.offset
-        val ratios = spec.gearRatios ?: return value
+        val ratios = gearRatios(spec, transmission) ?: return value
         val speedAt = spec.gearSpeedSkipBytes ?: return value
         require(payload.size > speedAt) { "Payload too short: need ${speedAt + 1} bytes, got ${payload.size}" }
         return gear(value, (payload[speedAt].toInt() and 0xFF).toDouble(), ratios).toDouble()
     }
+
+    fun gearRatios(spec: DecodeSpec, transmission: Transmission): List<Double>? =
+        if (transmission == Transmission.AUTOMATIC) spec.automaticGearRatios ?: spec.gearRatios else spec.gearRatios
 
     /** 1-based gear whose RPM per km/h is within 6% of the reading, or 0 when stopped, coasting or changing gear. */
     fun gear(rpm: Double, kmh: Double, ratios: List<Double>): Int {

@@ -4,15 +4,24 @@ Goal: show the driver when the engine is delivering less than it could, and roug
 already polls. Tooling: `reference/analyse_power_limits.py`. Field meanings: [ENGINE_2100_FIELD_FINDINGS.md](ENGINE_2100_FIELD_FINDINGS.md).
 Earlier knock work: [KNOCK_BASELINE_NOTES.md](KNOCK_BASELINE_NOTES.md).
 
-## Data (as of 2026-11-23)
+## Data (as of 2026-12-02)
 
 | Source | Engine `21 00` | ABS `21 00` | Notes |
 |---|---|---|---|
 | 2026-11-21 weekend, own car | 23,027 (≈80 min) | 2,684 (08:49–08:58, 11:31–11:43) | Highway 06:30–06:58 (6th, 125–180 km/h); track 08:49, 11:51, 13:27; user reports ESP disabled on track via a brake-pedal-switch fault |
 | 2026-11-21 09:45 session | excluded | excluded | Other vehicle (VIN …403051): `…094524` connection log, `…094638` raw file |
 | 2026-11-17/18 drives | 11,453 | none | Few full-pedal pulls; used as a cross-check only |
+| 2026-11-24 06:44, own car | 245 | 245 | About 2 min; only one settled full-pedal sample, too little for comparison |
+| 2026-11-24 15:46, own car | 1,872 | present | About 15 min; 25 settled WOT candidates, 11 matched samples after the stricter reference/settling filter |
+| 2026-11-27 07:05, own car | 274 | present | About 2.4 min; 11 WOT candidates, 5 matched settled 6th-gear samples |
+| 2026-12-01 06:51, own car | 6,494 | none | About 20 min; no booster, 135 settled WOT candidates, 96 matched settled samples; no ABS context |
+| 2026-12-01 15:42, drive home, own car | 7,431 | none | About 22.7 min; repeated 4th–6th gear pulls, 210 settled WOT samples matched to the 21 Nov reference; no ABS context |
 
-Times below are the log's local clock. "Held full pedal" means pedal ≥ 95% on the current and previous two samples (≈0.6 s).
+The 21 Nov 09:45 and 1 Dec 18:30+ automatic-car captures are separate vehicles and are excluded from own-car performance
+comparisons. Per the user's timing correction, the 16:40 connection log is kept separate and is not assigned to the later
+automatic-car session. The 21 Nov track sessions used booster; the user reports less booster in the tank before 24/27 Nov
+and none on 1 Dec. Times below are the log's local clock. "Held full pedal" means pedal ≥ 95% on the current and previous
+two samples (≈0.6 s).
 
 ## How the engine controls torque (what the data shows)
 
@@ -104,6 +113,91 @@ and 11:57 cuts have no ABS data and should not be used to infer a general 2nd-ge
   tied to coolant temperature was found beyond the small timing trend above.
 - Spool-up after a gear change (MAP rising, wastegate 40–55%) looks like a shortfall but is turbo lag; detection must ignore it.
 
+### 7. Same-car follow-up runs: airflow shortfall is plausible, cause is not established
+
+The 21 Nov high-booster data remains the independent reference. The following comparison uses settled full-pedal samples,
+charge-air temperature-corrected airflow, and only gear/RPM cells with at least eight reference samples. The reference airflow
+is the third-best value in each cell. The estimated reduction combines airflow with the generic spark-efficiency term above;
+it is not a dynamometer measurement.
+
+| Run | Matched samples | Median corrected airflow / reference | Median estimated reduction | P90 estimated reduction | Timing-reference coverage |
+|---|---:|---:|---:|---:|---:|
+| 24 Nov 15:46 | 11 | 0.992 | 0.8% | 4.2% | 8/11 |
+| 27 Nov 07:05 | 5 | 0.971 | 2.9% | 3.5% | 0/5 |
+| 1 Dec 06:51 | 96 | 0.962 | 3.8% | 9.9% | 46/96 |
+
+The 24 Nov 06:44 file is too short to interpret. The five 27 Nov points are also too few for a run-level conclusion; their
+timing cells have no reference, so they are airflow-only estimates. In the 1 Dec run, ten samples were below 90% of the
+high-booster airflow reference. They cluster in 5th gear around 3,950–4,250 RPM: corrected airflow ratios were 0.83–0.90,
+MAP was 186–200 kPa versus 221–223 kPa in the reference cells, and measured airflow was about 94–102 g/s. These points
+had full pedal and target throttle, with no ≥3° timing deficit where a timing reference existed. This pattern is more
+consistent with an air/boost shortfall than timing pull, but sparse reference cells and the lack of ABS data prevent a cause
+being assigned. It could not be tied to the booster difference: fuel, date, road, and operating conditions are confounded.
+
+### 8. 1 Dec 15:42 drive home: repeated high-gear airflow shortfall
+
+The same-car afternoon raw capture contains 7,431 engine replies. Against the 21 Nov high-booster reference, 210 settled
+full-pedal samples matched cells with adequate reference coverage. The per-gear results show the largest median shortfall
+in 5th; the combined reduction remains an estimate, not measured wheel or engine power.
+
+| Gear | Matched samples | Median corrected airflow / reference | Samples below 90% | Median estimated reduction | P90 estimated reduction | Timing-reference coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| 4th | 71 | 0.931 | 19 | 6.9% | 11.5% | 54/71 |
+| 5th | 83 | 0.912 | 25 | 8.8% | 12.0% | 43/83 |
+| 6th | 56 | 0.953 | 8 | 4.7% | 11.7% | 33/56 |
+
+The low-airflow points recur in multiple pulls, particularly in 4th/5th around 3,900–4,800 RPM. For example, 4th-gear
+airflow ratios reached 0.85–0.89 with MAP 184–205 kPa against roughly 214–225 kPa in the matching reference cells; 5th-gear
+ratios reached 0.86–0.90 with MAP near 197–209 kPa against 221–223 kPa. The matched pulls had pedal, actual throttle and
+target throttle at or near 100%; where timing references existed, no sample showed a ≥3° deficit. That points toward
+reduced air/boost rather than a throttle closure or clear ignition-retard event. The 6th-gear deficit is smaller overall,
+though a short 3,170–3,300 RPM section also reached 0.87–0.88 airflow ratio.
+
+The afternoon CSV recorded 7,351 long-term readings (median 2.70%, range 0.92–8.10%) but not the short-term power/detail
+fields; the raw replies are needed for the airflow comparison above. The app's self-referenced long-term value and the
+independent 21 Nov comparison answer different questions. As with the morning run, date, road/load, fuel and temperature
+are confounded, so this is evidence of an airflow shortfall against the learned reference, not proof of its cause or a
+booster effect.
+
+**Control channels during the same pulls.** Settled full-pedal samples (4th–6th, ≥3,000 RPM, MAP ≥180 kPa, three
+consecutive qualifying replies) were compared per gear/500-RPM cell with the 21 Nov reference (218 samples, nine cells
+with at least five samples each side). Median per-cell differences:
+
+| Channel | Difference (15:42 − reference) | Reading |
+|---|---:|---|
+| Actual / target throttle, pedal | 0 | 100% throughout: no throttle limiting |
+| Fuel cut (136.0), bypass bit (126.2) | 0 samples set | no cut |
+| Rail pressure vs target (28/30) | +40 kPa, target 21,000 unchanged | fuel supply meets target |
+| Ignition advance (27) | +1.0° | no retard; slightly more advance |
+| VVT-in target − actual (49) | +0.2° | tracking normally |
+| Injector time, O2 (23, 74) | +0.07 ms, +0.03 V | normal rich full-load fuelling |
+| MAP / charge pressure (41/147) | −4 kPa | charge − MAP 0: no restriction between them |
+| Wastegate duty (47) | +1.0% | not reduced |
+| Charge-air temperature (145) | **+11 °C** (33 → 44 °C) | ambient IAT 30 → 37 °C |
+| MAF (38) | −3.6 g/s | |
+
+At the same MAP and RPM (205–215 kPa, 3,800–4,300 RPM), airflow was 99.6 against 105.7 g/s (−5.7%) with charge air at
+45 °C against 32 °C; that temperature change alone lowers air density by about 4%. Wastegate duty, timing, throttle,
+fuel cut and rail pressure show no derate. The two cells with the largest MAP deficit (4th at 3,500 and 4,000 RPM) had
+coolant at 92–93 °C against 101–104 °C in the reference and lower wastegate duty (50–56% against 62%), which looks like
+a lower boost demand. Without a boost-target field, the ECU's request cannot be confirmed. Overall, the evidence fits
+hotter intake air plus somewhat lower boost demand in some cells; it does not show an active protection limiting power.
+No knock-count or torque-request channel is decoded, so knock-based boost reduction cannot be ruled out.
+
+### Long-term value and baseline limitation
+
+The app's long-term field is the median of the last 100 settled full-pedal combined-reduction readings, available after 50
+samples; it is not the earlier timing-deficit average described in the first analysis. On 1 Dec, the CSV contains 6,158
+long-term readings with a median of 1.07% (range 0.22–1.34%). Short-term reduction and detail fields were not selected for
+that recording.
+
+That low value does not rule out a persistent reduction. The phone's per-VIN reference learns from the car's own best recent
+samples and cannot know whether its initial learning period was healthy. The current saved reference was built after the
+high-booster 21 Nov reference run, from later runs with less booster; a weak but repeatable state can therefore become the
+local baseline. Keep the 1 Dec independent-reference result separate from the app's self-referenced long-term value. For a
+meaningful future trend, capture comparable pulls in the same gear/RPM range after a known healthy setup and retain that
+reference; do not treat a low learned reduction as proof that no derate exists.
+
 ## Detection logic (proposed for the app)
 
 All inputs are already in the engine `21 00` reply; no extra requests. Evaluate per sample:
@@ -129,14 +223,9 @@ where deficit is degrees below the learned advance reference. The ignition term 
 9% at 6°), not a Suzuki figure. Examples: ESP events 35–40% available; knock events 85–97%; highway 97–99% median.
 The value is only meaningful at full pedal; at part pedal the app should show nothing rather than a misleading number.
 
-### Long-term figure
-
-Slow average (about 50 full-pedal samples) of the timing deficit. Highway 0.3°, track 0.9–1.1°. This is the number to compare
-between booster and non-booster tanks.
-
 ## Implementation status and next stages
 
-Implemented (2026-11-23, not yet published):
+Implemented (2026-11-23; included in 1.6.17-alpha):
 
 - `PowerLimitDetector` (core) learns continuously, per vehicle, while the car is identified by VIN (read once at connect
   with `1A 90`). Learning uses only held full pedal, target throttle ≥ 95%, MAP ≥ 180 kPa, no fuel cut. Each cell keeps

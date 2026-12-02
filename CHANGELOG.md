@@ -2,6 +2,24 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.21-alpha (86)
+- Tap a phone gauge to view its recent history in a full-screen landscape graph.
+- Android Auto: try a larger history graph across two rows of tiles.
+- Detect the transmission on connection and use the matching gear ratios, with an MT/AT gauge indicator.
+
+## 1.6.20-alpha (85)
+- Use compact eye and document icon toggles for dashboard display and log inclusion in Config.
+- Distinguish accelerator-pedal position, actual throttle-plate position and ECU target throttle.
+
+## 1.6.19-alpha (84)
+- Distinguish accelerator-pedal position, actual throttle-plate position and ECU target throttle.
+- Compact Config field rows and wrap long labels for easier identification.
+
+## 1.6.18-alpha (83)
+- Android Auto: toggle a gauge's recent history graph in the same tile.
+- Bluetooth device selection and Config settings scroll correctly on smaller displays.
+- Power-limit analysis documents the 24 Nov, 27 Nov and 1 Dec same-car runs and the learned-baseline limitation.
+
 ## 1.5.49 (59)
 - Config tab: Debug, Protocol, Android Auto rows and field tests are in a collapsible Settings section, remembered across launches. The search box and column labels stay above the field list.
 

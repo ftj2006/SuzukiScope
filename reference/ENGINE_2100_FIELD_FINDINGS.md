@@ -6,10 +6,11 @@ Offsets exclude the `61 00` header (catalogue `skipBytes` = offset + 2). Update 
 Status: **Confirmed** (two independent checks agree) · **Likely** (one strong check) · **Candidate** (pattern fits, needs a test)
 · **Unsupported** (constant `FF`/`00` on this car).
 
-Last reviewed: 2026-11-23 with the 2026-11-21 weekend logs (23,027 engine and 2,684 ABS replies). Track sessions were on
-booster. The user reports ESP is disabled on track by triggering a brake-pedal-switch fault; TC is a separate setting that
-can be compared. This is not an official ESP toggle. Keep that fault state fixed during TC comparisons and do not infer ESP
-causation from coincident ABS status bits alone.
+Last reviewed: 2026-12-02 with the 2026-11-21 weekend logs, same-car captures through 1 Dec, and a separate 18:30 automatic-
+car scan (ECU 33980-68R1). The 21 Nov track sessions were on booster; the user reports less booster in the tank before
+24/27 Nov and none on 1 Dec. The user reports ESP is disabled on track by triggering a brake-pedal-switch fault; TC is a
+separate setting that can be compared. This is not an official ESP toggle. Keep that fault state fixed during TC comparisons
+and do not infer ESP causation from coincident ABS status bits alone.
 
 ## Engine `21 00` (0x7E0)
 
@@ -17,8 +18,8 @@ causation from coincident ABS status bits alone.
 
 | Offset | Status | Best reading | Evidence | Next test |
 |---|---|---|---|---|
-| 15 | **Likely** | Fuel system status, OBD PID 03 coding: 1 = open loop (not ready), 2 = closed loop, 4 = open loop for driving conditions | Values only 1/2/4. With 2, the upstream O2 voltage (74) switches 0.15–0.80 V and offset 17 moves (84% non-zero). With 4, O2 sits at 0.92 V at full load (rich) or 0.07 V in fuel cut (lean) and offset 17 is frozen at 0 (96%). Value 1 only just after a restart. 4 in every steady sample above ~2,500–3,000 RPM, even at light load (6th gear cruise). | Cold start log: expect 1 until warm. Check whether the open-loop RPM threshold moves with coolant or charge-air temperature. |
-| 48 | **Likely** | Intake VVT position (target or actual), scale unknown | 0 at idle and in fuel cut; 115–155 at part load from 1,000 RPM; at full pedal falls with RPM (≈100 at 3,000 → 30 at 5,800). Its rate of change correlates with the VVT-in target−actual byte 49 (r = −0.47, 21k samples). Exhaust VVT bytes 51–53 are `FF` (unsupported). | Compare with an SZ Viewer screen or a scan tool showing intake cam angle; then fix the scale (0.353°/bit would give ≈ 55° at 155). |
+| 15 | **Likely** | Fuel system status, OBD PID 03 coding: 1 = open loop (not ready), 2 = closed loop, 4 = open loop for driving conditions | Values only 1/2/4. With 2, the upstream O2 voltage (74) switches 0.15–0.80 V and offset 17 moves (84% non-zero). With 4, O2 sits near 0.94–0.95 V at WOT or 0.07 V in fuel cut and offset 17 is frozen at 0. Across the new runs, 04 predominates in driving/open-loop operation and 02 at idle/closed-loop. Value 1 appears just after a restart. | Cold start log: expect 1 until warm. Check whether the open-loop RPM threshold moves with coolant or charge-air temperature. |
+| 48 | **Likely** | Intake VVT position (target or actual), scale unknown | New logs extend its observed range to 0–161. Earlier data: 0 at idle and in fuel cut; 115–155 at part load from 1,000 RPM; at full pedal it falls with RPM (≈100 at 3,000 → 30 at 5,800). Its rate of change correlates with the VVT-in target−actual byte 49 (r = −0.47, 21k samples). Exhaust VVT bytes 51–53 are `FF` (unsupported). | Compare with an SZ Viewer screen or a scan tool showing intake cam angle; then fix the scale (0.353°/bit would give ≈ 55° at 155). |
 | 0–7, 9–14, 16, 25–26, 32–33, 51, 53–57, 68–73, 76–81, 84–96, 106, 108–110, 112–114, 116–117, 119, 121–122, 127–131, 135, 141–143, 146, 148–207 | **Unsupported** | — | Constant over every sample. | Recheck if a future log shows variation. |
 
 Catalogued fields that are constant `FF` on this car (not supported): 19, 20, 22 (Bank 2 channels), 46 (EGR), 50 (IMRC),
@@ -41,13 +42,18 @@ Catalogued fields that are constant `FF` on this car (not supported): 19, 20, 22
 | Offset.bit | Catalogue label | Finding | Status |
 |---|---|---|---|
 | 124.1, 124.2 | A/C fan, (unlabelled) | Both switch on together with coolant ≥ 102 °C (100% at 104–106 °C); likely radiator fan medium/high stages rather than A/C. | Likely |
-| 126.2 | (unlabelled) | Set on 58% of pedal lifts from boost (charge pressure ≥ 150 kPa), 4% otherwise; median charge pressure 109 kPa when set. Candidate: turbo recirculation (bypass) valve. | Candidate |
+| 126.2 | (unlabelled) | Set on 58% of pedal lifts from boost (charge pressure ≥ 150 kPa), 4% otherwise; median charge pressure 109 kPa when set. The 24 Nov, 27 Nov and 1 Dec logs retain the separation: about 29–60% of boost-lift samples versus 1–4% otherwise. Candidate: turbo recirculation (bypass) valve; no direct actuator or sound check yet. | Candidate |
 | 133.4 | (unlabelled) | Follows the brake switch (133.1) 99% of the time: second brake switch (stop-lamp/brake pedal pair). | Likely |
 | 133.5, 133.7 | (unlabelled) | While moving, set samples have no matching gear (clutch slipping or disengaged) 32% / 49% of the time, against 1–2% when clear. Candidate: clutch pedal switches. | Candidate |
 | 134.0, 134.1 | (unlabelled) | Only at 130–148 km/h with the pedal ≤ 53% and the throttle open: cruise control engaged. | Likely |
 | 136.1 | Idle (CTP) switch | Set at pedal 0. | Confirmed |
 
 ## ABS `21 00` (0x261, 52 bytes)
+
+Follow-up coverage: 24 Nov 06:44 recorded 11 TCS-engine-bit samples and no stability/TCS-brake-bit samples; the 24 Nov
+afternoon file had one TCS-engine-bit sample. No such bits were seen on 27 Nov. The 1 Dec recording has no ABS file, so
+there is no intervention context for its lower-airflow fifth-gear samples. These are status-bit observations, not proof
+that TCS acted or that ESP was enabled.
 
 | Offset | Status | Reading | Evidence |
 |---|---|---|---|
@@ -59,12 +65,76 @@ Catalogued fields that are constant `FF` on this car (not supported): 19, 20, 22
 | 41.3 | **Candidate** | TCS (engine) status/request | Short windows near 41.1 and the same engine cuts; compare TC on/off with ESP fault state held constant. |
 | 42.3 | **Likely** | ESP OFF switch input (momentary) | Set only during button presses; it does not latch and is not the mechanism the user reports using to disable ESP. |
 
+## Separate automatic-car scan (2026-12-01 18:30+)
+
+Do not merge these results with the primary car's power reference. The snapshot identifies a separate ZC33S MED17 ECU,
+supplier 33980-68R1. The 18:31 connection log contains 419 `21 00` replies over about 2.5 minutes, all stationary: speed
+0 km/h, about 799 RPM, pedal 0%, and MAP 27–29 kPa. This is useful for idle/static field checks, not automatic gear or
+road-load validation. The 16:40 connection log is kept separate per the user's timing correction.
+
+Additional same-car runs were supplied for 17:28, 17:56, 18:18 and 18:43. The first three CSVs contain only oil/water
+temperature, absolute boost, RPM, actual throttle and speed; they do not contain accelerator pedal, target throttle, MAF,
+or TCM fields. The 17:28 CSV has one moving actual-throttle-open burst (15–44 km/h, 2,109–2,984 RPM); the 17:56 CSV has
+several moving bursts, including 106–122 km/h at 2,326–2,688 RPM and absolute MAP up to 1.81 bar. The 18:18 CSV is mostly
+stationary/low-speed. These CSVs alone cannot distinguish ECU throttle intervention from driver pedal movement.
+
+The 18:43 raw file contains 12,016 engine `7E0 21 00` samples over about 45 minutes, but no `7E1` TCM or ABS replies. It
+contains one clear high-demand interval around 67–99 km/h: pedal stays at 100% while target and actual throttle close to
+about 48–54% for four samples, then reopen. At the same time RPM falls from about 5,830 to 4,214 as speed rises from 76 to
+79 km/h; the RPM/speed ratio steps down from about 77 to 53. This is consistent with an automatic upshift and its brief
+torque-management throttle closure. There is no fuel-cut flag. Without a TCM gear signal or ABS context, this short event
+cannot be attributed more specifically, but it does not look like a sustained power reduction.
+
+Suzuki's [official 2017 ZC33S specification sheet](https://www.suzuki.co.jp/suzuki_digital_library/pdf/1_auto/swiftsports/162.pdf)
+lists 6AT ratios 4.044, 2.370, 1.555, 1.159, 0.851 and 0.672, with final reduction 3.683. Suzuki's [Swift Sport
+specification](https://media.suzuki.co.uk/assets/documents/original/3810-SuzukiSwift+SportMajor+specifications.pdf) lists
+195/45R17 tyres. Using their nominal diameter/circumference gives theoretical RPM/speed plateaus of about 130, 76, 50, 37,
+27 and 22 RPM per km/h. The 18:43 moving capture's observed clusters around 127, 78–79, 50–52, 37–39, 27–29 and 21–23
+closely match the six 6AT ratios. The user reports this car has slightly larger wheels than standard. If that means larger
+overall tyre rolling circumference, it should lower RPM/speed ratios; however, most observed clusters are about 2–3% above
+the nominal-tyre calculation. Do not attribute this offset to the larger wheels alone. The exact tyre size and rolling
+circumference, ECU speed scaling/rounding and converter lock-up state need checking before setting narrow ratio thresholds.
+The ordered ratio pattern is specification-backed; the per-car RPM/speed thresholds remain provisional.
+
+These are still inferred gear states, not direct TCM gear readings: converter slip and shifts can move a sample outside a
+ratio band. The current estimator uses the primary car's manual ratios; it reports unknown gear for 5,107 of 9,339 moving
+samples and can assign some automatic ratios to misleading manual gear numbers. Keep the profile explicitly selectable or
+TCM-detected, and apply a short stability/hysteresis check around shifts. The selector-position fields from `7E1 21 05`
+indicate P/R/N/D, not the internal 1–6 gear; their voltages still need to be recorded while changing selector positions.
+
+The ECU `7E0` table probe returned 25 tables and explicit negative responses for 231 other IDs (no silent timeouts):
+`21 00`, `27`, `28`, `30`–`36`, `3A`, `3C`, `3D`, `40`–`49`, `A2`, and `D0`. The shipped catalog has field mappings
+for this engine's `21 00`, but not for most of these additional tables; a positive reply alone does not establish a field
+meaning or scaling. `21 D0` contains an ECU identification string for a Bosch MEDC17 application. The snapshot also contains
+stored records for P0113, P0A5A and P1610; these are stored codes, not proof they were active during the idle capture.
+
+The full-catalog field test separately queried the transmission controller at `7E1`. `21 05` returned a valid table; the
+existing catalog decodes bytes 9–10 and 11–12 as **Selector Position Sensor #1/#2**, yielding about 0.650 V and 4.335 V in
+the single captured sample. This confirms the table responds and the fields decode, but not which selector positions those
+voltages represent: no P/R/N/D changes were captured. Search Config for `Selector Position Sensor` after loading the full
+catalog, then record the readings with the vehicle safely stationary, brake held, and each selector position selected.
+
+The same TCM test got negative responses for `21 00`, `21 01`, `21 03`, `21 04`, `21 06` (NRC `12`) and `22 10 01`
+(NRC `11`). The broad `21 00`–`21 FF` table probe was addressed only to engine ECU `7E0`, not TCM `7E1`. Therefore the
+existing `engine.gear` estimate, which uses the primary car's manual gear ratios, is not validated for this automatic car;
+this stationary capture cannot be used to infer its actual gear or ratio.
+
+P0113 is catalogued as intake-air-temperature sensor circuit high. The `21 00` channel labelled Intake Temp decoded around
+−22 to −21 °C at stationary idle, which is suspect in this context and consistent with investigating the stored P0113.
+Do not use this vehicle's intake-temperature field for density correction until the sensor reading and ECU-specific scale
+are checked. Other mapped values (including rail pressure and load) remain catalog-labelled readings, not independently
+validated for the 68R1 calibration.
+
 ## Not found yet
 
 - A latched "ESP off" state: not in ABS 42.3. The user's brake-switch-fault method is separate from the momentary switch input; the persistent fault/state is not identified in these logs.
 - An engine-side torque-intervention reason: no engine bit identifies whether a throttle/boost reduction came from TC,
   another engine limit, or the user's ESP-disabled-by-fault state. Detection currently has to use throttle, wastegate and MAP.
 - A knock-retard or knock-count byte in `21 00`: still none (see KNOCK_BASELINE_NOTES.md). Candidate stores: `21 32/33/36/3D`.
+- No additional undocumented variable offsets beyond bytes 15 and 48 were found in the new logs. The catalogued A/F sensor
+    bytes 82–83 remain `FF FF` in all four captures, so the mixture/lambda estimate cannot be independently checked from
+    these recordings. Upstream O2 remains a narrowband voltage channel (typically 0.94–0.95 V at WOT), not a substitute for
+    measured wideband lambda.
 
 ## Searchable app candidates added
 
