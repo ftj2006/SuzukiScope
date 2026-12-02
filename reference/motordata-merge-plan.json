@@ -1,0 +1,2085 @@
+{
+  "generated": "2026-12-02",
+  "vehicle": "Suzuki Swift Sport 2019 ZC33S",
+  "notes": [
+    "action=update: existing catalogue entry decodes the same bytes; apply `set` (label/unit/decode) and set verified=true.",
+    "action=add: no existing entry reads these bytes; append `entry` (enabled=false) to core/src/jvmMain/resources/suzuki-fields-catalog.json.",
+    "action=keep: existing entry already agrees; only refresh label if `set.label` is present.",
+    "action=conflict: do NOT change decode; see `why`.",
+    "request for new entries: copy request from any existing `<module>.can.` entry (engine=2016/0x7E0, abs=609/0x261; mode 0x21, params [0], prefix/suffix 0).",
+    "Golden vectors: rows with exactlyValidated=true have liveRaw/live that must round-trip through the decode that ends up in the catalogue. conflict/skip rows are never golden vectors."
+  ],
+  "entries": [
+    {
+      "module": "engine",
+      "motordataIndex": 8,
+      "name": "Engine oil temperature",
+      "live": 79,
+      "liveRaw": 119,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.oil_temp_p8",
+      "existingLabel": "Oil Temp",
+      "existingDecode": {
+        "skipBytes": 10,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": -40
+      },
+      "action": "keep",
+      "set": {
+        "label": "Engine oil temperature"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 15,
+      "name": "Fuel system",
+      "live": "Closed Loop",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.fuel_system_p15b0",
+        "label": "Fuel system",
+        "unit": "",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 17,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 0,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 17,
+      "name": "Short term fuel trim",
+      "live": 0,
+      "liveRaw": 128,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.bank_1_p17",
+      "existingLabel": "Unconfirmed: Bank 1 channel A, possible short-term trim (byte 17)",
+      "existingDecode": {
+        "skipBytes": 19,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.78125,
+        "offset": -100
+      },
+      "action": "keep",
+      "set": {
+        "label": "Short term fuel trim"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 18,
+      "name": "Long term fuel trim",
+      "live": -1.56,
+      "liveRaw": 126,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.bank_1_p18",
+      "existingLabel": "Unconfirmed: Bank 1 channel B, possible long-term trim (byte 18)",
+      "existingDecode": {
+        "skipBytes": 20,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.78125,
+        "offset": -100
+      },
+      "action": "keep",
+      "set": {
+        "label": "Long term fuel trim"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 21,
+      "name": "Fuel trim - total",
+      "live": -1.56,
+      "liveRaw": 126,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.bank_1_p21",
+      "existingLabel": "Unconfirmed: Bank 1 channel C, possible long-term trim (byte 21)",
+      "existingDecode": {
+        "skipBytes": 23,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.78125,
+        "offset": -100
+      },
+      "action": "keep",
+      "set": {
+        "label": "Fuel trim - total"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 23,
+      "name": "Injection time",
+      "live": 0.14,
+      "liveRaw": 0,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.cyl_1_bank_1_p23",
+      "existingLabel": "Cyl. 1, Bank 1",
+      "existingDecode": {
+        "skipBytes": 25,
+        "byteLength": 2,
+        "signed": false,
+        "scale": 0.001,
+        "offset": 0
+      },
+      "action": "conflict",
+      "why": "decodes differ (byteLength,scale,offset); the live value (0.14) is zero or equals the offset, so MotorData's decode is unconfirmed. Keep the EXISTING decode, add MotorData's as a code comment, and verify with a running engine/moving car"
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 27,
+      "name": "Timing advance",
+      "live": 0,
+      "liveRaw": 128,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.advance_angle_p27",
+      "existingLabel": "Advance Angle",
+      "existingDecode": {
+        "skipBytes": 29,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.5,
+        "offset": -64
+      },
+      "action": "keep",
+      "set": {
+        "label": "Timing advance"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 28,
+      "name": "Fuel rail pressure",
+      "live": 600,
+      "liveRaw": 60,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.fuel_rail_pressure_p28",
+      "existingLabel": "Fuel rail pressure",
+      "existingDecode": {
+        "skipBytes": 30,
+        "byteLength": 2,
+        "signed": false,
+        "scale": 10,
+        "offset": 0
+      },
+      "action": "keep"
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 30,
+      "name": "Fuel rail pressure - target value",
+      "live": 680,
+      "liveRaw": 68,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.target_fuel_rail_pressure_p30",
+      "existingLabel": "Target fuel rail pressure",
+      "existingDecode": {
+        "skipBytes": 32,
+        "byteLength": 2,
+        "signed": false,
+        "scale": 10,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Fuel rail pressure - target value"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 34,
+      "name": "Engine load - calculated value",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.calculated_load_value_p34",
+      "existingLabel": "Calculated load value",
+      "existingDecode": {
+        "skipBytes": 36,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Engine load - calculated value"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 35,
+      "name": "Engine speed",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.engine_rpm_p35",
+      "existingLabel": "Engine Rpm",
+      "existingDecode": {
+        "skipBytes": 37,
+        "byteLength": 2,
+        "signed": false,
+        "scale": 0.25,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Engine speed"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 37,
+      "name": "Engine speed - target value",
+      "live": 749.88,
+      "liveRaw": 24576.1,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.target_idle_speed_p37",
+      "existingLabel": "Target idle speed",
+      "existingDecode": {
+        "skipBytes": 39,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 7.8431372549019605,
+        "offset": 0
+      },
+      "action": "update",
+      "diffs": [
+        "byteLength",
+        "scale"
+      ],
+      "set": {
+        "label": "Engine speed - target value",
+        "unit": "rpm",
+        "decode": {
+          "skipBytes": 39,
+          "byteLength": 2,
+          "signed": false,
+          "scale": 0.0305125149,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 39,
+      "name": "Mass air flow",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.mass_air_flow_p39",
+        "label": "Mass air flow",
+        "unit": "gPerS",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 41,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 0.01,
+          "offset": 0
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": true
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 40,
+      "name": "Vehicle speed",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.speed_p40",
+      "existingLabel": "Speed",
+      "existingDecode": {
+        "skipBytes": 42,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Vehicle speed"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 41,
+      "name": "Intake manifold absolute pressure",
+      "live": 84,
+      "liveRaw": 84,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.abs_pressure_p41",
+      "existingLabel": "Abs Pressure",
+      "existingDecode": {
+        "skipBytes": 43,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Intake manifold absolute pressure"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 42,
+      "name": "Engine coolant temperature",
+      "live": 82,
+      "liveRaw": 122,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.engine_temp_p42",
+      "existingLabel": "Engine Temp",
+      "existingDecode": {
+        "skipBytes": 44,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": -40
+      },
+      "action": "keep",
+      "set": {
+        "label": "Engine coolant temperature"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 43,
+      "name": "Intake air temperature",
+      "live": 58,
+      "liveRaw": 98,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.intake_temp_p43",
+      "existingLabel": "Intake Temp",
+      "existingDecode": {
+        "skipBytes": 45,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": -40
+      },
+      "action": "keep",
+      "set": {
+        "label": "Intake air temperature"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 44,
+      "name": "Barometric pressure",
+      "live": 84,
+      "liveRaw": 84,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.bar_pressure_p44",
+      "existingLabel": "Bar Pressure",
+      "existingDecode": {
+        "skipBytes": 46,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Barometric pressure"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 45,
+      "name": "EVAP purge solenoid valve",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.evap_canister_purge_value_p45",
+      "existingLabel": "EVAP Canister purge value",
+      "existingDecode": {
+        "skipBytes": 47,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "EVAP purge solenoid valve"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 47,
+      "name": "WGT control valve",
+      "live": 3.53,
+      "liveRaw": 9,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.wastegate_valve_p47",
+      "existingLabel": "Wastegate valve",
+      "existingDecode": {
+        "skipBytes": 49,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "WGT control valve"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 49,
+      "name": "VVT - timing",
+      "live": 0,
+      "liveRaw": 128,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.vvt_in_bank_1_diff_target_actual_p49",
+      "existingLabel": "VVT (In, Bank 1) diff (target-actual)",
+      "existingDecode": {
+        "skipBytes": 51,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.35294117647058826,
+        "offset": -45.2
+      },
+      "action": "conflict",
+      "why": "decodes differ (offset); the live value (0) is zero or equals the offset, so MotorData's decode is unconfirmed. Keep the EXISTING decode, add MotorData's as a code comment, and verify with a running engine/moving car"
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 58,
+      "name": "Throttle - idle position",
+      "live": 8.24,
+      "liveRaw": 21,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.isc_iac_control_throttle_p58",
+      "existingLabel": "ISC/IAC control throttle",
+      "existingDecode": {
+        "skipBytes": 60,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Throttle - idle position"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 59,
+      "name": "Throttle position sensor 1 - voltage",
+      "live": 0.86,
+      "liveRaw": 43.9,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.main_throttle_sensor_p59",
+      "existingLabel": "Main throttle sensor",
+      "existingDecode": {
+        "skipBytes": 61,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.0196078431372549,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Throttle position sensor 1 - voltage"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 60,
+      "name": "Throttle position sensor 2 - voltage",
+      "live": 4.08,
+      "liveRaw": 208.1,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.assistant_throttle_sensor_p60",
+      "existingLabel": "Assistant throttle sensor",
+      "existingDecode": {
+        "skipBytes": 62,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.0196078431372549,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Throttle position sensor 2 - voltage"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 61,
+      "name": "Accelerator pedal position sensor 1 - voltage",
+      "live": 0.75,
+      "liveRaw": 38.3,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.main_accelerator_sensor_p61",
+      "existingLabel": "Main accelerator sensor",
+      "existingDecode": {
+        "skipBytes": 63,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.0196078431372549,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Accelerator pedal position sensor 1 - voltage"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 62,
+      "name": "Accelerator pedal position sensor 2 - voltage",
+      "live": 0.37,
+      "liveRaw": 18.9,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.assistant_accelerator_sensor_p62",
+      "existingLabel": "Assistant accelerator sensor",
+      "existingDecode": {
+        "skipBytes": 64,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.0196078431372549,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Accelerator pedal position sensor 2 - voltage"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 63,
+      "name": "Accelerator pedal position",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.acceleration_pedal_position_p63",
+      "existingLabel": "Acceleration pedal position",
+      "existingDecode": {
+        "skipBytes": 65,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Accelerator pedal position"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 64,
+      "name": "Throttle - actual position",
+      "live": 10.2,
+      "liveRaw": 26,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.throttle_p64",
+      "existingLabel": "Throttle",
+      "existingDecode": {
+        "skipBytes": 66,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Throttle - actual position"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 65,
+      "name": "Throttle - target position",
+      "live": 1.57,
+      "liveRaw": 4,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.target_throttle_position_p65",
+      "existingLabel": "Target throttle position",
+      "existingDecode": {
+        "skipBytes": 67,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Throttle - target position"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 97,
+      "name": "Battery voltage",
+      "live": 12.09,
+      "liveRaw": 12090,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.voltage_p97",
+      "existingLabel": "Voltage",
+      "existingDecode": {
+        "skipBytes": 99,
+        "byteLength": 2,
+        "signed": false,
+        "scale": 0.001,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Battery voltage"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 99,
+      "name": "Fuel tank level",
+      "live": 22.75,
+      "liveRaw": 58,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.fuel_level_p99",
+      "existingLabel": "Fuel Level",
+      "existingDecode": {
+        "skipBytes": 101,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Fuel tank level"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 100,
+      "name": "A/C pressure",
+      "live": 760,
+      "liveRaw": 69,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.refrigerant_pressure_p100",
+      "existingLabel": "Refrigerant pressure",
+      "existingDecode": {
+        "skipBytes": 102,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 40,
+        "offset": -2000
+      },
+      "action": "keep",
+      "set": {
+        "label": "A/C pressure"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 103,
+      "name": "Generator - duty ratio",
+      "live": 15.29,
+      "liveRaw": 39,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.generator_field_monitor_duty_p103",
+      "existingLabel": "Generator field monitor duty",
+      "existingDecode": {
+        "skipBytes": 105,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.39215686274509803,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Generator - duty ratio"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 107,
+      "name": "Battery current",
+      "live": 14.51,
+      "liveRaw": 146,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.battery_current_p107",
+      "existingLabel": "Battery current",
+      "existingDecode": {
+        "skipBytes": 109,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.7843137254901961,
+        "offset": -100
+      },
+      "action": "keep"
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 111,
+      "name": "Battery temperature",
+      "live": 53,
+      "liveRaw": 93,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.battery_temperature_p111",
+      "existingLabel": "Battery temperature",
+      "existingDecode": {
+        "skipBytes": 113,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": -40
+      },
+      "action": "keep"
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 120,
+      "name": "Generator - regulator voltage",
+      "live": 12.8,
+      "liveRaw": 128,
+      "exactlyValidated": true,
+      "existingId": "engine.can.00.generator_regulator_voltage_com_p120",
+      "existingLabel": "Generator regulator voltage (com)",
+      "existingDecode": {
+        "skipBytes": 122,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.1,
+        "offset": 0
+      },
+      "action": "keep",
+      "set": {
+        "label": "Generator - regulator voltage"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 124,
+      "name": "A/C compressor relay",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.a_c_compressor_clutch_p124b4",
+      "existingLabel": "A/C compressor clutch",
+      "existingDecode": {
+        "skipBytes": 126,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 4
+      },
+      "action": "keep",
+      "set": {
+        "label": "A/C compressor relay"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 124,
+      "name": "Radiator fan",
+      "action": "skip",
+      "why": "status field with no recoverable bit mask (decoder uses a non-mask comparison); needs a live toggle test before adding"
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 125,
+      "name": "Brake switch",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.brake_switch_p125b0",
+        "label": "Brake switch",
+        "unit": "",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 127,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 0,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 125,
+      "name": "Electric load",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.electric_load_p125b2",
+        "label": "Electric load",
+        "unit": "",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 127,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 2,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 127,
+      "name": "PNP signal",
+      "live": "PN",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.pnp_signal_p127b1",
+        "label": "PNP signal",
+        "unit": "",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 129,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 1,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 131,
+      "name": "RES/ACC switch (cruise control)",
+      "live": "On",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.res_acc_switch_cruise_control_p131b1",
+        "label": "RES/ACC switch (cruise control)",
+        "unit": "",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 133,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 1,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 131,
+      "name": "SET/COAST switch (cruise control)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.set_coast_switch_cruise_control_p131b3",
+        "label": "SET/COAST switch (cruise control)",
+        "unit": "",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 133,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 3,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 131,
+      "name": "ON/OFF switch (cruise control)",
+      "live": "Released",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "engine.can.00.on_off_switch_cruise_control_p131b6",
+        "label": "ON/OFF switch (cruise control)",
+        "unit": "",
+        "request": {
+          "targetAddress": 2016,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 133,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 6,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 132,
+      "name": "CANCEL switch (cruise control)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.starter_switch_p132b1",
+      "existingLabel": "Starter switch",
+      "existingDecode": {
+        "skipBytes": 134,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 1
+      },
+      "action": "keep",
+      "set": {
+        "label": "CANCEL switch (cruise control)"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 132,
+      "name": "Fuel cut",
+      "live": "On",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.ps_signal_p132b2",
+      "existingLabel": "PS signal",
+      "existingDecode": {
+        "skipBytes": 134,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 2
+      },
+      "action": "keep",
+      "set": {
+        "label": "Fuel cut"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 132,
+      "name": "Oxygen sensor (B1S2) - ACT",
+      "live": "Active",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.a_c_switch_p132b3",
+      "existingLabel": "A/C switch",
+      "existingDecode": {
+        "skipBytes": 134,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 3
+      },
+      "action": "keep",
+      "set": {
+        "label": "Oxygen sensor (B1S2) - ACT"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 133,
+      "name": "Oxygen sensor (B1S1) - ACT",
+      "live": "Inactive",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.electric_load_p133b2",
+      "existingLabel": "Electric load",
+      "existingDecode": {
+        "skipBytes": 135,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 2
+      },
+      "action": "keep",
+      "set": {
+        "label": "Oxygen sensor (B1S1) - ACT"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 133,
+      "name": "Fuel rate",
+      "live": 0,
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.d_range_signal_p133b3",
+      "existingLabel": "D range signal (inverse?)",
+      "existingDecode": {
+        "skipBytes": 135,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 3
+      },
+      "action": "keep",
+      "set": {
+        "label": "Fuel rate"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 133,
+      "name": "Fuel consumption",
+      "live": 0,
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.inferred_clutch_switch_p133b5",
+      "existingLabel": "Unconfirmed: Clutch switch A (byte 133 bit 5)",
+      "existingDecode": {
+        "skipBytes": 135,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 5
+      },
+      "action": "keep",
+      "set": {
+        "label": "Fuel consumption"
+      }
+    },
+    {
+      "module": "engine",
+      "motordataIndex": 134,
+      "name": "OBD-adapter supply voltage",
+      "live": 12.1,
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "existingId": "engine.can.00.cruise_cancel_switch_p134b4",
+      "existingLabel": "Cruise cancel switch",
+      "existingDecode": {
+        "skipBytes": 136,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 1,
+        "offset": 0,
+        "bit": 4
+      },
+      "action": "keep",
+      "set": {
+        "label": "OBD-adapter supply voltage"
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 7,
+      "name": "Wheel speed (FR)",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.wheel_speed_fr_p7",
+        "label": "Wheel speed (FR)",
+        "unit": "kmh",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 9,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": true
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 8,
+      "name": "Wheel speed (FL)",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.wheel_speed_fl_p8",
+        "label": "Wheel speed (FL)",
+        "unit": "kmh",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 10,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": true
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 9,
+      "name": "Wheel speed (RR)",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.wheel_speed_rr_p9",
+        "label": "Wheel speed (RR)",
+        "unit": "kmh",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 11,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": true
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 10,
+      "name": "Wheel speed (RL)",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.wheel_speed_rl_p10",
+        "label": "Wheel speed (RL)",
+        "unit": "kmh",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 12,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": true
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 12,
+      "name": "Battery voltage",
+      "live": 11.84,
+      "liveRaw": 151,
+      "exactlyValidated": true,
+      "existingId": "abs.can.00.battery_voltage_p12",
+      "existingLabel": "Battery voltage",
+      "existingDecode": {
+        "skipBytes": 14,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.0784313725490196,
+        "offset": 0
+      },
+      "action": "keep"
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 13,
+      "name": "Pump motor - driver voltage",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": false,
+      "existingId": "abs.can.00.pump_motor_voltage_p13",
+      "existingLabel": "Pump motor voltage",
+      "existingDecode": {
+        "skipBytes": 15,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.0784313725490196,
+        "offset": 0
+      },
+      "action": "conflict",
+      "why": "decodes differ (scale); the live value (0) is zero or equals the offset, so MotorData's decode is unconfirmed. Keep the EXISTING decode, add MotorData's as a code comment, and verify with a running engine/moving car"
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 14,
+      "name": "Steering position sensor",
+      "live": 4,
+      "liveRaw": 136,
+      "exactlyValidated": true,
+      "existingId": "abs.can.00.steering_angle_offset_p14",
+      "existingLabel": "Steering angle offset",
+      "existingDecode": {
+        "skipBytes": 16,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.5,
+        "offset": -64
+      },
+      "action": "keep",
+      "set": {
+        "label": "Steering position sensor"
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 17,
+      "name": "Master cylinder pressure",
+      "live": 0,
+      "liveRaw": 20,
+      "exactlyValidated": true,
+      "existingId": "abs.can.00.master_cylinder_pressure_p17",
+      "existingLabel": "Master cylinder pressure",
+      "existingDecode": {
+        "skipBytes": 19,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.1,
+        "offset": -2
+      },
+      "action": "keep"
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 18,
+      "name": "Lateral acceleration",
+      "live": -0.02,
+      "liveRaw": 127,
+      "exactlyValidated": true,
+      "existingId": "abs.can.00.g_sensor_lateral_p18",
+      "existingLabel": "G sensor (lateral)",
+      "existingDecode": {
+        "skipBytes": 20,
+        "byteLength": 1,
+        "signed": false,
+        "scale": 0.02,
+        "offset": -2.56
+      },
+      "action": "keep",
+      "set": {
+        "label": "Lateral acceleration"
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 19,
+      "name": "Yaw rate",
+      "live": -0.05,
+      "liveRaw": 32767,
+      "exactlyValidated": true,
+      "existingId": "abs.can.00.yaw_rate_sensor_p19",
+      "existingLabel": "Yaw rate sensor",
+      "existingDecode": {
+        "skipBytes": 21,
+        "byteLength": 2,
+        "signed": false,
+        "scale": 0.05,
+        "offset": -1638.4
+      },
+      "action": "keep",
+      "set": {
+        "label": "Yaw rate"
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 22,
+      "name": "Engine speed",
+      "live": 0,
+      "liveRaw": 0,
+      "exactlyValidated": true,
+      "existingId": "abs.can.00.engine_speed_p22",
+      "existingLabel": "Engine speed",
+      "existingDecode": {
+        "skipBytes": 24,
+        "byteLength": 2,
+        "signed": false,
+        "scale": 0.25,
+        "offset": 0
+      },
+      "action": "keep"
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 24,
+      "name": "Brake switch",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.brake_switch_p24",
+        "label": "Brake switch",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 26,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 40,
+      "name": "Stability control",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.stability_control_p40b0",
+        "label": "Stability control",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 42,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 0,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 41,
+      "name": "TCS control (brake)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.tcs_control_brake_p41b1",
+        "label": "TCS control (brake)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 43,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 1,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 41,
+      "name": "TCS control (engine)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.tcs_control_engine_p41b2",
+        "label": "TCS control (engine)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 43,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 2,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 41,
+      "name": "ESP OFF switch - status",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.esp_off_switch_status_p41b3",
+        "label": "ESP OFF switch - status",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 43,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 3,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 42,
+      "name": "ABS solenoid (FR-IN)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_fr_in_p42b3",
+        "label": "ABS solenoid (FR-IN)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 44,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 3,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "ABS solenoid (FR-OUT)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_fr_out_p43b0",
+        "label": "ABS solenoid (FR-OUT)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 0,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "ABS solenoid (FL-IN)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_fl_in_p43b1",
+        "label": "ABS solenoid (FL-IN)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 1,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "ABS solenoid (FL-OUT)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_fl_out_p43b2",
+        "label": "ABS solenoid (FL-OUT)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 2,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "ABS solenoid (RR-IN)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_rr_in_p43b3",
+        "label": "ABS solenoid (RR-IN)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 3,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "ABS solenoid (RR-OUT)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_rr_out_p43b4",
+        "label": "ABS solenoid (RR-OUT)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 4,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "ABS solenoid (RL-IN)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_rl_in_p43b5",
+        "label": "ABS solenoid (RL-IN)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 5,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "ABS solenoid (RL-OUT)",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.abs_solenoid_rl_out_p43b6",
+        "label": "ABS solenoid (RL-OUT)",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 6,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 43,
+      "name": "Cut solenoid 1",
+      "live": "Off",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.cut_solenoid_1_p43b7",
+        "label": "Cut solenoid 1",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 45,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 7,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 44,
+      "name": "Solenoid valve relay",
+      "live": "On",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.solenoid_valve_relay_p44b0",
+        "label": "Solenoid valve relay",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 46,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 0,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 44,
+      "name": "Hill Hold - control",
+      "live": "Without",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.hill_hold_control_p44b7",
+        "label": "Hill Hold - control",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 46,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 7,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    },
+    {
+      "module": "abs",
+      "motordataIndex": 46,
+      "name": "IPC communication - state",
+      "live": "Normal",
+      "liveRaw": null,
+      "exactlyValidated": false,
+      "action": "add",
+      "entry": {
+        "id": "abs.can.00.ipc_communication_state_p46b0",
+        "label": "IPC communication - state",
+        "unit": "",
+        "request": {
+          "targetAddress": 609,
+          "isFunctionalAddress": false,
+          "mode": 33,
+          "params": [
+            0
+          ],
+          "responsePrefixBytes": 0,
+          "responseSuffixBytes": 0
+        },
+        "decode": {
+          "skipBytes": 48,
+          "byteLength": 1,
+          "signed": false,
+          "scale": 1,
+          "offset": 0,
+          "bit": 0,
+          "bitCount": 1
+        },
+        "enabled": false,
+        "source": "motordata",
+        "verified": false
+      }
+    }
+  ],
+  "summary": {
+    "keep": 45,
+    "add": 29,
+    "conflict": 3,
+    "update": 1,
+    "skip": 1
+  }
+}

@@ -21,7 +21,7 @@
 | 8 | Fuel rail pressure - target value | 32 | 2 | 10 | 0 |  | kPa | 680 | 68 | ✓ |
 | 9 | Engine load - calculated value | 36 | 1 | 0.392157 | 0 |  | % | 0 | 0 | ✓ |
 | 10 | Engine speed | 37 | 2 | 0.25 | 0 |  | rpm | 0 | 0 | ✓ |
-| 11 | Engine speed - target value | 39 | 2 | 0.000238379 | 0 |  | rpm | 749.88 | 3145746.6 | ⚠ |
+| 11 | Engine speed - target value | 39 | 2 | 0.0305125 | 0 |  | rpm | 749.88 | 24576.1 | ✓ |
 | 12 | Mass air flow | 41 | 1 | 0.01 | 0 |  | g/s | 0 | 0 | ✓ |
 | 13 | Vehicle speed | 42 | 1 | 1 | 0 |  | km/h | 0 | 0 | ✓ |
 | 14 | Intake manifold absolute pressure | 43 | 1 | 1 | 0 |  | kPa | 84 | 84 | ✓ |
@@ -80,11 +80,11 @@
 | 3 | Wheel speed (RL) | 12 | 1 | 1 | 0 |  | km/h | 0 | 0 | ✓ |
 | 4 | Battery voltage | 14 | 1 | 0.0784314 | 0 |  | V | 11.84 | 151 | ✓ |
 | 5 | Pump motor - driver voltage | 15 | 1 | 0.0803337 | 0 |  | V | 0 | 0 | ✓ |
-| 6 | Master cylinder pressure | 16 | 1 | 0.5 | -64 |  | MPa | 0 | 128 | ✓ |
-| 7 | Lateral acceleration | 19 | 1 | 0.1 | -2 |  | G | -0.02 | 19.8 | ✓ |
-| 8 | Yaw rate | 20 | 1 | 0.02 | -2.56 |  | °/s | -0.05 | 125.5 | ✓ |
-| 9 | Engine speed | 21 | 2 | 0.05 | -1638.4 |  | rpm | 0 | 32768 | ✓ |
-| 10 | Steering position sensor | 24 | 2 | 0.25 | 0 |  | ° | 4 | 16 | ✓ |
+| 6 | Steering position sensor | 16 | 1 | 0.5 | -64 |  | ° | 4 | 136 | ✓ |
+| 7 | Master cylinder pressure | 19 | 1 | 0.1 | -2 |  | MPa | 0 | 20 | ✓ |
+| 8 | Lateral acceleration | 20 | 1 | 0.02 | -2.56 |  | G | -0.02 | 127 | ✓ |
+| 9 | Yaw rate | 21 | 2 | 0.05 | -1638.4 |  | °/s | -0.05 | 32767 | ✓ |
+| 10 | Engine speed | 24 | 2 | 0.25 | 0 |  | rpm | 0 | 0 | ✓ |
 | 11 | Brake switch | 26 | 1 | 1 | 0 |  |  | Off |  |  |
 | 12 | Stability control | 42 | 1 | _status_ |  | 0x1 |  | Off |  |  |
 | 13 | TCS control (brake) | 43 | 1 | _status_ |  | 0x2 |  | Off |  |  |
@@ -111,29 +111,24 @@
 
 ## How this was derived
 
-1. **Decode logic** comes from decompiling the native functions `SUZUKI_<module>_FORMULA_CAN_1`
-   in `libMDHCore.so` (Free Pascal/ARM64). Each parameter is a `case INDEX of` branch; a small
-   ARM64 emulator walks each branch and recovers the linear form `value = raw*scale + offset`
-   (and `(byte & mask)` for status bits). `pos = INDEX + 2` is the byte offset into the mode-`0x21`
-   response payload; 2-byte fields are big-endian (`hi<<8 | lo`).
-2. **Byte layout, length and masks** come from the matching `SUZUKI_<module>_DATA_INIT_CAN_1`
-   table (field order = the order parameters appear on MotorData's live screen).
-3. **Friendly names, units and live values** were read from MotorData's on-screen parameter list
-   for this exact car (ZC33S). This sidesteps the RC5-encrypted string resources entirely — the
-   names are the app's own display text, not guesses.
-4. **Validation (✓):** for every field with a non-zero live value, the decode back-solves the
-   screen value to an exact raw byte in range. 45 of 49 analog fields validate exactly.
+1. **Decode logic** comes from decompiling `SUZUKI_<module>_FORMULA_CAN_1` in `libMDHCore.so`
+   (Free Pascal / ARM64). Each parameter is a `case INDEX of` branch; an ARM64 emulator recovers
+   `value = raw*scale + offset` (or `byte & mask` for status bits). `pos = INDEX + 2` is the byte
+   offset into the mode-`0x21` payload (= `skipBytes`); 2-byte fields are big-endian.
+2. **Byte layout, length, masks** come from the matching `SUZUKI_<module>_DATA_INIT_CAN_1` table.
+3. **Names, units, live values** come from MotorData's on-screen list for this ZC33S, which avoids
+   the RC5-encrypted string resources. Screen order is *not* always DATA_INIT order (ABS lists
+   "Steering position sensor" late; it is `p14`).
+4. **Validation (✓):** the screen value must back-solve to an **exact integer raw byte** within
+   display rounding. 46 of 49 analog fields pass; the rest are listed below.
 
-## Known caveats / verify-when-running
+## Unconfirmed — do not trust until verified on a running car
 
-- **Engine #11 "Engine speed - target value"** — the library literally computes `X / 4195`, which
-  cannot produce the observed 749.88 rpm. Mapping/const is suspect; treat as **≈ ×0.25 like Engine
-  speed** until confirmed with a live running-engine capture. Marked ⚠.
-- **Engine #5 "Injection time"** — offset `0.14` looks like it should be `0`; scale `65.5/256`
-  suggests this may actually be a 2-byte field. Re-check with the engine running.
-- **ABS #9 "Engine speed"** — `raw*0.05 - 1638.4` is centred at raw 32768 (reads 0 at idle-off);
-  plausible but unverified under a running engine.
-- **Hidden/unmapped rows** are DATA_INIT parameters the live screen does not display (extra status
-  bits); decode is still listed where available but has no confirmed name.
-- All captures were key-on/engine-off, so fields that are 0 at rest (speed, RPM, MAF, loads) are
-  structurally correct but not numerically cross-checked.
+- **Engine p23 "Injection time"** — decoder yields `raw*0.2559 + 0.14` (1 byte); the live reading
+  (0.14 ms at engine-off) only proves the offset. sz-viewer's `2-byte x0.001` is more plausible. Keep existing.
+- **Engine p49 "VVT - timing"** / **ABS p13 "Pump motor - driver voltage"** — live value was 0, so the
+  small disagreement with sz-viewer (offset -45.18 vs -45.2; scale 0.0803 vs 0.0784) is unresolved.
+- **Engine p74/p75** are read by the decoder (`x0.005`) but not shown on screen; unnamed.
+- **Engine p124 "Radiator fan"** has no bit mask (non-mask comparison); needs a live toggle test.
+- All captures were key-on / engine-off. Fields that read 0 at rest (speed, RPM, MAF, load) are
+  structurally right but not numerically cross-checked.

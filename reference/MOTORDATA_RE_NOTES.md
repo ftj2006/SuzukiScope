@@ -196,9 +196,8 @@ Results:
   pos/len/signed/scale/offset` rows, ready to fold into the app's catalogue.
 
 Method: `value = raw*scale + offset`, `pos = INDEX + 2` into the mode-`0x21` payload,
-2-byte fields big-endian; status fields are `(byte & mask)`. **45 of 49 analog fields
-back-solve the live screen value to an exact raw byte.** Two fields are flagged for a
-running-engine re-check (engine-speed-target `/4195` anomaly; injection-time offset). The
+2-byte fields big-endian; status fields are `(byte & mask)`. **46 of 49 analog fields
+back-solve the live screen value to an exact integer raw byte.** Three (injection time, VVT, ABS pump voltage) are unconfirmed at zero/idle readings (see the catalogue). The
 decode toolchain lives in the analysis scratchpad (`fwalk.js` FORMULA walker, `build.js`
 DATA_INIT join, `generate.js`). AT/CVT CAN + all KL tables are ready to extract the same
 way once their on-screen names are captured.

@@ -14,7 +14,7 @@ engine.can.fuel_rail_pressure | kPa | 0x21/[30] | 30/2/False/10/0
 engine.can.fuel_rail_pressure_target_value | kPa | 0x21/[32] | 32/2/False/10/0
 engine.can.engine_load_calculated_value | % | 0x21/[36] | 36/1/False/0.39215686/0
 engine.can.engine_speed | rpm | 0x21/[37] | 37/2/False/0.25/0
-engine.can.engine_speed_target_value | rpm | 0x21/[39] | 39/2/False/0.00023837902/0
+engine.can.engine_speed_target_value | rpm | 0x21/[39] | 39/2/False/0.030512515/0
 engine.can.mass_air_flow | g/s | 0x21/[41] | 41/1/False/0.01/0
 engine.can.vehicle_speed | km/h | 0x21/[42] | 42/1/False/1/0
 engine.can.intake_manifold_absolute_pressure | kPa | 0x21/[43] | 43/1/False/1/0
@@ -70,11 +70,11 @@ abs.can.wheel_speed_rr | km/h | 0x21/[11] | 11/1/False/1/0
 abs.can.wheel_speed_rl | km/h | 0x21/[12] | 12/1/False/1/0
 abs.can.battery_voltage | V | 0x21/[14] | 14/1/False/0.078431373/0
 abs.can.pump_motor_driver_voltage | V | 0x21/[15] | 15/1/False/0.080333731/0
-abs.can.master_cylinder_pressure | MPa | 0x21/[16] | 16/1/False/0.5/-64
-abs.can.lateral_acceleration | G | 0x21/[19] | 19/1/False/0.1/-2
-abs.can.yaw_rate | °/s | 0x21/[20] | 20/1/False/0.02/-2.56
-abs.can.engine_speed | rpm | 0x21/[21] | 21/2/False/0.05/-1638.4
-abs.can.steering_position_sensor | ° | 0x21/[24] | 24/2/False/0.25/0
+abs.can.steering_position_sensor | ° | 0x21/[16] | 16/1/False/0.5/-64
+abs.can.master_cylinder_pressure | MPa | 0x21/[19] | 19/1/False/0.1/-2
+abs.can.lateral_acceleration | G | 0x21/[20] | 20/1/False/0.02/-2.56
+abs.can.yaw_rate | °/s | 0x21/[21] | 21/2/False/0.05/-1638.4
+abs.can.engine_speed | rpm | 0x21/[24] | 24/2/False/0.25/0
 abs.can.brake_switch |  | 0x21/[26] | 26/1/False/1/0
 abs.can.stability_control |  | 0x21/[42] | 42/1/bit:0x1
 abs.can.tcs_control_brake |  | 0x21/[43] | 43/1/bit:0x2
