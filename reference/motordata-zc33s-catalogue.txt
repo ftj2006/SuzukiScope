@@ -1,0 +1,100 @@
+# MotorData-derived ZC33S catalogue (SuzukiScope format)
+# name | unit | mode/[payload-index] | skip(pos)/len/signed/scale/offset
+# Derived from MotorData libMDHCore.so; names/units from MotorData on-screen display.
+
+## engine
+engine.can.engine_oil_temperature | °C | 0x21/[10] | 10/1/False/1/-40
+engine.can.fuel_system |  | 0x21/[17] | 17/1/bit:0x1
+engine.can.short_term_fuel_trim | % | 0x21/[19] | 19/1/False/0.78125/-100
+engine.can.long_term_fuel_trim | % | 0x21/[20] | 20/1/False/0.78125/-100
+engine.can.fuel_trim_total | % | 0x21/[23] | 23/1/False/0.78125/-100
+engine.can.injection_time | ms | 0x21/[25] | 25/1/False/0.25585938/0.14
+engine.can.timing_advance | btdc | 0x21/[29] | 29/1/False/0.5/-64
+engine.can.fuel_rail_pressure | kPa | 0x21/[30] | 30/2/False/10/0
+engine.can.fuel_rail_pressure_target_value | kPa | 0x21/[32] | 32/2/False/10/0
+engine.can.engine_load_calculated_value | % | 0x21/[36] | 36/1/False/0.39215686/0
+engine.can.engine_speed | rpm | 0x21/[37] | 37/2/False/0.25/0
+engine.can.engine_speed_target_value | rpm | 0x21/[39] | 39/2/False/0.00023837902/0
+engine.can.mass_air_flow | g/s | 0x21/[41] | 41/1/False/0.01/0
+engine.can.vehicle_speed | km/h | 0x21/[42] | 42/1/False/1/0
+engine.can.intake_manifold_absolute_pressure | kPa | 0x21/[43] | 43/1/False/1/0
+engine.can.engine_coolant_temperature | °C | 0x21/[44] | 44/1/False/1/-40
+engine.can.intake_air_temperature | °C | 0x21/[45] | 45/1/False/1/-40
+engine.can.barometric_pressure | kPa | 0x21/[46] | 46/1/False/1/0
+engine.can.evap_purge_solenoid_valve | % | 0x21/[47] | 47/1/False/0.39215686/0
+engine.can.wgt_control_valve | % | 0x21/[49] | 49/1/False/0.39215686/0
+engine.can.vvt_timing | °CA | 0x21/[51] | 51/1/False/0.35294118/-45.18
+engine.can.throttle_idle_position | % | 0x21/[60] | 60/1/False/0.39215686/0
+engine.can.throttle_position_sensor_1_voltage | V | 0x21/[61] | 61/1/False/0.019607843/0
+engine.can.throttle_position_sensor_2_voltage | V | 0x21/[62] | 62/1/False/0.019607843/0
+engine.can.accelerator_pedal_position_sensor_1_voltage | V | 0x21/[63] | 63/1/False/0.019607843/0
+engine.can.accelerator_pedal_position_sensor_2_voltage | V | 0x21/[64] | 64/1/False/0.019607843/0
+engine.can.accelerator_pedal_position | % | 0x21/[65] | 65/1/False/0.39215686/0
+engine.can.throttle_actual_position | % | 0x21/[66] | 66/1/False/0.39215686/0
+engine.can.throttle_target_position | % | 0x21/[67] | 67/1/False/0.39215686/0
+engine.can.hidden_internal |  | 0x21/[76] | 76/1/False/0.005/0
+engine.can.hidden_internal |  | 0x21/[77] | 77/1/False/0.005/0
+engine.can.battery_voltage | V | 0x21/[99] | 99/2/False/0.001/0
+engine.can.fuel_tank_level | % | 0x21/[101] | 101/1/False/0.39215686/0
+engine.can.a_c_pressure | kPa | 0x21/[102] | 102/1/False/40/-2000
+engine.can.generator_duty_ratio | % | 0x21/[105] | 105/1/False/0.39215686/0
+engine.can.battery_current | A | 0x21/[109] | 109/1/False/0.78431373/-100
+engine.can.battery_temperature | °C | 0x21/[113] | 113/1/False/1/-40
+engine.can.generator_regulator_voltage | V | 0x21/[122] | 122/1/False/0.1/0
+engine.can.a_c_compressor_relay |  | 0x21/[126] | 126/1/bit:0x10
+engine.can.radiator_fan |  | 0x21/[126] | 126/1/bit:?
+engine.can.brake_switch |  | 0x21/[127] | 127/1/bit:0x1
+engine.can.electric_load |  | 0x21/[127] | 127/1/bit:0x4
+engine.can.pnp_signal |  | 0x21/[129] | 129/1/bit:0x2
+engine.can.res_acc_switch_cruise_control |  | 0x21/[133] | 133/1/bit:0x2
+engine.can.set_coast_switch_cruise_control |  | 0x21/[133] | 133/1/bit:0x8
+engine.can.on_off_switch_cruise_control |  | 0x21/[133] | 133/1/bit:0x40
+engine.can.cancel_switch_cruise_control |  | 0x21/[134] | 134/1/bit:0x2
+engine.can.fuel_cut |  | 0x21/[134] | 134/1/bit:0x4
+engine.can.oxygen_sensor_b1s2_act |  | 0x21/[134] | 134/1/bit:0x8
+engine.can.oxygen_sensor_b1s1_act |  | 0x21/[135] | 135/1/bit:0x4
+engine.can.fuel_rate | l/h | 0x21/[135] | 135/1/bit:0x8
+engine.can.fuel_consumption | l/100km | 0x21/[135] | 135/1/bit:0x20
+engine.can.obd_adapter_supply_voltage | V | 0x21/[136] | 136/1/bit:0x10
+engine.can.unmapped |  | 0x21/[137] | 137/1/bit:0x2
+engine.can.unmapped |  | 0x21/[138] | 138/1/bit:0x1
+engine.can.unmapped |  | 0x21/[138] | 138/1/bit:0x2
+engine.can.unmapped |  | 0x21/[139] | 139/1/bit:0x1
+engine.can.unmapped |  | 0x21/[141] | 141/1/bit:0x2
+engine.can.unmapped |  | 0x21/[142] | 142/1/bit:0x1
+
+## abs
+abs.can.wheel_speed_fr | km/h | 0x21/[9] | 9/1/False/1/0
+abs.can.wheel_speed_fl | km/h | 0x21/[10] | 10/1/False/1/0
+abs.can.wheel_speed_rr | km/h | 0x21/[11] | 11/1/False/1/0
+abs.can.wheel_speed_rl | km/h | 0x21/[12] | 12/1/False/1/0
+abs.can.battery_voltage | V | 0x21/[14] | 14/1/False/0.078431373/0
+abs.can.pump_motor_driver_voltage | V | 0x21/[15] | 15/1/False/0.080333731/0
+abs.can.master_cylinder_pressure | MPa | 0x21/[16] | 16/1/False/0.5/-64
+abs.can.lateral_acceleration | G | 0x21/[19] | 19/1/False/0.1/-2
+abs.can.yaw_rate | °/s | 0x21/[20] | 20/1/False/0.02/-2.56
+abs.can.engine_speed | rpm | 0x21/[21] | 21/2/False/0.05/-1638.4
+abs.can.steering_position_sensor | ° | 0x21/[24] | 24/2/False/0.25/0
+abs.can.brake_switch |  | 0x21/[26] | 26/1/False/1/0
+abs.can.stability_control |  | 0x21/[42] | 42/1/bit:0x1
+abs.can.tcs_control_brake |  | 0x21/[43] | 43/1/bit:0x2
+abs.can.tcs_control_engine |  | 0x21/[43] | 43/1/bit:0x4
+abs.can.esp_off_switch_status |  | 0x21/[43] | 43/1/bit:0x8
+abs.can.abs_solenoid_fr_in |  | 0x21/[44] | 44/1/bit:0x8
+abs.can.abs_solenoid_fr_out |  | 0x21/[45] | 45/1/bit:0x1
+abs.can.abs_solenoid_fl_in |  | 0x21/[45] | 45/1/bit:0x2
+abs.can.abs_solenoid_fl_out |  | 0x21/[45] | 45/1/bit:0x4
+abs.can.abs_solenoid_rr_in |  | 0x21/[45] | 45/1/bit:0x8
+abs.can.abs_solenoid_rr_out |  | 0x21/[45] | 45/1/bit:0x10
+abs.can.abs_solenoid_rl_in |  | 0x21/[45] | 45/1/bit:0x20
+abs.can.abs_solenoid_rl_out |  | 0x21/[45] | 45/1/bit:0x40
+abs.can.cut_solenoid_1 |  | 0x21/[45] | 45/1/bit:0x80
+abs.can.solenoid_valve_relay |  | 0x21/[46] | 46/1/bit:0x1
+abs.can.hill_hold_control |  | 0x21/[46] | 46/1/bit:0x80
+abs.can.ipc_communication_state |  | 0x21/[48] | 48/1/bit:0x1
+abs.can.unmapped |  | 0x21/[48] | 48/1/bit:0x2
+abs.can.unmapped |  | 0x21/[49] | 49/1/bit:0x2
+abs.can.unmapped |  | 0x21/[49] | 49/1/bit:0x20
+abs.can.unmapped |  | 0x21/[50] | 50/1/bit:0x20
+abs.can.unmapped |  | 0x21/[50] | 50/1/bit:0x40
+

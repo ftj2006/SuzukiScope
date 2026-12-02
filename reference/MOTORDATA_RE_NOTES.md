@@ -183,16 +183,34 @@ the overlapping modules (engine, abs, at, ps, bcm, tpms, hvac, …). So the per-
 decode is not duplicated here. MotorData's distinct contribution is the **extra modules**
 in §2 and the confirmation of addressing/protocol in §3–4.
 
+## 7. ZC33S PID catalogue — extracted & validated (Dec 2026)
+
+The `_FORMULA_CAN` switches were decompiled and the per-parameter decode recovered
+(see Open item 2, now done). Friendly names/units were taken from **MotorData's own
+on-screen parameter list for a ZC33S**, which bypasses the RC5 string layer entirely.
+Results:
+
+- **`MOTORDATA_ZC33S_PIDS.md`** — human-readable table (Engine 51 + ABS 28 params).
+- **`motordata-zc33s-pids.json`** — machine-readable catalogue with scale/offset/mask/unit.
+- **`motordata-zc33s-catalogue.txt`** — SuzukiScope-native `name | unit | 0x21/[pos] |
+  pos/len/signed/scale/offset` rows, ready to fold into the app's catalogue.
+
+Method: `value = raw*scale + offset`, `pos = INDEX + 2` into the mode-`0x21` payload,
+2-byte fields big-endian; status fields are `(byte & mask)`. **45 of 49 analog fields
+back-solve the live screen value to an exact raw byte.** Two fields are flagged for a
+running-engine re-check (engine-speed-target `/4195` anomaly; injection-time offset). The
+decode toolchain lives in the analysis scratchpad (`fwalk.js` FORMULA walker, `build.js`
+DATA_INIT join, `generate.js`). AT/CVT CAN + all KL tables are ready to extract the same
+way once their on-screen names are captured.
+
 ## Open items
 
-1. **Finish the RC5 variant** (§5) to dump friendly names + units + the full DTC table
-   per language, then merge any Suzuki DTCs/labels not already in
-   `suzuki-dtc-codes.json`. *(Highest value for "friendly names".)*
-2. **Walk the `_FORMULA_CAN` switches** for engine/ABS/AT to emit byte-offset + scale +
-   offset per INDEX, and diff against sz-viewer to find any **MotorData-only parameters**
-   (the extra ~channels beyond sz-viewer's set for the same module). Validate against the
-   ZC33S engine offsets already confirmed in `ECU_SNAPSHOT_SUMMARY.md` (RPM@37-38,
-   coolant@44, etc.).
+1. **Finish the RC5 variant** (§5) for the full per-language DTC table / any remaining
+   label text. *Names for live parameters are now obtained from the UI (§7), so this is
+   only needed for DTC descriptions and net-new module labels.*
+2. ~~Walk the `_FORMULA_CAN` switches for engine/ABS/AT~~ — **done (§7).** Engine + ABS
+   CAN fully decoded and validated against `ECU_SNAPSHOT_SUMMARY.md`. AT/CVT CAN and KL
+   tables remain (decode is ready; needs on-screen names to label them).
 3. **Extract ECU CAN addresses/headers** for the net-new body modules from the populated
    `ECU` table (depends on item 1, since the table is seeded from the encrypted DB
    resource) — gives ready-to-probe target IDs for IPDM, meter, intelligent key, gateway,
