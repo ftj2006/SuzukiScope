@@ -730,6 +730,54 @@ class DashboardViewModel(
         "ECU snapshot saved as $file in Documents/SuzukiScope"
     }
 
+    // --- Module settings finder (read-only). A = baseline, B = baseline again, C = after changing ONE setting. ---
+    private val _moduleIndex = MutableStateFlow(0)
+    val moduleIndex: StateFlow<Int> = _moduleIndex.asStateFlow()
+    private val moduleSnapshots = LinkedHashMap<String, com.suzukiscope.core.ecu.ModuleSnapshot>()
+    private val moduleTableCache = HashMap<Int, List<Int>>()
+
+    fun cycleModule() {
+        _moduleIndex.value = (_moduleIndex.value + 1) % com.suzukiscope.core.ecu.KnownModules.ALL.size
+        moduleSnapshots.clear()
+    }
+
+    fun clearModuleSnapshots() {
+        moduleSnapshots.clear()
+        _fieldProbeStatus.value = "Module snapshots cleared"
+    }
+
+    /** Reads the selected module's `21 xx` tables (read-only), saves them, and after step C saves a change report. */
+    suspend fun captureModuleSnapshot(role: String) = withPollingPaused("Module snapshot") { liveSource, progress ->
+        val module = com.suzukiscope.core.ecu.KnownModules.ALL[_moduleIndex.value]
+        val tables = moduleTableCache[module.canId]
+            ?: liveSource.probeModuleTables(module.canId) { index, total -> progress("Finding ${module.name} tables $index/$total") }
+                .also { if (it.isNotEmpty()) moduleTableCache[module.canId] = it }
+        if (tables.isEmpty()) return@withPollingPaused "${module.name} answered no 21 xx tables"
+        val snapshot = liveSource.readModuleSnapshot(module.canId, role, tables, progress)
+        check(snapshot.tables.isNotEmpty()) { "the module returned no tables" }
+        moduleSnapshots[role] = snapshot
+        val hexId = module.canId.toString(16).uppercase().padStart(3, '0')
+        val id = newSessionId()
+        val file = "pj-suzukiscope-module-$hexId-$role-$id.txt"
+        exportSink(listOf(ExportFile(file, snapshot.toText())))
+        logConnectionEvent("Module snapshot $role saved as $file (${snapshot.tables.size} tables)")
+        val a = moduleSnapshots["A"]
+        val b = moduleSnapshots["B"]
+        when (role) {
+            "A" -> "Saved baseline A (${snapshot.tables.size} tables). Take baseline B next; change nothing."
+            "B" -> "Saved baseline B. Now change ONE setting in the car's own menu, then take snapshot C."
+            else -> if (a == null || b == null) {
+                "Saved C, but take baselines A and B first (in the same car state), then C again."
+            } else {
+                val text = com.suzukiscope.core.ecu.ChangeFinder.toText(com.suzukiscope.core.ecu.ChangeFinder.find(a, b, snapshot))
+                val reportFile = "pj-suzukiscope-module-$hexId-report-$id.txt"
+                exportSink(listOf(ExportFile(reportFile, text)))
+                val summary = text.lines().filter { it.trim().startsWith("21") }.take(3).joinToString("; ") { it.trim() }
+                "Report saved as $reportFile. " + if (summary.isEmpty()) "No stable byte changed." else summary
+            }
+        }
+    }
+
     // Engine ECU tables from the latest snapshot, kept across restarts via [ecuTablesSink].
     private val _ecuTables = MutableStateFlow<Map<Int, ByteArray>>(emptyMap())
     val ecuTables: StateFlow<Map<Int, ByteArray>> = _ecuTables.asStateFlow()

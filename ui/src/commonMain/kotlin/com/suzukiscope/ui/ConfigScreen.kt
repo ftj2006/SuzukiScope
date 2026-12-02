@@ -87,6 +87,7 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
     val testDataEnabled by viewModel.testDataEnabled.collectAsState()
     val rawRepliesEnabled by viewModel.rawRepliesEnabled.collectAsState()
     val fieldProbeStatus by viewModel.fieldProbeStatus.collectAsState()
+    val moduleIndex by viewModel.moduleIndex.collectAsState()
     val powerReferenceStatus by viewModel.powerReferenceStatus.collectAsState()
     val noDataCount = busFields.count { it.verifiedNoData && !it.enabled }
 
@@ -189,6 +190,22 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                 }
                 ActionRow("Log the size and time of tables 21 00\u201321 FF", "Probe tables") {
                     viewModel.launch { probeEcuTables() }
+                }
+                SubHeading("Module settings finder (read-only; ignition on, engine off, doors closed)")
+                ActionRow("Module: ${com.suzukiscope.core.ecu.KnownModules.ALL[moduleIndex].name}", "Change") {
+                    viewModel.cycleModule()
+                }
+                ActionRow("1. Snapshot with nothing changed", "Baseline A") {
+                    viewModel.launch { captureModuleSnapshot("A") }
+                }
+                ActionRow("2. Snapshot again, still nothing changed", "Baseline B") {
+                    viewModel.launch { captureModuleSnapshot("B") }
+                }
+                ActionRow("3. Change ONE setting in the car's own menu, then snapshot", "Changed C") {
+                    viewModel.launch { captureModuleSnapshot("C") }
+                }
+                ActionRow("Forget these snapshots and start over", "Clear") {
+                    viewModel.clearModuleSnapshots()
                 }
                 SubHeading("Power reference (learned per vehicle on this phone)")
                 Text(powerReferenceStatus, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)

@@ -170,6 +170,35 @@ class Elm327LiveDataSourceTest {
     }
 
     @Test
+    fun moduleSnapshotOnlySendsReadServicesAndKeepsAnsweredTables() = runTest {
+        val sent = mutableListOf<String>()
+        val transport = LoopbackTransport { bytes ->
+            val cmd = bytes.decodeToString().trim()
+            sent += cmd
+            when {
+                cmd == "2108" -> "61080102030405"
+                cmd.startsWith("21") -> "7F2112"
+                else -> "OK"
+            }.plus(">").encodeToByteArray()
+        }
+        val source = Elm327LiveDataSource(transport, Elm327Protocol.CAN_11BIT_500K)
+        source.connect()
+        sent.clear()
+
+        val tables = source.probeModuleTables(0x271) { _, _ -> }
+        assertEquals(listOf(0x08), tables)
+
+        val snapshot = source.readModuleSnapshot(0x271, "A", tables) {}
+        assertEquals(0x271, snapshot.target)
+        assertEquals(listOf(0x08), snapshot.tables.keys.toList())
+
+        // Everything that left the phone as a diagnostic request is a 21 xx read; the rest is adapter set-up (AT...).
+        val requests = sent.filter { !it.startsWith("AT", ignoreCase = true) }
+        kotlin.test.assertTrue(requests.isNotEmpty())
+        kotlin.test.assertTrue(requests.all { it.startsWith("21") }, "non-read request sent: $requests")
+    }
+
+    @Test
     fun connectDoesNotReadEcuTables() = runTest {
         val requests = mutableListOf<String>()
         val source = Elm327LiveDataSource(canAdapter(requests), Elm327Protocol.CAN_11BIT_500K)

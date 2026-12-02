@@ -1,6 +1,8 @@
 package com.suzukiscope.core.session
 
 import com.suzukiscope.core.ecu.EcuTables
+import com.suzukiscope.core.ecu.ModuleSnapshot
+import com.suzukiscope.core.ecu.ReadOnlyServices
 import com.suzukiscope.core.elm327.Elm327Client
 import com.suzukiscope.core.elm327.Elm327Protocol
 import com.suzukiscope.core.elm327.busProtocol
@@ -477,6 +479,45 @@ class Elm327LiveDataSource(
         return EcuSnapshot(snapshot.tables, snapshot.text + "\n\nECU %03X identification (KWP2000 service 1A)\n".format(ENGINE_ECU) + ident.joinToString("\n"))
     }
 
+
+    /**
+     * Finds which `21 xx` tables a module answers (read-only; `21 00`-`21 FF`), so later snapshots only ask for those.
+     * Silent tables cost a short timeout each, so this takes a while on a module with few tables.
+     */
+    suspend fun probeModuleTables(target: Int, onProgress: (index: Int, total: Int) -> Unit): List<Int> {
+        check(protocol == Elm327Protocol.CAN_11BIT_500K) { "Module probe needs a CAN connection" }
+        ensureCanHeader(target)
+        ioLog.append(IoDirection.RECEIVED, "MODULE PROBE start: %03X, 21 00-21 FF (read-only)".format(target))
+        val found = ArrayList<Int>()
+        for (id in 0x00..0xFF) {
+            onProgress(id + 1, 256)
+            if (client.transportBroken) break
+            val payload = byteArrayOf(0x21, id.toByte())
+            ReadOnlyServices.assertReadOnly(payload)
+            val answer = runCatching { client.requestHex(payload, 800, checkReply = true) }.getOrNull()
+            if (answer != null && answer.size >= 2 && answer[0] == 0x61.toByte()) found += id
+            delay(30)
+        }
+        ioLog.append(IoDirection.RECEIVED, "MODULE PROBE %03X done: %d table(s): %s".format(target, found.size, found.joinToString(" ") { "%02X".format(it) }))
+        return found
+    }
+
+    /** Reads [tables] (read-only `21 xx`) from [target] into a labelled snapshot; tables that fail are left out. */
+    suspend fun readModuleSnapshot(target: Int, label: String, tables: List<Int>, onProgress: (String) -> Unit): ModuleSnapshot {
+        check(protocol == Elm327Protocol.CAN_11BIT_500K) { "Module snapshot needs a CAN connection" }
+        ensureCanHeader(target)
+        val results = LinkedHashMap<Int, ByteArray>()
+        for ((index, id) in tables.withIndex()) {
+            onProgress("Reading %03X table %d/%d".format(target, index + 1, tables.size))
+            val payload = byteArrayOf(0x21, id.toByte())
+            ReadOnlyServices.assertReadOnly(payload)
+            val answer = runCatching { client.requestHex(payload, 1500, checkReply = true) }.getOrNull()
+            if (answer != null && answer.size >= 2 && answer[0] == 0x61.toByte()) results[id] = answer
+            delay(50)
+        }
+        ioLog.append(IoDirection.RECEIVED, "MODULE SNAPSHOT %03X '%s': %d/%d tables".format(target, label, results.size, tables.size))
+        return ModuleSnapshot(target, label, results)
+    }
 
     private fun buildSnapshot(results: Map<Int, Result<ByteArray>>): EcuSnapshot {
         val lines = results.map { (id, result) ->
