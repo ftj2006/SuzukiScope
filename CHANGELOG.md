@@ -2,6 +2,13 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.26-alpha (91)
+- Keep simulated test data idle when the app starts.
+- Store vehicle names and ECU mileage separately by VIN and show the identity on the dashboard.
+
+## 1.6.25-alpha (90)
+- Added more tests and diags
+
 ## 1.6.24-alpha (89)
 - Normalize displayed units and improve readability of field names in Config.
 - Separate field actions and align units and module icons in Config rows.

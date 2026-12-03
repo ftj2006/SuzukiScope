@@ -44,6 +44,9 @@ object AppState {
     private const val STALL_MS = 12_000L
     private const val DISCONNECT_AFTER_NO_DATA_MS = 300_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val connectionSelectionLock = Any()
+    private var connectionSelectionVersion = 0L
+    private var simulatedDataSelected = false
     private var appContext: android.content.Context? = null
     private var lastWifiSsid: String? = null
     private var lastWarnedWrongSsid: String? = null
@@ -97,7 +100,7 @@ object AppState {
         scope = scope,
     )
 
-    private val _connectionStatus = MutableStateFlow("Simulated data")
+    private val _connectionStatus = MutableStateFlow("Test data idle")
     val connectionStatus: StateFlow<String> = _connectionStatus.asStateFlow()
 
     fun setStatus(status: String) {
@@ -212,10 +215,10 @@ object AppState {
         }
     }
 
-    /** Restores the engine ECU tables from the last snapshot and saves each new one. */
-    fun initEcuTables(file: File) {
-        runCatching { file.readText() }.getOrNull()?.let { dashboardViewModel.loadEcuTables(it) }
-        dashboardViewModel.ecuTablesSink = { text ->
+    /** Restores phone-local vehicle names and ECU tables, each keyed by VIN. */
+    fun initVehicleProfiles(file: File) {
+        runCatching { file.readText() }.getOrNull()?.let { dashboardViewModel.loadVehicleProfiles(it) }
+        dashboardViewModel.vehicleProfilesSink = { text ->
             runCatching { file.parentFile?.mkdirs(); file.writeText(text) }
         }
     }
@@ -299,17 +302,36 @@ object AppState {
     }
 
     /**
-     * Called once at app startup: reconnects to whatever was last used (Wi-Fi, a specific bonded
-     * Bluetooth device, or test data) instead of always starting on simulated data. If the
-     * remembered hardware connection can't be re-established, sets [reconnectPrompt] instead of
-     * silently falling back, so the driver can choose to retry or pick a different network.
+    * Called once at app startup: reconnects to the last hardware connection. Saved test-data mode
+    * stays idle until the user explicitly starts it. If hardware can't be re-established, sets
+    * [reconnectPrompt] instead of silently falling back.
      */
     suspend fun autoReconnectFromLastSession() {
+        val startingVersion = currentSelectionVersion()
         val kind = lastConnectionFile?.takeIf { it.exists() }?.readText()?.trim() ?: return
+        if (kind == "simulated") {
+            val selected = synchronized(connectionSelectionLock) {
+                if (simulatedDataSelected || connectionSelectionVersion != startingVersion) {
+                    false
+                } else {
+                    simulatedDataSelected = true
+                    connectionSelectionVersion++
+                    true
+                }
+            }
+            if (selected) {
+                reconnectFactory = null
+                waitingForSsid = false
+                _connectionStatus.value = "Test data idle"
+            }
+            return
+        }
+        if (!isSelectionCurrent(startingVersion)) return
         when {
             kind == "wifi" -> {
-                selectWifi()
-                if (!connectWifi() && !waitingForSsid) _reconnectPrompt.value = "Could not reconnect to Wi-Fi automatically."
+                if (!connectWifiForSelection(startingVersion) && isSelectionCurrent(startingVersion) && !waitingForSsid) {
+                    _reconnectPrompt.value = "Could not reconnect to Wi-Fi automatically."
+                }
             }
             kind.startsWith("bluetooth:") -> {
                 val address = kind.removePrefix("bluetooth:")
@@ -326,10 +348,10 @@ object AppState {
                 }
                 if (device != null) {
                     val transport = BluetoothSppTransport(device)
-                    if (!connectBluetooth(transport)) {
+                    if (!connectBluetoothForSelection(transport, startingVersion) && isSelectionCurrent(startingVersion)) {
                         _reconnectPrompt.value = "Could not reconnect to Bluetooth adapter '$address' automatically."
                     }
-                } else {
+                } else if (isSelectionCurrent(startingVersion)) {
                     _reconnectPrompt.value = "Bluetooth adapter '$address' unavailable \u2014 reconnect manually."
                 }
             }
@@ -408,16 +430,24 @@ object AppState {
         startWifiMonitor()
     }
 
-    suspend fun connectWifi(): Boolean {
+    suspend fun connectWifi(): Boolean = connectWifiForSelection(beginHardwareSelection())
+
+    private suspend fun connectWifiForSelection(selectionVersion: Long): Boolean {
+        if (!isSelectionCurrent(selectionVersion)) return false
         monitoringEnabled.value = true
         val config = _wifiConfig.value
         lastWifiSsid = null
         reconnectFactory = ::newWifiTransport
         _connectionStatus.value = "Connecting to ELM327 Wi-Fi adapter (${config.host}:${config.port})..."
-        return connect(newWifiTransport())
+        return connect(newWifiTransport(), selectionVersion)
     }
 
     suspend fun connectBluetooth(transport: Transport): Boolean {
+        return connectBluetoothForSelection(transport, beginHardwareSelection())
+    }
+
+    private suspend fun connectBluetoothForSelection(transport: Transport, selectionVersion: Long): Boolean {
+        if (!isSelectionCurrent(selectionVersion)) return false
         monitoringEnabled.value = true
         dashboardViewModel.stopTestData()
         selectedTransport = transport
@@ -425,16 +455,18 @@ object AppState {
         waitingForSsid = false
         reconnectFactory = { transport }
         _connectionStatus.value = "Connecting to Bluetooth adapter..."
-        return connect(transport)
+        return connect(transport, selectionVersion)
     }
 
     // Serialises connects (startup, watchdog and the Connect button can race) — ELM327 Wi-Fi
     // adapters usually accept a single client, so overlapping attempts starve each other.
     private val connectMutex = kotlinx.coroutines.sync.Mutex()
 
-    private suspend fun connect(transport: Transport): Boolean = connectMutex.withLock { connectLocked(transport) }
+    private suspend fun connect(transport: Transport, selectionVersion: Long): Boolean =
+        connectMutex.withLock { connectLocked(transport, selectionVersion) }
 
-    private suspend fun connectLocked(transport: Transport): Boolean {
+    private suspend fun connectLocked(transport: Transport, selectionVersion: Long): Boolean {
+        if (!isSelectionCurrent(selectionVersion)) return false
         if (transport is WifiTransport) {
             wifiBlockReason()?.let { reason ->
                 waitingForSsid = true
@@ -458,8 +490,11 @@ object AppState {
             source.ioLog.append(com.suzukiscope.core.log.IoDirection.RECEIVED, "Starting ELM327 initialisation using $protocol")
             _connectionStatus.value = "Connected to ${transport.name}; initialising ELM327..."
             source.connect()
+            if (!installHardwareSourceIfSelected(source, selectionVersion)) {
+                runCatching { source.disconnect() }
+                return false
+            }
             _connectionStatus.value = "ELM327 ready; starting live data..."
-            dashboardViewModel.useSource(source)
             dashboardViewModel.markConnectionEstablished()
             val ioLog = source.ioLog
             dtcViewModel.attachClient(source.client) { line -> ioLog.append(com.suzukiscope.core.log.IoDirection.RECEIVED, line) }
@@ -479,8 +514,13 @@ object AppState {
     }
 
     fun useSimulated() {
+        synchronized(connectionSelectionLock) {
+            simulatedDataSelected = true
+            connectionSelectionVersion++
+        }
         reconnectFactory = null
         waitingForSsid = false
+        _reconnectPrompt.value = null
         dashboardViewModel.useSource(SimulatedLiveDataSource(), startPolling = true)
         _connectionStatus.value = "Simulated data"
         rememberLastConnection("simulated")
@@ -507,6 +547,7 @@ object AppState {
         dashboardViewModel.currentTransportName().startsWith("bt://")
 
     fun selectWifi() {
+        beginHardwareSelection()
         monitoringEnabled.value = true
         dashboardViewModel.stopTestData()
         lastWifiSsid = null
@@ -531,13 +572,18 @@ object AppState {
         }
         // Wi-Fi gets a fresh transport per attempt so it binds to whichever Wi-Fi network is current.
         val factory: () -> Transport = if (transport is WifiTransport) ::newWifiTransport else { { transport } }
+        val selectionVersion = beginHardwareSelection()
         monitoringEnabled.value = true
         reconnectFactory = factory
         _connectionStatus.value = "Connecting to ${transport.name}..."
-        connect(factory())
+        connect(factory(), selectionVersion)
     }
 
     suspend fun disconnectAndStop() {
+        synchronized(connectionSelectionLock) {
+            simulatedDataSelected = false
+            connectionSelectionVersion++
+        }
         reconnectFactory = null
         waitingForSsid = false
         monitoringEnabled.value = false
@@ -590,9 +636,10 @@ object AppState {
                     }
                     reconnecting = true
                     attempt = 0
+                    val selectionVersion = currentSelectionVersion()
                     _connectionStatus.value = "Wi-Fi '${_wifiConfig.value.lockedSsid}' available \u2014 connecting..."
                     connectMutex.withLock {
-                        if (reconnectFactory === factory) connectLocked(factory())
+                        if (reconnectFactory === factory && isSelectionCurrent(selectionVersion)) connectLocked(factory(), selectionVersion)
                     }
                     reconnecting = false
                     continue
@@ -610,18 +657,39 @@ object AppState {
                 }
                 reconnecting = true
                 attempt++
+                val selectionVersion = currentSelectionVersion()
                 dashboardViewModel.logConnectionEvent("connection lost; reconnecting (attempt $attempt), phone Wi-Fi: ${currentSsid() ?: "unknown"}")
                 _connectionStatus.value = "Connection lost \u2014 reconnecting (attempt $attempt)..."
                 val backoffMs = minOf(2000L * (1 shl (attempt - 1).coerceAtMost(4)), 30_000L)
                 delay(backoffMs)
                 val ok = connectMutex.withLock {
-                    if (reconnectFactory === factory) connectLocked(factory()) else false
+                    if (reconnectFactory === factory && isSelectionCurrent(selectionVersion)) connectLocked(factory(), selectionVersion) else false
                 }
                 if (ok) attempt = 0
                 reconnecting = false
             }
         }
     }
+
+    private fun beginHardwareSelection(): Long = synchronized(connectionSelectionLock) {
+        simulatedDataSelected = false
+        ++connectionSelectionVersion
+    }
+
+    private fun currentSelectionVersion(): Long = synchronized(connectionSelectionLock) { connectionSelectionVersion }
+
+    private fun isSelectionCurrent(version: Long): Boolean = synchronized(connectionSelectionLock) {
+        !simulatedDataSelected && connectionSelectionVersion == version
+    }
+
+    private fun installHardwareSourceIfSelected(source: Elm327LiveDataSource, version: Long): Boolean =
+        synchronized(connectionSelectionLock) {
+            if (simulatedDataSelected || connectionSelectionVersion != version) false
+            else {
+                dashboardViewModel.useSource(source)
+                true
+            }
+        }
 
     private fun startWifiMonitor() {
         scope.launch {

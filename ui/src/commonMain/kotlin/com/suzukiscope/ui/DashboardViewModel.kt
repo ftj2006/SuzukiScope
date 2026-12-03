@@ -5,6 +5,7 @@ import com.suzukiscope.core.field.FieldRegistry
 import com.suzukiscope.core.field.learnedGaugeRange
 import com.suzukiscope.core.field.niceScaleMax
 import com.suzukiscope.core.field.niceScaleMin
+import com.suzukiscope.core.ecu.VehicleProfileStore
 import com.suzukiscope.core.log.LiveDataRecorder
 import com.suzukiscope.core.log.Reading
 import com.suzukiscope.core.session.Elm327LiveDataSource
@@ -203,6 +204,12 @@ class DashboardViewModel(
     /** Each vehicle's learned power reference, kept on this phone and keyed by VIN. */
     val powerReferences = com.suzukiscope.core.session.PowerReferenceStore()
     var powerReferenceSink: ((String) -> Unit)? = null
+    private val vehicleProfiles = VehicleProfileStore()
+    private val _vehicleVin = MutableStateFlow<String?>(null)
+    val vehicleVin: StateFlow<String?> = _vehicleVin.asStateFlow()
+    private val _vehicleFriendlyName = MutableStateFlow<String?>(null)
+    val vehicleFriendlyName: StateFlow<String?> = _vehicleFriendlyName.asStateFlow()
+    var vehicleProfilesSink: ((String) -> Unit)? = null
     private val _powerReferenceStatus = MutableStateFlow("Power reference: not connected")
     val powerReferenceStatus: StateFlow<String> = _powerReferenceStatus.asStateFlow()
     private val _usingBoosterReference = MutableStateFlow<Boolean?>(null)
@@ -541,6 +548,11 @@ class DashboardViewModel(
         session = newSession()
         (newSource as? Elm327LiveDataSource)?.ioLog?.let { currentIoLog = it }
         currentVin = (newSource as? Elm327LiveDataSource)?.vin
+        if (newSource is Elm327LiveDataSource) {
+            currentVin?.let(::selectVehicleProfile) ?: clearVehicleProfileDisplay()
+        } else {
+            showVehicleProfile(vehicleProfiles.activeVin)
+        }
         _transmission.value = (newSource as? Elm327LiveDataSource)?.transmission
         _powerReductionHeldAge.value = null
         updatePowerReferenceStatus()
@@ -855,13 +867,39 @@ class DashboardViewModel(
         }
     }
 
-    // Engine ECU tables from the latest snapshot, kept across restarts via [ecuTablesSink].
+    // Engine ECU tables for the currently displayed VIN-selected vehicle profile.
     private val _ecuTables = MutableStateFlow<Map<Int, ByteArray>>(emptyMap())
     val ecuTables: StateFlow<Map<Int, ByteArray>> = _ecuTables.asStateFlow()
-    var ecuTablesSink: ((String) -> Unit)? = null
 
-    fun loadEcuTables(text: String) {
-        _ecuTables.value = com.suzukiscope.core.ecu.EcuTables.fromText(text)
+    fun loadVehicleProfiles(text: String) {
+        runCatching { vehicleProfiles.loadJson(text) }
+        showVehicleProfile(vehicleProfiles.activeVin)
+    }
+
+    fun setVehicleFriendlyName(name: String) {
+        val vin = _vehicleVin.value ?: return
+        vehicleProfiles.setFriendlyName(vin, name)
+        _vehicleFriendlyName.value = vehicleProfiles.profileFor(vin)?.friendlyName
+        vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
+    }
+
+    private fun selectVehicleProfile(vin: String) {
+        vehicleProfiles.select(vin)
+        showVehicleProfile(vehicleProfiles.activeVin)
+        vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
+    }
+
+    private fun showVehicleProfile(vin: String?) {
+        _vehicleVin.value = vin
+        val profile = vehicleProfiles.profileFor(vin)
+        _vehicleFriendlyName.value = profile?.friendlyName
+        _ecuTables.value = com.suzukiscope.core.ecu.EcuTables.fromText(profile?.ecuTables.orEmpty())
+    }
+
+    private fun clearVehicleProfileDisplay() {
+        _vehicleVin.value = null
+        _vehicleFriendlyName.value = null
+        _ecuTables.value = emptyMap()
     }
 
     private fun saveSnapshotFile(snapshot: com.suzukiscope.core.session.EcuSnapshot, suffix: String = ""): String {
@@ -891,7 +929,9 @@ class DashboardViewModel(
         // Keep earlier tables that failed this time, so one timeout doesn't blank a value.
         val merged = _ecuTables.value + snapshot.tables
         _ecuTables.value = merged
-        ecuTablesSink?.invoke(com.suzukiscope.core.ecu.EcuTables.toText(merged))
+        val vin = currentVin ?: return
+        vehicleProfiles.setEcuTables(vin, com.suzukiscope.core.ecu.EcuTables.toText(merged))
+        vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
     }
 
     /**

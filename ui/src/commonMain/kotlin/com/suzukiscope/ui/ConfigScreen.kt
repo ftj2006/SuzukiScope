@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.ToggleOn
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.foundation.lazy.LazyColumn
@@ -372,15 +373,25 @@ fun ConfigScreen(
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                         )
                     }
-                    Text(
-                        displayUnit(field.unit),
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(64.dp).padding(end = 8.dp),
-                    )
+                    Box(Modifier.width(64.dp).padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                        if (field.unit.isNotBlank()) {
+                            Text(
+                                displayUnit(field.unit),
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (field.decode.bit != null && field.decode.bitCount == 1) {
+                            Icon(
+                                imageVector = Icons.Outlined.ToggleOn,
+                                contentDescription = "On/off status",
+                                tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                     androidx.compose.material3.Icon(
                         imageVector = fieldModuleIcon(field),
                         contentDescription = fieldModuleName(field),

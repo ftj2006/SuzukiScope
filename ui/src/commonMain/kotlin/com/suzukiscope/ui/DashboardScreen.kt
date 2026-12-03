@@ -87,7 +87,14 @@ fun DashboardScreen(
             }
         }
         val ecuTables by viewModel.ecuTables.collectAsState()
-        VehicleRow(com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables))
+        val vehicleVin by viewModel.vehicleVin.collectAsState()
+        val vehicleFriendlyName by viewModel.vehicleFriendlyName.collectAsState()
+        VehicleRow(
+            com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables),
+            vehicleVin,
+            vehicleFriendlyName,
+            viewModel::setVehicleFriendlyName,
+        )
         val enabledFields = fields.filter { it.enabled }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // Spread gauges evenly over the rows they need (6 across a 5-wide screen -> 3 + 3, not 5 + 1).
@@ -121,21 +128,43 @@ fun DashboardScreen(
 
 /** Collapsible line of values the engine ECU stores (from the last snapshot); hidden until one has been read. */
 @Composable
-private fun VehicleRow(summary: com.suzukiscope.core.ecu.EcuTables.VehicleSummary) {
-    if (summary.odometerKm == null && summary.engineStarts == null && summary.learnedTrims.isEmpty() && summary.latestFault == null) return
+private fun VehicleRow(
+    summary: com.suzukiscope.core.ecu.EcuTables.VehicleSummary,
+    vin: String?,
+    friendlyName: String?,
+    onFriendlyNameChange: (String) -> Unit,
+) {
+    if (vin == null && summary.odometerKm == null && summary.engineStarts == null && summary.learnedTrims.isEmpty() && summary.latestFault == null) return
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var nameDialogOpen by androidx.compose.runtime.saveable.rememberSaveable(vin) { androidx.compose.runtime.mutableStateOf(false) }
+    var editingName by androidx.compose.runtime.remember(vin, friendlyName) { androidx.compose.runtime.mutableStateOf(friendlyName.orEmpty()) }
     Column(
         Modifier.fillMaxWidth()
             .clickable { expanded = !expanded }
             .padding(vertical = 4.dp),
     ) {
         Text(
-            (if (expanded) "\u25BE " else "\u25B8 ") + "Vehicle" +
-                (summary.odometerKm?.let { ": %,d km".format(it) } ?: ""),
+            buildString {
+                append(if (expanded) "\u25BE " else "\u25B8 ")
+                append("Vehicle")
+                friendlyName?.takeIf { it.isNotBlank() }?.let { append(": $it") }
+                summary.odometerKm?.let {
+                    append(if (friendlyName.isNullOrBlank()) ": " else " \u00B7 ")
+                    append("%,d km".format(it))
+                }
+            },
             style = MaterialTheme.typography.labelLarge,
         )
         if (expanded) {
             val style = MaterialTheme.typography.bodySmall
+            if (vin != null) {
+                Text("VIN: $vin", style = style)
+                androidx.compose.material3.TextButton(onClick = { nameDialogOpen = true }) {
+                    Text(if (friendlyName.isNullOrBlank()) "Set friendly name" else "Edit friendly name")
+                }
+            } else {
+                Text("VIN unavailable", style = style)
+            }
             summary.engineStarts?.let { Text("Engine starts: %,d".format(it), style = style) }
             if (summary.learnedTrims.isNotEmpty()) {
                 Text("Possible fuel-learning values: " + summary.learnedTrims.joinToString(" / ") { "%+.1f%%".format(it) }, style = style)
@@ -147,5 +176,28 @@ private fun VehicleRow(summary: com.suzukiscope.core.ecu.EcuTables.VehicleSummar
                 style = style,
             )
         }
+    }
+    if (nameDialogOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { nameDialogOpen = false },
+            title = { Text("Friendly vehicle name") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = editingName,
+                    onValueChange = { editingName = it },
+                    singleLine = true,
+                    label = { Text("Name") },
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    onFriendlyNameChange(editingName)
+                    nameDialogOpen = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { nameDialogOpen = false }) { Text("Cancel") }
+            },
+        )
     }
 }

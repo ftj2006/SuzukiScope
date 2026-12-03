@@ -14,7 +14,7 @@ class SuzukiScopeApplication : Application() {
         // config/auto-reconnect must be ready before the first car screen is built either way.
         AppState.initPersistence(File(filesDir, "field-config.json"))
         AppState.initVehicleProtocol()
-        AppState.initEcuTables(File(filesDir, "last-ecu-tables.txt"))
+        AppState.initVehicleProfiles(File(filesDir, "vehicle-profiles.json"))
         AppState.initPowerReferences(File(filesDir, "power-references.json"))
         AppState.initAutoLayout(File(filesDir, "auto-layout.json"))
         AppState.initWifiConfig(File(filesDir, "wifi-config.json"))
