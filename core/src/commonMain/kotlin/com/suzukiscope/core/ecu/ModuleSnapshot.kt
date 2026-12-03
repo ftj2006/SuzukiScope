@@ -6,6 +6,7 @@ object KnownModules {
     val ALL = listOf(
         KnownModule("Body control module (BCM)", 0x271),
         KnownModule("Instrument cluster (IPC)", 0x274),
+        KnownModule("ABS/ESP module", 0x261),
         KnownModule("Power steering (PS)", 0x263),
         KnownModule("Combination switch (CSW)", 0x79A),
     )

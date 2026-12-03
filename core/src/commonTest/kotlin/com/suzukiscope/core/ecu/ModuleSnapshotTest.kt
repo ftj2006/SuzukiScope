@@ -14,6 +14,11 @@ class ModuleSnapshotTest {
     )
 
     @Test
+    fun knownModulesIncludesTheAbsEspModule() {
+        assertTrue(KnownModules.ALL.any { it.name == "ABS/ESP module" && it.canId == 0x261 })
+    }
+
+    @Test
     fun findsOnlyStableChangedBytes() {
         val first = snapshot("A", 0x08 to "6108001001AA")
         val second = snapshot("B", 0x08 to "6108001101AA")

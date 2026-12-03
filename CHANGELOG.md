@@ -2,6 +2,15 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.24-alpha (89)
+- Normalize displayed units and improve readability of field names in Config.
+- Separate field actions and align units and module icons in Config rows.
+- Add ABS/ESP to the read-only module table finder for investigating additional G-sensor data.
+
+## 1.6.23-alpha (88)
+- Check Google Play for updates on startup and show the matching release notes before updating.
+- Retain 30 seconds of graph history, sampled at up to five readings per second.
+
 ## 1.6.22-alpha (87)
 - Android Auto history graphs use gauge scales, adjusted tile spacing and a back button; phone graphs also use gauge scales.
 - Power-reduction estimates retain a longer qualifying-sample trend and use the earlier booster-run reference for the identified vehicle.

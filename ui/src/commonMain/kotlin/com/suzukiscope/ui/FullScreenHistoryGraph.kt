@@ -66,7 +66,8 @@ internal fun FullScreenHistoryGraph(
             }
             Column(Modifier.weight(1f)) {
                 Text(field.label, style = MaterialTheme.typography.titleMedium)
-                Text(if (field.unit.isBlank()) "Last 30 seconds" else "Last 30 seconds · ${field.unit}", style = MaterialTheme.typography.bodySmall)
+                val unit = displayUnit(field.unit)
+                Text(if (unit.isBlank()) "Last 30 seconds" else "Last 30 seconds · $unit", style = MaterialTheme.typography.bodySmall)
             }
             Text(
                 currentValue?.let { formatGraphValue(it, field) } ?: "Waiting",
@@ -125,5 +126,6 @@ private fun formatAxis(value: Double): String = "%.1f".format(value)
 
 private fun formatGraphValue(value: Double, field: FieldDefinition): String {
     val number = field.decimals?.let { "%.${it}f".format(value) } ?: "%.1f".format(value)
-    return if (field.unit.isBlank()) number else "$number ${field.unit}"
+    val unit = displayUnit(field.unit)
+    return if (unit.isBlank()) number else "$number $unit"
 }

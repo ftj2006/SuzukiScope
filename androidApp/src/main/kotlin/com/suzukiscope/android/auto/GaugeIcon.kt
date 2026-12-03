@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import androidx.car.app.model.CarIcon
 import androidx.core.graphics.drawable.IconCompat
+import com.suzukiscope.ui.displayUnit
 import com.suzukiscope.ui.LimitLevel
 
 /**
@@ -151,10 +152,9 @@ object GaugeIcon {
     }
 
     /** Short symbol appended straight onto the value instead of a separate unit label, e.g. "45\u00b0". */
-    private fun valueSuffix(unit: String): String = when (unit) {
-        "\u00b0C" -> "\u00b0"
-        "%" -> "%"
-        "V" -> "V"
+    private fun valueSuffix(unit: String): String = when (val shown = displayUnit(unit)) {
+        "°C" -> "°"
+        "%", "V", "kPa", "MPa", "bar", "rpm", "km/h", "°", "°/s", "° crank angle", "g/s", "ms", "A", "mA", "mV", "g", "m", "km", "mm", "mbar", "days" -> shown
         else -> ""
     }
 

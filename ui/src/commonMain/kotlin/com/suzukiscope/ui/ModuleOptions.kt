@@ -1,5 +1,20 @@
 package com.suzukiscope.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CarRepair
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DeviceHub
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.PhoneInTalk
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.TwoWheeler
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.suzukiscope.core.field.FieldDefinition
 
 /** Friendly names for the module id prefixes seen in the field catalog (see reference/extract_fields.py). */
@@ -34,9 +49,27 @@ private val moduleIndicators = mapOf(
     "tpms" to "TPMS",
 )
 
-fun fieldModuleIndicator(field: FieldDefinition): String {
+fun fieldModuleName(field: FieldDefinition): String {
     val prefix = field.id.substringBefore('.')
-    return moduleIndicators[prefix] ?: prefix.uppercase()
+    return friendlyModuleNames[prefix] ?: moduleIndicators[prefix] ?: prefix.uppercase()
+}
+
+fun fieldModuleIcon(field: FieldDefinition): ImageVector = when (field.id.substringBefore('.')) {
+    "4wd" -> Icons.Outlined.DirectionsCar
+    "abs", "dcbs" -> Icons.Outlined.CarRepair
+    "adm", "powertrain" -> Icons.Outlined.DeviceHub
+    "alc", "csw" -> Icons.Outlined.LightMode
+    "at", "ps", "mfl" -> Icons.Outlined.Tune
+    "bcm" -> Icons.Outlined.Memory
+    "bmu" -> Icons.Outlined.BatteryChargingFull
+    "ecall" -> Icons.Outlined.PhoneInTalk
+    "engine", "renaultdiesel" -> Icons.Outlined.Speed
+    "hvac" -> Icons.Outlined.Thermostat
+    "ipc" -> Icons.Outlined.Dashboard
+    "isg" -> Icons.Outlined.PowerSettingsNew
+    "motoengine" -> Icons.Outlined.TwoWheeler
+    "tpms" -> Icons.Outlined.CarRepair
+    else -> Icons.Outlined.DeviceHub
 }
 
 /** A module selectable on the DTC screen \u2014 [isCan] picks CAN-UDS (0/0 byte framing) vs

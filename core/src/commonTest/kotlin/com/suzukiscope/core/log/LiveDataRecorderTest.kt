@@ -6,6 +6,27 @@ import kotlin.test.assertEquals
 class LiveDataRecorderTest {
 
     @Test
+    fun timestampedHistoryKeepsThirtySecondsAtFiveSamplesPerSecond() {
+        var history = emptyList<Reading>()
+        repeat(3501) { index ->
+            history = appendRecentHistory(history, Reading("engine.gear", index * 10L, index.toDouble()))
+        }
+
+        assertEquals(151, history.size)
+        assertEquals(30_000L, history.last().timestampMs - history.first().timestampMs)
+        assertEquals(3500.0, history.last().value)
+    }
+
+    @Test
+    fun timestampedHistoryDropsValuesOutsideWindowAndIgnoresRapidPolls() {
+        val first = Reading("engine.rpm", 1000, 1000.0)
+        val retained = appendRecentHistory(listOf(first), Reading("engine.rpm", 1199, 1199.0))
+        assertEquals(listOf(first), retained)
+        val windowed = appendRecentHistory(listOf(Reading("engine.rpm", 999, 999.0), Reading("engine.rpm", 20_000, 20_000.0)), Reading("engine.rpm", 31_000, 31_000.0))
+        assertEquals(listOf(Reading("engine.rpm", 20_000, 20_000.0), Reading("engine.rpm", 31_000, 31_000.0)), windowed)
+    }
+
+    @Test
     fun tracksPeakAndMinAcrossReadings() {
         val recorder = LiveDataRecorder()
         recorder.record(Reading("engine.oil_temp", 1L, 80.0))

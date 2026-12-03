@@ -2,6 +2,7 @@ package com.suzukiscope.ui
 
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +68,12 @@ import androidx.compose.material3.DropdownMenuItem
  * [DashboardViewModel.loadFullCatalog].
  */
 @Composable
-fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, onShareLogs: (() -> Unit)? = null) {
+fun ConfigScreen(
+    viewModel: DashboardViewModel,
+    modifier: Modifier = Modifier,
+    onShareLogs: (() -> Unit)? = null,
+    onCheckForUpdates: (() -> Unit)? = null,
+) {
     val fields by viewModel.fields.collectAsState()
     var filter by remember { mutableStateOf("") }
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
@@ -150,6 +156,9 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
             expanded = settingsExpanded,
             onToggle = { settingsExpanded = !settingsExpanded },
         ) {
+            onCheckForUpdates?.let { checkForUpdates ->
+                ActionRow("Check Google Play for an app update", "Check", onClick = checkForUpdates)
+            }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Android Auto rows", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             TextButton(
@@ -301,36 +310,38 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                         .zIndex(if (isDragging) 1f else 0f),
                 ) {
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        IconButton(
-                            onClick = { viewModel.setFieldEnabled(field.id, !field.enabled) },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (field.enabled) Icons.Filled.Visibility else Icons.Outlined.VisibilityOff,
-                                contentDescription = if (field.enabled) "Hide ${field.label} from dashboard" else "Show ${field.label} on dashboard",
-                                tint = if (field.enabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { viewModel.setRecordEnabled(field.id, !field.recordEnabled) },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (field.recordEnabled) Icons.Filled.Description else Icons.Outlined.Description,
-                                contentDescription = if (field.recordEnabled) "Stop logging ${field.label}" else "Include ${field.label} in log",
-                                tint = if (field.recordEnabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(end = 8.dp)) {
+                            IconButton(
+                                onClick = { viewModel.setFieldEnabled(field.id, !field.enabled) },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (field.enabled) Icons.Filled.Visibility else Icons.Outlined.VisibilityOff,
+                                    contentDescription = if (field.enabled) "Hide ${field.label} from dashboard" else "Show ${field.label} on dashboard",
+                                    tint = if (field.enabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                    else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.setRecordEnabled(field.id, !field.recordEnabled) },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (field.recordEnabled) Icons.Filled.Description else Icons.Outlined.Description,
+                                    contentDescription = if (field.recordEnabled) "Stop logging ${field.label}" else "Include ${field.label} in log",
+                                    tint = if (field.recordEnabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                    else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                     Text(
                         "\u2261", // drag handle — press and drag up/down to reorder
                         textAlign = TextAlign.Center,
                         modifier = Modifier
-                            .width(24.dp)
+                            .width(28.dp)
                             .pointerInput(field.id, entries, autoLayout) {
                                 detectDragGestures(
                                     onDragStart = { draggingId = field.id; dragOffsetY = 0f; dragMessage = null },
@@ -360,22 +371,23 @@ fun ConfigScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier, o
                             overflow = TextOverflow.Ellipsis,
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                         )
-                        if (field.unit.isNotBlank()) {
-                            Text(field.unit, maxLines = 1, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
-                        }
                     }
-                    Surface(
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
-                    ) {
-                        Text(
-                            fieldModuleIndicator(field),
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        )
-                    }
-                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(36.dp)) {
+                    Text(
+                        displayUnit(field.unit),
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(64.dp).padding(end = 8.dp),
+                    )
+                    androidx.compose.material3.Icon(
+                        imageVector = fieldModuleIcon(field),
+                        contentDescription = fieldModuleName(field),
+                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp).padding(end = 4.dp),
+                    )
+                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(40.dp).padding(start = 8.dp)) {
                         Text("\u26A0") // warning-triangle icon for threshold editing
                     }
                 }
@@ -566,7 +578,8 @@ private fun ThresholdDialog(
     var maxText by remember(field.id) { mutableStateOf(field.gaugeMax.toString()) }
     var warningText by remember(field.id) { mutableStateOf(field.warningThreshold?.toString() ?: "") }
     var criticalText by remember(field.id) { mutableStateOf(field.criticalThreshold?.toString() ?: "") }
-    val isPercentage = field.unit == "%"
+    val unit = displayUnit(field.unit)
+    val isPercentage = unit == "%"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -577,28 +590,28 @@ private fun ThresholdDialog(
                     OutlinedTextField(
                         value = minText,
                         onValueChange = { minText = it },
-                        label = { Text("Minimum \u2014 ${field.unit}") },
+                        label = { Text("Minimum \u2014 $unit") },
                     )
                     OutlinedTextField(
                         value = maxText,
                         onValueChange = { maxText = it },
-                        label = { Text("Maximum \u2014 ${field.unit}") },
+                        label = { Text("Maximum \u2014 $unit") },
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 OutlinedTextField(
                     value = warningText,
                     onValueChange = { warningText = it },
-                    label = { Text("Warning (mild) \u2014 ${field.unit}") },
+                    label = { Text("Warning (mild) \u2014 $unit") },
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 OutlinedTextField(
                     value = criticalText,
                     onValueChange = { criticalText = it },
-                    label = { Text("Critical \u2014 ${field.unit}") },
+                    label = { Text("Critical \u2014 $unit") },
                 )
                 val learned = if (field.learnedMin != null && field.learnedMax != null) {
-                    "Learned from your drives: ${"%.1f".format(field.learnedMin)} \u2013 ${"%.1f".format(field.learnedMax)} ${field.unit}"
+                    "Learned from your drives: ${"%.1f".format(field.learnedMin)} \u2013 ${"%.1f".format(field.learnedMax)} $unit"
                 } else {
                     "No range learned yet \u2014 the scale adjusts as you drive."
                 }

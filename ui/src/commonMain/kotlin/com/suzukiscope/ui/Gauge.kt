@@ -152,7 +152,7 @@ fun Gauge(
                         .copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                     color = valueColor,
                 )
-                Text(unit, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                Text(displayUnit(unit), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 peak?.let {
                     Text(
                         "Peak ${formatValue(it, decimals)}",

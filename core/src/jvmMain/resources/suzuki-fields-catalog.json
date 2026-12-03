@@ -1358,7 +1358,7 @@
   },
   {
     "id": "at.can.01.engine_rpm_p27",
-    "label": "Engine Rpm",
+    "label": "Engine speed",
     "unit": "rpm",
     "request": {
       "targetAddress": 2017,
@@ -5880,7 +5880,7 @@
   },
   {
     "id": "engine.can.00.target_fuel_rail_pressure_p30",
-    "label": "Fuel rail pressure - target value",
+    "label": "Target fuel rail pressure",
     "unit": "kpa",
     "request": {
       "targetAddress": 2016,
@@ -5905,7 +5905,7 @@
   },
   {
     "id": "engine.can.00.calculated_load_value_p34",
-    "label": "Engine load - calculated value",
+    "label": "Calculated engine load",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -5955,7 +5955,7 @@
   },
   {
     "id": "engine.can.00.evap_canister_purge_value_p45",
-    "label": "EVAP purge solenoid valve",
+    "label": "EVAP purge valve",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6005,7 +6005,7 @@
   },
   {
     "id": "engine.can.00.wastegate_valve_p47",
-    "label": "WGT control valve",
+    "label": "Wastegate control valve",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6035,7 +6035,7 @@
   },
   {
     "id": "engine.can.00.vvt_in_bank_1_diff_target_actual_p49",
-    "label": "VVT (In, Bank 1) diff (target-actual)",
+    "label": "Intake VVT target-to-actual difference",
     "unit": "degreeAngle",
     "request": {
       "targetAddress": 2016,
@@ -6067,7 +6067,7 @@
   },
   {
     "id": "engine.can.00.vvt_ex_bank_1_diff_target_actual_p52",
-    "label": "VVT (Ex, Bank 1) diff (target-actual)",
+    "label": "Exhaust VVT target-to-actual difference",
     "unit": "degreeAngle",
     "request": {
       "targetAddress": 2016,
@@ -6092,7 +6092,7 @@
   },
   {
     "id": "engine.can.00.intake_manifold_runner_control_imrc_valve_p50",
-    "label": "Intake manifold runner control (IMRC) valve",
+    "label": "Intake manifold runner valve (IMRC)",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6117,7 +6117,7 @@
   },
   {
     "id": "engine.can.00.isc_iac_control_throttle_p58",
-    "label": "Throttle - idle position",
+    "label": "Idle throttle position",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6142,7 +6142,7 @@
   },
   {
     "id": "engine.can.00.main_throttle_sensor_p59",
-    "label": "Throttle position sensor 1 - voltage",
+    "label": "Throttle position sensor 1 voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6167,7 +6167,7 @@
   },
   {
     "id": "engine.can.00.assistant_throttle_sensor_p60",
-    "label": "Throttle position sensor 2 - voltage",
+    "label": "Throttle position sensor 2 voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6192,7 +6192,7 @@
   },
   {
     "id": "engine.can.00.main_accelerator_sensor_p61",
-    "label": "Accelerator pedal position sensor 1 - voltage",
+    "label": "Accelerator pedal sensor 1 voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6217,7 +6217,7 @@
   },
   {
     "id": "engine.can.00.assistant_accelerator_sensor_p62",
-    "label": "Accelerator pedal position sensor 2 - voltage",
+    "label": "Accelerator pedal sensor 2 voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6242,7 +6242,7 @@
   },
   {
     "id": "engine.can.00.target_throttle_position_p65",
-    "label": "Throttle - target position",
+    "label": "Target throttle position",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6367,7 +6367,7 @@
   },
   {
     "id": "engine.can.00.generator_field_monitor_duty_p103",
-    "label": "Generator - duty ratio",
+    "label": "Alternator field duty cycle",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6492,7 +6492,7 @@
   },
   {
     "id": "engine.can.00.generator_regulator_voltage_com_p120",
-    "label": "Generator - regulator voltage",
+    "label": "Alternator regulator voltage",
     "unit": "volt",
     "request": {
       "targetAddress": 2016,
@@ -6661,7 +6661,7 @@
   },
   {
     "id": "engine.can.00.bank_1_p21",
-    "label": "Fuel trim - total",
+    "label": "Total fuel trim",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -6767,7 +6767,7 @@
   },
   {
     "id": "engine.can.00.cyl_1_bank_1_p23",
-    "label": "Cyl. 1, Bank 1",
+    "label": "Cylinder 1, Bank 1",
     "unit": "msec",
     "request": {
       "targetAddress": 2016,
@@ -6849,7 +6849,7 @@
   },
   {
     "id": "engine.can.00.air_flow_p38",
-    "label": "Air Flow",
+    "label": "Mass air flow",
     "unit": "gPerS",
     "request": {
       "targetAddress": 2016,
@@ -7005,7 +7005,7 @@
   },
   {
     "id": "engine.can.00.throttle_p64",
-    "label": "Throttle - actual position",
+    "label": "Actual throttle position",
     "unit": "percent",
     "request": {
       "targetAddress": 2016,
@@ -7030,7 +7030,7 @@
   },
   {
     "id": "engine.can.00.o2_sensor_bank_1_sensor_1_p74",
-    "label": "O2 Sensor (Bank 1, Sensor 1)",
+    "label": "Oxygen sensor, Bank 1 Sensor 1",
     "unit": "volt",
     "decimals": 2,
     "request": {
@@ -7056,7 +7056,7 @@
   },
   {
     "id": "engine.can.00.o2_sensor_bank_1_sensor_2_p75",
-    "label": "O2 Sensor (Bank 1, Sensor 2)",
+    "label": "Oxygen sensor, Bank 1 Sensor 2",
     "unit": "volt",
     "decimals": 2,
     "request": {
@@ -7082,7 +7082,7 @@
   },
   {
     "id": "engine.can.00.a_f_sensor_bank1_sensor_1_p82",
-    "label": "A/F Sensor (Bank1, Sensor 1)",
+    "label": "Air-fuel sensor, Bank 1 Sensor 1",
     "unit": "mA",
     "decimals": 2,
     "request": {
@@ -9308,7 +9308,7 @@
   },
   {
     "id": "engine.kwp.00.abs_pressure_p19",
-    "label": "Abs Pressure",
+    "label": "Absolute pressure",
     "unit": "kpa",
     "request": {
       "targetAddress": 17,
@@ -9333,7 +9333,7 @@
   },
   {
     "id": "engine.kwp.00.engine_rpm_p20",
-    "label": "Engine Rpm",
+    "label": "Engine speed",
     "unit": "rpm",
     "request": {
       "targetAddress": 17,
@@ -9583,7 +9583,7 @@
   },
   {
     "id": "engine.kwp.00.cyl_1_bank_1_p37",
-    "label": "Cyl. 1, Bank 1",
+    "label": "Cylinder 1, Bank 1",
     "unit": "msec",
     "request": {
       "targetAddress": 17,
@@ -9608,7 +9608,7 @@
   },
   {
     "id": "engine.kwp.00.cyl_1_bank_2_p39",
-    "label": "Cyl. 1, Bank 2",
+    "label": "Cylinder 1, Bank 2",
     "unit": "msec",
     "request": {
       "targetAddress": 17,

@@ -38,6 +38,7 @@ fun AppScreen(
     connectionBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onShareLogs: (() -> Unit)? = null,
+    onCheckForUpdates: (() -> Unit)? = null,
     fullScreenGraphFieldId: String? = null,
     onOpenFullScreenGraph: (String) -> Unit = {},
     onCloseFullScreenGraph: () -> Unit = {},
@@ -100,7 +101,12 @@ fun AppScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
                 1 -> HistoryScreen(dashboardViewModel, Modifier.fillMaxSize())
-                2 -> ConfigScreen(dashboardViewModel, Modifier.fillMaxSize(), onShareLogs)
+                2 -> ConfigScreen(
+                    dashboardViewModel,
+                    modifier = Modifier.fillMaxSize(),
+                    onShareLogs = onShareLogs,
+                    onCheckForUpdates = onCheckForUpdates,
+                )
                 else -> DtcScreen(
                     dtcViewModel,
                     moduleOptionsFrom(fields),

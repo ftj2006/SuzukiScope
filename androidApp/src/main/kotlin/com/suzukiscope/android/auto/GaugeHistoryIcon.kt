@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import androidx.car.app.model.CarIcon
 import androidx.core.graphics.drawable.IconCompat
+import com.suzukiscope.ui.displayUnit
 import com.suzukiscope.core.field.historyGraphRange
 import com.suzukiscope.core.log.Reading
 import kotlin.math.ceil
@@ -59,7 +60,8 @@ internal object GaugeHistoryIcon {
         paint.textSize = 42f * s
         paint.isFakeBoldText = true
         paint.textAlign = Paint.Align.CENTER
-        val current = values.lastOrNull()?.let { "  ${format(it, decimals ?: 1)}${if (unit.isBlank()) "" else " $unit"}" }.orEmpty()
+        val shownUnit = displayUnit(unit)
+        val current = values.lastOrNull()?.let { "  ${format(it, decimals ?: 1)}${if (shownUnit.isBlank()) "" else " $shownUnit"}" }.orEmpty()
         val title = label + current
         val titleSize = paint.textSize
         val measuredTitle = paint.measureText(title)

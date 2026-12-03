@@ -179,7 +179,7 @@ class DashboardViewModel(
         _values.value = _values.value + (reading.fieldId to reading.value)
         _history.value = _history.value + (reading.fieldId to ((_history.value[reading.fieldId].orEmpty() + reading.value).takeLast(historySize)))
         _timestampedHistory.value = _timestampedHistory.value + (reading.fieldId to
-            ((_timestampedHistory.value[reading.fieldId].orEmpty() + reading).takeLast(historySize)))
+            com.suzukiscope.core.log.appendRecentHistory(_timestampedHistory.value[reading.fieldId].orEmpty(), reading))
         // Only real vehicle data teaches the scale; test data would teach a fake range.
         if (isUsingHardwareSource()) {
             lastHardwareReadingAtMs = lastReadingAtMs
@@ -984,7 +984,7 @@ class DashboardViewModel(
             _completedRuns.value = _completedRuns.value + LoggingRun(id, readings)
             exportSink(listOf(ExportFile("pj-suzukiscope-run-$id.csv", recorder.toCsv(
                 labelFor = { fieldId -> registry.get(fieldId)?.label ?: fieldId },
-                unitFor = { fieldId -> registry.get(fieldId)?.unit ?: "" },
+                unitFor = { fieldId -> registry.get(fieldId)?.unit?.let(::displayUnit) ?: "" },
                 readings = readings,
             ))))
         }
@@ -1002,7 +1002,7 @@ class DashboardViewModel(
 
     fun exportCsv(): String = recorder.toCsv(
         labelFor = { id -> registry.get(id)?.label ?: id },
-        unitFor = { id -> registry.get(id)?.unit ?: "" },
+        unitFor = { id -> registry.get(id)?.unit?.let(::displayUnit) ?: "" },
     )
 
     fun exportRunFiles(runIds: Set<String>): List<ExportFile> = runsForExport()
@@ -1012,7 +1012,7 @@ class DashboardViewModel(
                 "pj-suzukiscope-run-${run.id}.csv",
                 recorder.toCsv(
                     labelFor = { id -> registry.get(id)?.label ?: id },
-                    unitFor = { id -> registry.get(id)?.unit ?: "" },
+                    unitFor = { id -> registry.get(id)?.unit?.let(::displayUnit) ?: "" },
                     readings = run.readings,
                 ),
             )

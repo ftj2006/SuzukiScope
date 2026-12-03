@@ -1,4 +1,3 @@
-- Android Auto graph: improved tile alignment, gauge scale and back button
-- Longer power-reduction trend and a reference from earlier booster runs
-- Read-only BCM and module snapshots with change comparison
-- Updated fuel-trim names and additional diagnostic fields
+- Field units now use readable symbols and Config rows have clearer spacing
+- Add a read-only ABS/ESP module scan for investigating extra G-sensor data
+- Show module icons and clearer field names in Config

@@ -3,6 +3,7 @@ package com.suzukiscope.android
 import android.Manifest
 import android.bluetooth.BluetoothDevice
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -12,6 +13,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.play.core.appupdate.AppUpdateManager
+import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -47,6 +54,10 @@ import com.suzukiscope.ui.AppScreen
 import com.suzukiscope.ui.ConnectionBar
 import com.suzukiscope.ui.SuzukiScopeTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 private const val CRITICAL_FLASH_MS = 2500L
 
@@ -56,6 +67,21 @@ private const val CRITICAL_FLASH_MS = 2500L
  * whether driven from this screen or the Android Auto session.
  */
 class MainActivity : ComponentActivity() {
+    private data class UpdatePrompt(val versionCode: Int, val versionName: String, val notes: String, val immediate: Boolean)
+
+    private lateinit var appUpdateManager: AppUpdateManager
+    private var updatePrompt by mutableStateOf<UpdatePrompt?>(null)
+    private var pendingUpdateInfo: AppUpdateInfo? = null
+    private var updateCheckInProgress = false
+
+    private val appUpdateFlow = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode != RESULT_OK) {
+            android.widget.Toast.makeText(this, "The update was not completed.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
 
     override fun onStart() {
         super.onStart()
@@ -92,6 +118,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appUpdateManager = AppUpdateManagerFactory.create(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -135,6 +162,7 @@ class MainActivity : ComponentActivity() {
                         dtcViewModel = dtcViewModel,
                         onExportCsv = { files -> exportFiles(files) },
                         onShareLogs = { shareDebugLogs() },
+                        onCheckForUpdates = { checkForUpdates() },
                         fullScreenGraphFieldId = fullScreenGraphFieldId,
                         onOpenFullScreenGraph = { fullScreenGraphFieldId = it },
                         onCloseFullScreenGraph = { fullScreenGraphFieldId = null },
@@ -235,6 +263,25 @@ class MainActivity : ComponentActivity() {
                         confirmButton = { TextButton(onClick = { connectionLogsOpen = false }) { Text("Close") } },
                     )
                 }
+                updatePrompt?.let { prompt ->
+                    AlertDialog(
+                        onDismissRequest = { updatePrompt = null },
+                        title = { Text("SuzukiScope ${prompt.versionName} is available") },
+                        text = { Text(prompt.notes, modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                updatePrompt = null
+                                val info = pendingUpdateInfo
+                                pendingUpdateInfo = null
+                                if (info == null) openPlayStore()
+                                else if (prompt.immediate) startImmediateUpdate(info) else openPlayStore()
+                            }) { Text(if (prompt.immediate) "Update" else "Open Play Store") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { updatePrompt = null; pendingUpdateInfo = null }) { Text("Later") }
+                        },
+                    )
+                }
                 if (bluetoothDeviceChoices.isNotEmpty()) {
                     AlertDialog(
                         onDismissRequest = { bluetoothDeviceChoices = emptyList() },
@@ -260,6 +307,98 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        checkForUpdates(showUpToDate = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::appUpdateManager.isInitialized) return
+        appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+            if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS &&
+                info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+            ) startImmediateUpdate(info)
+        }
+    }
+
+    private fun checkForUpdates(showUpToDate: Boolean = true) {
+        if (updateCheckInProgress || isFinishing || isDestroyed) return
+        updateCheckInProgress = true
+        appUpdateManager.appUpdateInfo
+            .addOnSuccessListener { info ->
+                updateCheckInProgress = false
+                when {
+                    info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE -> {
+                        pendingUpdateInfo = info
+                        lifecycleScope.launch {
+                            val (name, notes) = withContext(Dispatchers.IO) { fetchReleaseNotes(info.availableVersionCode()) }
+                            if (!isFinishing && !isDestroyed) {
+                                updatePrompt = UpdatePrompt(
+                                    versionCode = info.availableVersionCode(),
+                                    versionName = name,
+                                    notes = notes,
+                                    immediate = info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE),
+                                )
+                            }
+                        }
+                    }
+                    showUpToDate -> android.widget.Toast.makeText(this, "SuzukiScope is up to date (${BuildConfig.VERSION_NAME}).", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            .addOnFailureListener {
+                updateCheckInProgress = false
+                if (showUpToDate && !isFinishing && !isDestroyed) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Could not check Google Play for updates. Install SuzukiScope from Play and try again.",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+    }
+
+    private fun fetchReleaseNotes(versionCode: Int): Pair<String, String> = runCatching {
+        val connection = URL(RELEASE_NOTES_URL).openConnection() as HttpURLConnection
+        connection.connectTimeout = 4000
+        connection.readTimeout = 4000
+        connection.setRequestProperty("User-Agent", "SuzukiScope/${BuildConfig.VERSION_NAME}")
+        try {
+            val markdown = connection.inputStream.bufferedReader().use { it.readText() }
+            val lines = markdown.lines()
+            val headingIndex = lines.indexOfFirst { line ->
+                Regex("^##\\s+(.+?)\\s+\\($versionCode\\)$").matches(line.trim())
+            }
+            if (headingIndex < 0) return@runCatching "Version $versionCode" to "A new version is available from Google Play."
+            val heading = lines[headingIndex].trim()
+            val versionName = Regex("^##\\s+(.+?)\\s+\\($versionCode\\)$").matchEntire(heading)?.groupValues?.get(1) ?: "Version $versionCode"
+            val notes = lines.drop(headingIndex + 1).takeWhile { !it.trimStart().startsWith("## ") }
+                .filter { it.trimStart().startsWith("- ") }
+                .joinToString("\n") { it.trim().removePrefix("- ") }
+                .ifBlank { "A new version is available from Google Play." }
+            versionName to notes
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault("Version $versionCode" to "A new version is available from Google Play.")
+
+    private fun startImmediateUpdate(info: com.google.android.play.core.appupdate.AppUpdateInfo) {
+        val started = appUpdateManager.startUpdateFlowForResult(
+            info,
+            appUpdateFlow,
+            AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build(),
+        )
+        if (!started) {
+            android.widget.Toast.makeText(this, "Unable to start the Google Play update.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openPlayStore() {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName"))
+        runCatching { startActivity(market) }.onFailure { runCatching { startActivity(web) } }
+    }
+
+    private companion object {
+        const val RELEASE_NOTES_URL = "https://raw.githubusercontent.com/ftj2006/SuzukiScope/main/CHANGELOG.md"
     }
 
     private fun connectToBluetooth() {

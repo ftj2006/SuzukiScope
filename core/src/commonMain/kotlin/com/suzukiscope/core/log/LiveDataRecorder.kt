@@ -3,6 +3,17 @@ package com.suzukiscope.core.log
 /** One decoded live-data sample for a field, at a point in time. */
 data class Reading(val fieldId: String, val timestampMs: Long, val value: Double)
 
+fun appendRecentHistory(history: List<Reading>, reading: Reading): List<Reading> {
+    val previous = history.lastOrNull()
+    if (previous != null && reading.timestampMs - previous.timestampMs in 0 until HISTORY_SAMPLE_INTERVAL_MS) return history
+    val cutoff = reading.timestampMs - HISTORY_WINDOW_MS
+    return (history.filter { it.timestampMs in cutoff..reading.timestampMs } + reading)
+        .takeLast((HISTORY_WINDOW_MS / HISTORY_SAMPLE_INTERVAL_MS).toInt() + 1)
+}
+
+private const val HISTORY_WINDOW_MS = 30_000L
+private const val HISTORY_SAMPLE_INTERVAL_MS = 200L
+
 /**
  * Tracks running peak (max) values per field and buffers readings for export.
  * Not persisted/hardcoded to any particular field set — works for whatever
