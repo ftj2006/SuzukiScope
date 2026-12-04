@@ -121,11 +121,11 @@ class DashboardViewModel(
         intervalMs = if (source is Elm327LiveDataSource) 20 else 40,
     )
 
-    // The G-meter tile needs longitudinal G even though that field has no tile of its own.
     private fun polledFields(): List<FieldDefinition> {
-        val gMeterShown = fields.value.any { it.id == GForceFieldIds.LATERAL && it.enabled }
-        return fields.value.filter {
+        val gMeterShown = fields.value.any { it.id == GForceFieldIds.METER && it.enabled }
+        return fields.value.filterNot { it.isGForceMeter }.filter {
             it.enabled || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
+                || (gMeterShown && it.id == GForceFieldIds.LATERAL)
         }
     }
     private var currentIoLog = (source as? Elm327LiveDataSource)?.ioLog
@@ -156,7 +156,7 @@ class DashboardViewModel(
     private suspend fun trackStaleFields() {
         while (true) {
             val now = currentTimeMillis()
-            val stale = fields.value.filter { it.enabled }.filter { field ->
+            val stale = fields.value.filter { it.enabled && !it.isGForceMeter }.filter { field ->
                 now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > STALE_MS
             }.map { it.id }.toSet()
             if (stale != _staleFields.value) _staleFields.value = stale

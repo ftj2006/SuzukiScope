@@ -8,7 +8,7 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 ## Current state
 
 - Latest release: **1.6.30-alpha (95)** on the Google Play **internal** track.
-- Version 94 includes compact Android Auto units, the dynamic Vacuum label, Config icon and column changes, the G-meter search name, and automatic odometer refresh on connect.
+- Version 95 adds the last-successful-interface Android Auto reconnect behaviour and test-data icon.
 - Version 95 reconnect UX: startup offers Retry / Stay disconnected; staying disconnected persists that choice. AA Connect uses the last successful hardware interface when test data is active; its icon shows `T` while test data is polling. The last Bluetooth address is retained separately and preselected in the picker.
 - Branch `main` is the only branch. Private repo: no Jira,
   commit and push directly to `main`, Conventional Commit messages, UK English.
@@ -79,9 +79,9 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 
 ## Open work and next steps
 
-1. **G-meter validation (1.6.28)**. Needs one recorded drive with cornering, acceleration and braking:
+1. **G-meter validation (1.6.28)**. The default Config has two distinct fields: standalone `Lateral G (estimated)` (the ABS byte 20 sensor) and composite `G-meter (estimated)` (the 2D tile). Needs one recorded drive with cornering, acceleration and braking:
    - Lateral G (ABS byte 20, `0.02 × raw − 2.56`) is a catalogue estimate; confirm the sign (right turn
-     should move the dot to the expected side) and scale.
+     should move the dot to the expected side) and scale. The standalone sensor remains independently selectable and logged.
    - Longitudinal G is derived from the speed slope (`LongitudinalAccelerationEstimator`, 1 s window,
      lags ~0.5 s).
    - Compare it with the logged `Unconfirmed: Longitudinal G (ABS byte 13)` (`0x80` at rest, same scale

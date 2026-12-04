@@ -6,6 +6,7 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 object GForceFieldIds {
+    const val METER = "abs.g_meter"
     const val LATERAL = "abs.can.261_56100_61mb_00.g_sensor_lateral_p18"
     const val LONGITUDINAL = "engine.longitudinal_g"
     const val LONGITUDINAL_CANDIDATE = "abs.longitudinal_g_candidate"

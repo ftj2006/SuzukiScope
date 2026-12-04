@@ -212,7 +212,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 .setImage(
                     if (graphFieldId == field.id) {
                         GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
-                    } else if (field.id == GForceFieldIds.LATERAL) {
+                    } else if (field.isGForceMeter) {
                         GMeterIcon.render(
                             values[field.id],
                             values[GForceFieldIds.LONGITUDINAL],
@@ -238,7 +238,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                     GridItem.IMAGE_TYPE_LARGE,
                 )
                 .setOnClickListener {
-                    showGraph(if (graphFieldId == field.id) null else field.id)
+                    val graphId = if (field.isGForceMeter) GForceFieldIds.LATERAL else field.id
+                    showGraph(if (graphFieldId == graphId) null else graphId)
                 }
                 .build()
         }

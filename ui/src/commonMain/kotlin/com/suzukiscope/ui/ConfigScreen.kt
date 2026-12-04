@@ -339,10 +339,12 @@ fun ConfigScreen(
                             IconButton(
                                 onClick = { viewModel.setRecordEnabled(field.id, !field.recordEnabled) },
                                 modifier = Modifier.size(32.dp),
+                                enabled = !field.isGForceMeter,
                             ) {
                                 Icon(
                                     imageVector = if (field.recordEnabled) Icons.Filled.Description else Icons.Outlined.Description,
-                                    contentDescription = if (field.recordEnabled) "Stop logging ${field.label}" else "Include ${field.label} in log",
+                                    contentDescription = if (field.isGForceMeter) "G-meter components are logged separately"
+                                    else if (field.recordEnabled) "Stop logging ${field.label}" else "Include ${field.label} in log",
                                     tint = if (field.recordEnabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
                                     else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
@@ -377,7 +379,7 @@ fun ConfigScreen(
                                 }
                             },
                     )
-                    Column(Modifier.weight(1f, fill = false).widthIn(max = 180.dp).padding(start = 4.dp)) {
+                    Column(Modifier.widthIn(max = 180.dp).padding(start = 4.dp)) {
                         Text(
                             field.label,
                             maxLines = 2,
@@ -385,6 +387,7 @@ fun ConfigScreen(
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                         )
                     }
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
                         if (field.unit.isNotBlank()) {
                             Text(

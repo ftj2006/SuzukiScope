@@ -208,7 +208,7 @@
   },
   {
     "id": "abs.can.261_56100_61mb_00.g_sensor_lateral_p18",
-    "label": "G-meter: lateral G (estimated)",
+    "label": "Lateral G (estimated)",
     "unit": "G",
     "request": {
       "targetAddress": 609,

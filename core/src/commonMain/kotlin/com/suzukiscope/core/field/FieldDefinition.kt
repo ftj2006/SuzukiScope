@@ -48,6 +48,8 @@ data class FieldDefinition(
     val fallback: FieldFallback? = null,
     /** Extra searchable aliases; kept out of the gauge label. */
     val searchTerms: List<String> = emptyList(),
+    /** Composite display that uses other fields as inputs and has no scalar reading of its own. */
+    val isGForceMeter: Boolean = false,
     /** Derived from the shared engine table by the dashboard instead of decoded as a sensor value. */
     val derivedMetric: DerivedMetric? = null,
 )

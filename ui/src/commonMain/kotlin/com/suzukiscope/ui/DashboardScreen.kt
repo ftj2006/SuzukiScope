@@ -105,17 +105,17 @@ fun DashboardScreen(
             val columns = if (rows == 0) 1 else (enabledFields.size + rows - 1) / rows
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
                 items(enabledFields, key = { it.id }) { field ->
-                    if (field.id == com.suzukiscope.core.gforce.GForceFieldIds.LATERAL) {
+                    if (field.isGForceMeter) {
                         GMeter(
-                            lateral = values[field.id],
+                            lateral = values[com.suzukiscope.core.gforce.GForceFieldIds.LATERAL],
                             longitudinal = values[com.suzukiscope.core.gforce.GForceFieldIds.LONGITUDINAL],
                             trail = com.suzukiscope.core.gforce.gTrail(
-                                timestampedHistory[field.id].orEmpty(),
+                                timestampedHistory[com.suzukiscope.core.gforce.GForceFieldIds.LATERAL].orEmpty(),
                                 timestampedHistory[com.suzukiscope.core.gforce.GForceFieldIds.LONGITUDINAL].orEmpty(),
                             ),
                             envelope = gMeterEnvelope,
-                            stale = field.id in staleFields,
-                            modifier = Modifier.clickable { onOpenGraph(field.id) },
+                            stale = com.suzukiscope.core.gforce.GForceFieldIds.LATERAL in staleFields,
+                            modifier = Modifier.clickable { onOpenGraph(com.suzukiscope.core.gforce.GForceFieldIds.LATERAL) },
                         )
                         return@items
                     }

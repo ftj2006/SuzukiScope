@@ -33,11 +33,12 @@ class FieldCatalogLoaderTest {
 
         assertTrue(field.enabled)
         assertTrue(field.recordEnabled)
-        assertEquals("G-meter: lateral G (estimated)", field.label)
+        assertEquals("Lateral G (estimated)", field.label)
         assertEquals(-2.56, field.gaugeMin)
         assertEquals(2.54, field.gaugeMax)
         assertEquals(2, field.decimals)
         assertEquals(1, registry.fields.count { it.request == field.request && it.decode == field.decode })
+        assertTrue(registry.get("abs.g_meter")?.isGForceMeter == true)
     }
 
     @Test
