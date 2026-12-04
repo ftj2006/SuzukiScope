@@ -7,10 +7,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
-- Latest release: **1.6.29-alpha (94)** on the Google Play **internal** track.
+- Latest release: **1.6.30-alpha (95)** on the Google Play **internal** track.
 - Version 94 includes compact Android Auto units, the dynamic Vacuum label, Config icon and column changes, the G-meter search name, and automatic odometer refresh on connect.
-- Unreleased reconnect UX: startup offers Retry / Stay disconnected; staying disconnected persists that choice. AA Connect always tries the last successful hardware interface, even if test data is active; its icon shows `T` while test data is actually polling. The last Bluetooth address is retained separately and preselected in the picker.
-- Branch `main` is the only branch; everything is committed and pushed. Private repo: no Jira,
+- Version 95 reconnect UX: startup offers Retry / Stay disconnected; staying disconnected persists that choice. AA Connect uses the last successful hardware interface when test data is active; its icon shows `T` while test data is polling. The last Bluetooth address is retained separately and preselected in the picker.
+- Branch `main` is the only branch. Private repo: no Jira,
   commit and push directly to `main`, Conventional Commit messages, UK English.
 - Core tests: run `./gradlew :core:jvmTest`; the VIN-gated `21 34` reader is covered by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`.
 

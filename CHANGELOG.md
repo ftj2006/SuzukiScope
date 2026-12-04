@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.30-alpha (95)
+- Make Android Auto reconnect using the last successful hardware interface, even after test data.
+- Show a distinct test-data icon and offer Retry or Stay disconnected when startup reconnect fails.
+
 ## 1.6.29-alpha (94)
 - Reduce the gap between Config field labels and unit/module/warning indicators.
 - Refine Android Auto units, label negative relative boost as vacuum, and make module icons explain themselves when tapped.

@@ -1,1 +1,2 @@
-- Reduce empty space between field names and indicators in Config
+- Android Auto now reconnects using the last successful hardware interface
+- Test data has a distinct icon; failed startup reconnect offers Retry or Stay disconnected
