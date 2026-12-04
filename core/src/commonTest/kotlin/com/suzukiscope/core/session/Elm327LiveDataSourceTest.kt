@@ -1,5 +1,6 @@
 package com.suzukiscope.core.session
 
+import com.suzukiscope.core.ecu.EcuTables
 import com.suzukiscope.core.elm327.Elm327Protocol
 import com.suzukiscope.core.field.DecodeSpec
 import com.suzukiscope.core.field.FieldDefinition
@@ -177,6 +178,38 @@ class Elm327LiveDataSourceTest {
         repeat(20) { source.endCycle() }
         assertEquals(listOf("2105"), requests.filter { it.startsWith("21") }) // TCM probe only
         assertEquals(com.suzukiscope.core.field.Transmission.MANUAL, source.transmission)
+    }
+
+    @Test
+    fun odometerRefreshReadsOnlyTable34AfterVinIsAvailable() = runTest {
+        val requests = mutableListOf<String>()
+        val table = ByteArray(19).apply {
+            this[0] = 0x61
+            this[1] = 0x34
+            this[16] = 0x00
+            this[17] = 0xC3.toByte()
+            this[18] = 0x50
+        }
+        val vinResponse = "JSAAZC33S00117221".encodeToByteArray().joinToString("") { "%02X".format(it) }
+        val transport = LoopbackTransport { bytes ->
+            val cmd = bytes.decodeToString().trim()
+            requests += cmd
+            when {
+                cmd == "0100" -> "41 00 00 38 80 01\r>"
+                cmd == "0120" -> "41 20 00 00 20 00\r>"
+                cmd.startsWith("1A90") -> "5A 90 $vinResponse\r>"
+                cmd.startsWith("2134") -> table.joinToString(" ") { "%02X".format(it) } + "\r>"
+                else -> "OK\r>"
+            }.encodeToByteArray()
+        }
+        val source = Elm327LiveDataSource(transport, Elm327Protocol.CAN_11BIT_500K)
+
+        source.connect()
+        val odometerTable = source.readOdometerTable()
+
+        assertEquals("JSAAZC33S00117221", source.vin)
+        assertEquals(50_000, EcuTables.summarise(mapOf(0x34 to odometerTable!!)).odometerKm)
+        assertEquals(listOf("2134"), requests.filter { it.startsWith("21") && it != "2105" })
     }
 
     @Test

@@ -479,6 +479,12 @@ class Elm327LiveDataSource(
         return EcuSnapshot(snapshot.tables, snapshot.text + "\n\nECU %03X identification (KWP2000 service 1A)\n".format(ENGINE_ECU) + ident.joinToString("\n"))
     }
 
+    /** Reads only the odometer-bearing table, once VIN has been identified on CAN connect. */
+    suspend fun readOdometerTable(): ByteArray? {
+        if (protocol != Elm327Protocol.CAN_11BIT_500K || vin == null) return null
+        return readModuleTable(ENGINE_ECU, 0x34, 1500)
+    }
+
     suspend fun probeModuleTables(target: Int, onProgress: (index: Int, total: Int) -> Unit): List<Int> {
         check(protocol == Elm327Protocol.CAN_11BIT_500K) { "Module probe needs a CAN connection" }
         require(target in 0..0x7FF) { "Invalid CAN address" }

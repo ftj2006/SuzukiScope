@@ -262,6 +262,7 @@ class DashboardViewModel(
     /** Gauge label, with the detected MT/AT tag on the gear gauge. */
     fun gaugeLabel(field: com.suzukiscope.core.field.FieldDefinition, heldAgeSeconds: Long? = _powerReductionHeldAge.value, compact: Boolean = false): String =
         when {
+            field.id == "engine.boost_relative" && (_values.value[field.id] ?: 0.0) < 0.0 -> "Vacuum"
             field.id == "engine.power_reduction" && heldAgeSeconds != null -> if (compact) "Held ${heldAgeSeconds}s" else "${field.label} (held ${heldAgeSeconds}s)"
             field.decode.gearRatios != null -> _transmission.value?.let { "${field.label} ${it.tag}" } ?: field.label
             else -> field.label
@@ -832,6 +833,30 @@ class DashboardViewModel(
         val file = saveSnapshotFile(snapshot)
         rememberSnapshot(snapshot)
         "ECU snapshot saved as $file in Documents/SuzukiScope"
+    }
+
+    suspend fun refreshVehicleOdometerOnConnect() {
+        val liveSource = source as? Elm327LiveDataSource ?: return
+        val vin = currentVin ?: return
+        withBusPaused { heartbeat ->
+            heartbeat()
+            val table = try {
+                liveSource.readOdometerTable()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                logConnectionEvent("Connect-time odometer read failed: ${error.message}")
+                null
+            }
+            if (source !== liveSource || currentVin != vin) return@withBusPaused
+            if (table == null || table.size < 19) {
+                logConnectionEvent("Connect-time odometer read unavailable")
+                return@withBusPaused
+            }
+            heartbeat()
+            rememberSnapshot(com.suzukiscope.core.session.EcuSnapshot(mapOf(0x34 to table), ""))
+            logConnectionEvent("Odometer refreshed on connect for VIN ${vin.take(11)}")
+        }
     }
 
     private val _moduleIndex = MutableStateFlow(0)

@@ -125,7 +125,5 @@ private const val GRAPH_WINDOW_MS = 30_000L
 private fun formatAxis(value: Double): String = "%.1f".format(value)
 
 private fun formatGraphValue(value: Double, field: FieldDefinition): String {
-    val number = field.decimals?.let { "%.${it}f".format(value) } ?: "%.1f".format(value)
-    val unit = displayUnit(field.unit)
-    return if (unit.isBlank()) number else "$number $unit"
+    return field.decimals?.let { "%.${it}f".format(value) } ?: "%.1f".format(value)
 }

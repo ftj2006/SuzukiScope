@@ -8,9 +8,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 ## Current state
 
 - Latest release: **1.6.28-alpha (93)** on the Google Play **internal** track (2D G-meter).
+- The following UI/mileage refinements are implemented locally but not yet released: compact Android Auto units, dynamic Vacuum label, Config icon/column polish, G-meter search name, and automatic odometer refresh on connect.
 - Branch `main` is the only branch; everything is committed and pushed. Private repo: no Jira,
   commit and push directly to `main`, Conventional Commit messages, UK English.
-- Core tests: 107 passing (`./gradlew :core:jvmTest`).
+- Core tests: run `./gradlew :core:jvmTest`; the VIN-gated `21 34` reader is covered by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`.
 
 ## New laptop setup
 
@@ -108,6 +109,13 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   ECU snapshot, connection logs).
 - Phone-local state per VIN: vehicle name + ECU mileage profile (`vehicle-profiles.json`) and learned
   power references (`power-references.json`), app-private storage.
+- On successful CAN connect, `1A 90` reads VIN, then `21 34` refreshes just the odometer before the
+  connection is declared ready; failure is non-fatal. The full ECU snapshot remains a manual action.
+- Android Auto gauge units now render as a separate smaller line; RPM is suppressed when the gauge
+  label already says RPM. History graph units appear once. Config's unit/module/warning columns are
+  equal-width; tapping a module glyph explains the module; engine uses a mechanical gear glyph.
+- The relative-boost tile changes its label to `Vacuum` below 0 bar. This does not change the stored
+  field name or CSV column.
 
 ## Protocol research notes
 

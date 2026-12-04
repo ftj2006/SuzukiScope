@@ -208,7 +208,7 @@
   },
   {
     "id": "abs.can.261_56100_61mb_00.g_sensor_lateral_p18",
-    "label": "Lateral G (estimated)",
+    "label": "G-meter: lateral G (estimated)",
     "unit": "G",
     "request": {
       "targetAddress": 609,
@@ -233,7 +233,9 @@
     "decimals": 2,
     "searchTerms": [
       "g force",
+      "g-meter",
       "g meter",
+      "gmeter",
       "lateral acceleration",
       "abs",
       "esp"

@@ -78,6 +78,7 @@ fun ConfigScreen(
     val fields by viewModel.fields.collectAsState()
     var filter by remember { mutableStateOf("") }
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
+    var moduleInfo by remember { mutableStateOf<String?>(null) }
     var debugLogOpen by remember { mutableStateOf(false) }
     var showNoDataFields by remember { mutableStateOf(false) }
     val vehicleProtocol by viewModel.vehicleProtocol.collectAsState()
@@ -113,6 +114,16 @@ fun ConfigScreen(
                 max?.let { viewModel.setGaugeMax(field.id, it) }
                 viewModel.setThresholds(field.id, warning, critical)
                 editingField = null
+            },
+        )
+    }
+    moduleInfo?.let { name ->
+        AlertDialog(
+            onDismissRequest = { moduleInfo = null },
+            title = { Text("Module") },
+            text = { Text(name) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { moduleInfo = null }) { Text("OK") }
             },
         )
     }
@@ -373,11 +384,11 @@ fun ConfigScreen(
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                         )
                     }
-                    Box(Modifier.width(64.dp).padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) {
+                    Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
                         if (field.unit.isNotBlank()) {
                             Text(
                                 displayUnit(field.unit),
-                                textAlign = TextAlign.End,
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
@@ -392,13 +403,15 @@ fun ConfigScreen(
                             )
                         }
                     }
-                    androidx.compose.material3.Icon(
-                        imageVector = fieldModuleIcon(field),
-                        contentDescription = fieldModuleName(field),
-                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp).padding(end = 4.dp),
-                    )
-                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(40.dp).padding(start = 8.dp)) {
+                    IconButton(onClick = { moduleInfo = fieldModuleName(field) }, modifier = Modifier.width(40.dp)) {
+                        androidx.compose.material3.Icon(
+                            imageVector = fieldModuleIcon(field),
+                            contentDescription = "Module: ${fieldModuleName(field)}",
+                            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(40.dp)) {
                         Text("\u26A0") // warning-triangle icon for threshold editing
                     }
                 }

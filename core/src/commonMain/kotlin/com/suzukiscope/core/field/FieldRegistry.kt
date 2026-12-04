@@ -448,7 +448,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 ),
                 FieldDefinition(
                     id = ESTIMATED_LATERAL_G_ID,
-                    label = "Lateral G (estimated)",
+                    label = "G-meter: lateral G (estimated)",
                     unit = "G",
                     request = ABS_00,
                     decode = DecodeSpec(skipBytes = 20, byteLength = 1, scale = 0.02, offset = -2.56),
@@ -456,7 +456,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     gaugeMax = 2.54,
                     decimals = 2,
                     enabled = true,
-                    searchTerms = listOf("g force", "g meter", "lateral acceleration", "abs", "esp"),
+                    searchTerms = listOf("g force", "g-meter", "g meter", "gmeter", "lateral acceleration", "abs", "esp"),
                 ),
                 FieldDefinition(
                     id = GForceFieldIds.LONGITUDINAL,

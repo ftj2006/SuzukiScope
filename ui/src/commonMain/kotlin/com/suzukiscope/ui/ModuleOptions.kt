@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PhoneInTalk
 import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.Tune
@@ -63,7 +64,7 @@ fun fieldModuleIcon(field: FieldDefinition): ImageVector = when (field.id.substr
     "bcm" -> Icons.Outlined.Memory
     "bmu" -> Icons.Outlined.BatteryChargingFull
     "ecall" -> Icons.Outlined.PhoneInTalk
-    "engine", "renaultdiesel" -> Icons.Outlined.Speed
+    "engine", "renaultdiesel" -> Icons.Outlined.Settings
     "hvac" -> Icons.Outlined.Thermostat
     "ipc" -> Icons.Outlined.Dashboard
     "isg" -> Icons.Outlined.PowerSettingsNew

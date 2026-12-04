@@ -92,7 +92,8 @@ object GaugeIcon {
         peak?.let { tick(it, Color.WHITE, 0.28f) }
         if (!stale) shortPeak?.let { tick(it, SHORT_PEAK_COLOR, 0.23f) }
 
-        val text = if (available) formatValue(value, decimals) + valueSuffix(unit) else "--"
+        val shownUnit = displayUnit(unit).takeUnless { shortLabel(label) == "RPM" && it == "rpm" }.orEmpty()
+        val text = if (available) formatValue(value, decimals) else "--"
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             // Readable white digits; only warning/critical recolour the number itself.
             this.color = if (stale) STALE_COLOR else alertColor(value, warningThreshold, criticalThreshold) ?: Color.WHITE
@@ -100,7 +101,7 @@ object GaugeIcon {
             isFakeBoldText = true
             // Tabular digits so the number doesn't shift as individual digits change.
             fontFeatureSettings = "tnum"
-            textSize = stableValueTextSize(this, listOf(min, max), decimals, unit, radius - stroke)
+            textSize = stableValueTextSize(this, listOf(min, max), decimals, radius - stroke)
         }
         val valueBaselineY = centerY + textPaint.textSize * 0.35f
         canvas.drawText(text, centerX, valueBaselineY, textPaint)
@@ -118,8 +119,11 @@ object GaugeIcon {
             textSize = SIZE_PX * 0.085f
             fontFeatureSettings = "tnum"
         }
+        if (shownUnit.isNotBlank()) {
+            canvas.drawText(shownUnit, centerX, valueBaselineY + smallPaint.textSize * 1.15f, smallPaint)
+        }
         if (peak != null) {
-            canvas.drawText("Peak ${formatValue(peak, decimals)}${valueSuffix(unit)}", centerX, valueBaselineY + smallPaint.textSize * 1.4f, smallPaint)
+            canvas.drawText("Peak ${formatValue(peak, decimals)}", centerX, valueBaselineY + smallPaint.textSize * 2.35f, smallPaint)
         }
 
         // Scale ends sit just inside the arc ends; below them the host's circular crop cuts them off.
@@ -136,11 +140,11 @@ object GaugeIcon {
      * One text size per gauge, sized for the widest number it can show (its scale ends, with sign),
      * so the value doesn't jump between sizes as it gains or loses a digit or a minus sign.
      */
-    private fun stableValueTextSize(paint: Paint, values: List<Double>, decimals: Int?, unit: String, innerRadius: Float): Float {
+    private fun stableValueTextSize(paint: Paint, values: List<Double>, decimals: Int?, innerRadius: Float): Float {
         val base = SIZE_PX * 0.30f
         paint.textSize = base
         // Without fixed decimals a value can show one decimal place (e.g. "10.2%"), so measure the ends that way too.
-        val widest = values.maxOf { paint.measureText(formatValue(it, decimals ?: 1) + valueSuffix(unit)) }
+        val widest = values.maxOf { paint.measureText(formatValue(it, decimals ?: 1)) }
         val available = innerRadius * 2f * 0.8f
         return if (widest > available) base * available / widest else base
     }
@@ -149,13 +153,6 @@ object GaugeIcon {
         criticalThreshold != null && value >= criticalThreshold -> Color.rgb(0xE5, 0x39, 0x35)
         warningThreshold != null && value >= warningThreshold -> Color.rgb(0xFF, 0xB3, 0x00)
         else -> null
-    }
-
-    /** Short symbol appended straight onto the value instead of a separate unit label, e.g. "45\u00b0". */
-    private fun valueSuffix(unit: String): String = when (val shown = displayUnit(unit)) {
-        "°C" -> "°"
-        "%", "V", "kPa", "MPa", "bar", "rpm", "km/h", "°", "°/s", "° crank angle", "g/s", "ms", "A", "mA", "mV", "g", "m", "km", "mm", "mbar", "days" -> shown
-        else -> ""
     }
 
     /** A few common labels shortened to fit the gauge; anything else is just truncated. */
