@@ -196,6 +196,11 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         val staleFields = AppState.dashboardViewModel.staleFields.value
         val isLogging = AppState.dashboardViewModel.isLogging.value
         val isConnected = AppState.dashboardViewModel.isUsingHardwareSource()
+        val connectionIcon = when {
+            AppState.usesTestData() -> GaugeIcon.testDataIcon()
+            AppState.usesBluetooth() -> CarIcon.Builder(IconCompat.createWithResource(carContext, com.suzukiscope.android.R.drawable.ic_bluetooth)).build()
+            else -> GaugeIcon.connectionStatusIcon(isConnected)
+        }
         val markers = AppState.dashboardViewModel.markers
         val timestampedHistory = AppState.dashboardViewModel.timestampedHistory.value
         val now = com.suzukiscope.core.session.currentTimeMillis()
@@ -264,7 +269,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 .setOnClickListener(onRecord)
                 .build()
             val connectFab = Action.Builder()
-                .setIcon(if (AppState.usesBluetooth()) CarIcon.Builder(IconCompat.createWithResource(carContext, com.suzukiscope.android.R.drawable.ic_bluetooth)).build() else GaugeIcon.connectionStatusIcon(isConnected))
+                .setIcon(connectionIcon)
                 .setBackgroundColor(connectionColor(status, isConnected))
                 .setOnClickListener(onConnect)
                 .build()
@@ -312,7 +317,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
 
         val actionStrip = ActionStrip.Builder()
             .addAction(Action.Builder().setIcon(recordIcon).setOnClickListener(onRecord).build())
-            .addAction(Action.Builder().setIcon(if (AppState.usesBluetooth()) CarIcon.Builder(IconCompat.createWithResource(carContext, com.suzukiscope.android.R.drawable.ic_bluetooth)).build() else GaugeIcon.connectionStatusIcon(isConnected)).setOnClickListener(onConnect).build())
+            .addAction(Action.Builder().setIcon(connectionIcon).setOnClickListener(onConnect).build())
             .build()
 
         return GridTemplate.Builder()

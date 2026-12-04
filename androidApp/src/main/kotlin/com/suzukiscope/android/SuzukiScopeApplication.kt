@@ -20,6 +20,7 @@ class SuzukiScopeApplication : Application() {
         AppState.initWifiConfig(File(filesDir, "wifi-config.json"))
         AppState.initLastConnection(File(filesDir, "last-connection.txt"))
         AppState.initLastBluetoothDevice(File(filesDir, "last-bluetooth-device.txt"))
+        AppState.initLastHardwareConnection(File(filesDir, "last-hardware-connection.txt"))
         AppState.initDtcModulesPersistence(File(filesDir, "dtc-unresponsive-modules.txt"))
         AppState.initAutoProbe(File(filesDir, "auto-probe-done.txt"))
         AppState.initAlerts(this)

@@ -203,6 +203,24 @@ object GaugeIcon {
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }
 
+    fun testDataIcon(): CarIcon {
+        val size = 96
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.1f
+        }
+        canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, paint)
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = size * 0.52f
+        paint.isFakeBoldText = true
+        canvas.drawText("T", size / 2f, size * 0.68f, paint)
+        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
+    }
+
     /** Fully transparent tile used to pad and centre rows of gauges in the car grid. */
     fun blankIcon(): CarIcon = blank
 

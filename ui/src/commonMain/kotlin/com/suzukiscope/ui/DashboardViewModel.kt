@@ -401,6 +401,8 @@ class DashboardViewModel(
 
     /** True while backed by real hardware (vs. simulated) — used by the auto-reconnect watchdog. */
     fun isUsingHardwareSource(): Boolean = source is Elm327LiveDataSource
+
+    fun isTestDataActive(): Boolean = source is SimulatedLiveDataSource && pollJob != null
     fun currentTransportName(): String = source.let { (it as? Elm327LiveDataSource)?.transportName.orEmpty() }
 
     /** Milliseconds since the last successful reading — a long gap while on hardware means the

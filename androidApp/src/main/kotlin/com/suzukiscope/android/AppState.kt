@@ -55,6 +55,8 @@ object AppState {
     private var lastConnectionFile: File? = null
     private var lastBluetoothDeviceFile: File? = null
     @Volatile private var lastBluetoothDeviceAddress: String? = null
+    private var lastHardwareConnectionFile: File? = null
+    @Volatile private var lastHardwareConnection: String? = null
     private var dtcModulesFile: File? = null
     private var autoProbeFile: File? = null
 
@@ -295,6 +297,23 @@ object AppState {
 
     fun preferredBluetoothAddress(): String? = lastBluetoothDeviceAddress
 
+    fun initLastHardwareConnection(file: File) {
+        if (lastHardwareConnectionFile != null) return
+        lastHardwareConnectionFile = file
+        val saved = runCatching { file.readText().trim() }.getOrNull()?.takeIf(String::isNotBlank)
+        val lastConnection = lastConnectionFile?.takeIf { it.exists() }?.let { runCatching { it.readText().trim() }.getOrNull() }
+        val legacy = lastConnection?.takeIf { it == "wifi" || it.startsWith("bluetooth:") }
+        lastHardwareConnection = saved ?: legacy ?: lastBluetoothDeviceAddress?.let { "bluetooth:$it" }
+        if (saved == null) lastHardwareConnection?.let(::rememberLastHardwareConnection)
+    }
+
+    private fun rememberLastHardwareConnection(kind: String) {
+        lastHardwareConnection = kind
+        lastHardwareConnectionFile?.let { file ->
+            runCatching { file.parentFile?.mkdirs(); file.writeText(kind) }
+        }
+    }
+
     private fun rememberLastBluetoothDevice(address: String) {
         if (address.isBlank()) return
         lastBluetoothDeviceAddress = address
@@ -310,6 +329,7 @@ object AppState {
             file.writeText(kind)
         }
         if (kind.startsWith("bluetooth:")) rememberLastBluetoothDevice(kind.removePrefix("bluetooth:"))
+        if (kind == "wifi" || kind.startsWith("bluetooth:")) rememberLastHardwareConnection(kind)
     }
 
     /**
@@ -580,6 +600,26 @@ object AppState {
     fun usesBluetooth(): Boolean = selectedTransport is BluetoothSppTransport ||
         dashboardViewModel.currentTransportName().startsWith("bt://")
 
+    fun usesTestData(): Boolean = dashboardViewModel.isTestDataActive()
+
+    private fun preferredHardwareTransport(): Transport? = when (val kind = lastHardwareConnection) {
+        "wifi" -> newWifiTransport()
+        null -> lastBluetoothDeviceAddress?.let { bluetoothTransportForAddress(it) } ?: newWifiTransport()
+        else -> if (kind.startsWith("bluetooth:")) bluetoothTransportForAddress(kind.removePrefix("bluetooth:")) else newWifiTransport()
+    }
+
+    private fun bluetoothTransportForAddress(address: String): Transport? {
+        val context = appContext ?: return null
+        val hasPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasPermission) return null
+        val device = runCatching {
+            context.getSystemService(android.bluetooth.BluetoothManager::class.java)
+                ?.adapter?.bondedDevices?.firstOrNull { it.address == address }
+        }.getOrNull() ?: return null
+        return BluetoothSppTransport(device)
+    }
+
     fun selectWifi() {
         beginHardwareSelection()
         monitoringEnabled.value = true
@@ -600,7 +640,15 @@ object AppState {
             disconnectAndStop()
             return
         }
-        val transport = selectedTransport ?: run {
+        val showingTestData = dashboardViewModel.isTestDataActive()
+        if (showingTestData) dashboardViewModel.stopTestData()
+        val usePreferredHardware = showingTestData || selectedTransport == null
+        val preferred = if (usePreferredHardware) preferredHardwareTransport() else null
+        if (usePreferredHardware && lastHardwareConnection?.startsWith("bluetooth:") == true && preferred == null) {
+            _connectionStatus.value = "Last Bluetooth adapter unavailable — choose a paired adapter on the phone"
+            return
+        }
+        val transport = preferred ?: selectedTransport ?: run {
             selectWifi()
             selectedTransport!!
         }
