@@ -9,6 +9,7 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 - Latest release: **1.6.29-alpha (94)** on the Google Play **internal** track.
 - Version 94 includes compact Android Auto units, the dynamic Vacuum label, Config icon and column changes, the G-meter search name, and automatic odometer refresh on connect.
+- New Bluetooth reconnect UX is implemented locally but is **not in Play release 94**: startup offers Retry / Stay disconnected; staying disconnected persists that choice, while the last-used Bluetooth address is retained separately and preselected in the paired-device picker.
 - Branch `main` is the only branch; everything is committed and pushed. Private repo: no Jira,
   commit and push directly to `main`, Conventional Commit messages, UK English.
 - Core tests: run `./gradlew :core:jvmTest`; the VIN-gated `21 34` reader is covered by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`.

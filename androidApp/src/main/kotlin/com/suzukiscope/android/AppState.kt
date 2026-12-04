@@ -53,6 +53,8 @@ object AppState {
     private var persistFile: File? = null
     private var wifiConfigFile: File? = null
     private var lastConnectionFile: File? = null
+    private var lastBluetoothDeviceFile: File? = null
+    @Volatile private var lastBluetoothDeviceAddress: String? = null
     private var dtcModulesFile: File? = null
     private var autoProbeFile: File? = null
 
@@ -61,6 +63,12 @@ object AppState {
      * offer to retry or pick a different network instead of silently sitting on test data. */
     val reconnectPrompt: StateFlow<String?> = _reconnectPrompt.asStateFlow()
     fun dismissReconnectPrompt() { _reconnectPrompt.value = null }
+
+    suspend fun stayDisconnected() {
+        dismissReconnectPrompt()
+        disconnectAndStop()
+        rememberLastConnection("disconnected")
+    }
 
     private val _wifiConfig = MutableStateFlow(WifiConfig())
     val wifiConfig: StateFlow<WifiConfig> = _wifiConfig.asStateFlow()
@@ -275,12 +283,33 @@ object AppState {
         lastConnectionFile = file
     }
 
+    fun initLastBluetoothDevice(file: File) {
+        if (lastBluetoothDeviceFile != null) return
+        lastBluetoothDeviceFile = file
+        val saved = runCatching { file.readText().trim() }.getOrNull()?.takeIf(String::isNotBlank)
+        val lastConnection = lastConnectionFile?.takeIf { it.exists() }?.let { runCatching { it.readText().trim() }.getOrNull() }
+        val legacy = lastConnection?.takeIf { it.startsWith("bluetooth:") }?.removePrefix("bluetooth:")
+        lastBluetoothDeviceAddress = saved ?: legacy
+        if (saved == null && legacy != null) rememberLastBluetoothDevice(legacy)
+    }
+
+    fun preferredBluetoothAddress(): String? = lastBluetoothDeviceAddress
+
+    private fun rememberLastBluetoothDevice(address: String) {
+        if (address.isBlank()) return
+        lastBluetoothDeviceAddress = address
+        lastBluetoothDeviceFile?.let { file ->
+            runCatching { file.parentFile?.mkdirs(); file.writeText(address) }
+        }
+    }
+
     private fun rememberLastConnection(kind: String) {
         val file = lastConnectionFile ?: return
         runCatching {
             file.parentFile?.mkdirs()
             file.writeText(kind)
         }
+        if (kind.startsWith("bluetooth:")) rememberLastBluetoothDevice(kind.removePrefix("bluetooth:"))
     }
 
     /**
@@ -309,6 +338,10 @@ object AppState {
     suspend fun autoReconnectFromLastSession() {
         val startingVersion = currentSelectionVersion()
         val kind = lastConnectionFile?.takeIf { it.exists() }?.readText()?.trim() ?: return
+        if (kind == "disconnected") {
+            _connectionStatus.value = "Disconnected"
+            return
+        }
         if (kind == "simulated") {
             val selected = synchronized(connectionSelectionLock) {
                 if (simulatedDataSelected || connectionSelectionVersion != startingVersion) {

@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
 
     // Devices offered in the "choose Bluetooth device" dialog; empty means the dialog is hidden.
     private var bluetoothDeviceChoices by mutableStateOf<List<BluetoothDevice>>(emptyList())
+    private var selectedBluetoothAddress by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -225,7 +226,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (reconnectPrompt != null) {
                     AlertDialog(
-                        onDismissRequest = { AppState.dismissReconnectPrompt() },
+                        onDismissRequest = { lifecycleScope.launch { AppState.stayDisconnected() } },
                         title = { Text("Reconnect") },
                         text = { Text(reconnectPrompt.orEmpty()) },
                         confirmButton = {
@@ -235,15 +236,8 @@ class MainActivity : ComponentActivity() {
                             }) { Text("Retry") }
                         },
                         dismissButton = {
-                            androidx.compose.foundation.layout.Row {
-                                TextButton(onClick = {
-                                    AppState.dismissReconnectPrompt()
-                                    startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                                }) { Text("Choose Wi-Fi") }
-                                TextButton(onClick = {
-                                    AppState.dismissReconnectPrompt()
-                                    AppState.useSimulated()
-                                }) { Text("Use test data") }
+                            TextButton(onClick = { lifecycleScope.launch { AppState.stayDisconnected() } }) {
+                                Text("Stay disconnected")
                             }
                         },
                     )
@@ -283,23 +277,59 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (bluetoothDeviceChoices.isNotEmpty()) {
+                    val preferredAddress = AppState.preferredBluetoothAddress()
                     AlertDialog(
-                        onDismissRequest = { bluetoothDeviceChoices = emptyList() },
-                        confirmButton = {
-                            TextButton(onClick = { bluetoothDeviceChoices = emptyList() }) { Text("Cancel") }
+                        onDismissRequest = {
+                            bluetoothDeviceChoices = emptyList()
+                            selectedBluetoothAddress = null
                         },
-                        title = { Text("Choose Bluetooth adapter") },
+                        confirmButton = {
+                            TextButton(
+                                enabled = selectedBluetoothAddress != null,
+                                onClick = {
+                                    val selected = bluetoothDeviceChoices.firstOrNull { it.address == selectedBluetoothAddress }
+                                    bluetoothDeviceChoices = emptyList()
+                                    selectedBluetoothAddress = null
+                                    selected?.let { device ->
+                                        lifecycleScope.launch { AppState.connectBluetooth(BluetoothSppTransport(device)) }
+                                    }
+                                },
+                            ) { Text("Connect") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                bluetoothDeviceChoices = emptyList()
+                                selectedBluetoothAddress = null
+                            }) { Text("Cancel") }
+                        },
+                        title = { Text("Bluetooth adapter") },
                         text = {
-                            LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                                items(bluetoothDeviceChoices, key = { it.address }) { device ->
-                                    ListItem(
-                                        headlineContent = { Text(device.name ?: device.address) },
-                                        supportingContent = { Text(device.address) },
-                                        modifier = androidx.compose.ui.Modifier.clickable {
-                                            bluetoothDeviceChoices = emptyList()
-                                            lifecycleScope.launch { AppState.connectBluetooth(BluetoothSppTransport(device)) }
-                                        },
-                                    )
+                            androidx.compose.foundation.layout.Column {
+                                Text(
+                                    if (preferredAddress in bluetoothDeviceChoices.map { it.address }) "Last-used adapter selected" else "Select a paired adapter",
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                )
+                                LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                                    items(bluetoothDeviceChoices, key = { it.address }) { device ->
+                                        ListItem(
+                                            headlineContent = { Text(device.name ?: "Bluetooth adapter") },
+                                            supportingContent = {
+                                                androidx.compose.foundation.layout.Column {
+                                                    Text(device.address)
+                                                    if (device.address == preferredAddress) {
+                                                        Text("Last used", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                                    }
+                                                }
+                                            },
+                                            leadingContent = {
+                                                androidx.compose.material3.RadioButton(
+                                                    selected = device.address == selectedBluetoothAddress,
+                                                    onClick = { selectedBluetoothAddress = device.address },
+                                                )
+                                            },
+                                            modifier = Modifier.clickable { selectedBluetoothAddress = device.address },
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -403,13 +433,18 @@ class MainActivity : ComponentActivity() {
 
     private fun connectToBluetooth() {
         val doConnect: () -> Unit = {
-            val devices = listBondedDevices(this)
+            val preferredAddress = AppState.preferredBluetoothAddress()
+            val devices = listBondedDevices(this).sortedBy { it.address != preferredAddress }
             when {
                 devices.isEmpty() -> AppState.setStatus(
                     "No paired Bluetooth devices found — pair your ELM327 adapter in Android Bluetooth settings first",
                 )
                 devices.size == 1 -> lifecycleScope.launch { AppState.connectBluetooth(BluetoothSppTransport(devices.first())) }
-                else -> bluetoothDeviceChoices = devices
+                else -> {
+                    bluetoothDeviceChoices = devices
+                    selectedBluetoothAddress = preferredAddress?.takeIf { address -> devices.any { it.address == address } }
+                        ?: devices.first().address
+                }
             }
         }
 
