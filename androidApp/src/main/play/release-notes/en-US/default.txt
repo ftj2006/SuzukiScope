@@ -1,1 +1,2 @@
-- Add an estimated ABS lateral-G gauge and include it in data logging
+- New 2D G-meter (estimated) with live dot, short trail and max outline
+- Log estimated longitudinal G and an ABS longitudinal-G candidate

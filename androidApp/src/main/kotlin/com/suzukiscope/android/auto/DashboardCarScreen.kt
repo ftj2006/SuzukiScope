@@ -27,6 +27,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.suzukiscope.android.AppState
 import com.suzukiscope.android.transport.findBondedElm327Device
+import com.suzukiscope.core.gforce.GForceFieldIds
+import com.suzukiscope.core.gforce.gTrail
 import com.suzukiscope.core.layout.Placement
 import com.suzukiscope.core.layout.TileSize
 import com.suzukiscope.core.layout.arrange
@@ -205,6 +207,14 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 .setImage(
                     if (graphFieldId == field.id) {
                         GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
+                    } else if (field.id == GForceFieldIds.LATERAL) {
+                        GMeterIcon.render(
+                            values[field.id],
+                            values[GForceFieldIds.LONGITUDINAL],
+                            gTrail(timestampedHistory[field.id].orEmpty(), timestampedHistory[GForceFieldIds.LONGITUDINAL].orEmpty()),
+                            AppState.dashboardViewModel.gMeterEnvelope.value,
+                            field.id in staleFields,
+                        )
                     } else GaugeIcon.render(
                         AppState.dashboardViewModel.gaugeLabel(field, compact = true),
                         field.unit,

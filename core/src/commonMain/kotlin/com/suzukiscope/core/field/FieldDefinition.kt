@@ -61,6 +61,7 @@ enum class DerivedMetric {
     TIMING_DEFICIT_SHORT,
     TIMING_DEFICIT_LONG,
     BOOST_DEFICIT,
+    LONGITUDINAL_G,
 }
 
 @Serializable

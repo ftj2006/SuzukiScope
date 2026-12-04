@@ -6,6 +6,11 @@ import com.suzukiscope.core.field.learnedGaugeRange
 import com.suzukiscope.core.field.niceScaleMax
 import com.suzukiscope.core.field.niceScaleMin
 import com.suzukiscope.core.ecu.VehicleProfileStore
+import com.suzukiscope.core.field.DerivedMetric
+import com.suzukiscope.core.gforce.GEnvelope
+import com.suzukiscope.core.gforce.GForceFieldIds
+import com.suzukiscope.core.gforce.GPoint
+import com.suzukiscope.core.gforce.LongitudinalAccelerationEstimator
 import com.suzukiscope.core.log.LiveDataRecorder
 import com.suzukiscope.core.log.Reading
 import com.suzukiscope.core.session.Elm327LiveDataSource
@@ -112,9 +117,17 @@ class DashboardViewModel(
     // 20 ms (was 50) is under trial for lower latency.
     private fun newSession() = LiveDataSession(
         source,
-        fieldsProvider = { fields.value.filter { it.enabled || (_isLogging.value && it.recordEnabled) } },
+        fieldsProvider = ::polledFields,
         intervalMs = if (source is Elm327LiveDataSource) 20 else 40,
     )
+
+    // The G-meter tile needs longitudinal G even though that field has no tile of its own.
+    private fun polledFields(): List<FieldDefinition> {
+        val gMeterShown = fields.value.any { it.id == GForceFieldIds.LATERAL && it.enabled }
+        return fields.value.filter {
+            it.enabled || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
+        }
+    }
     private var currentIoLog = (source as? Elm327LiveDataSource)?.ioLog
     private var currentIoLogId: String? = null
     private var currentConnectionEstablished = false
@@ -169,7 +182,9 @@ class DashboardViewModel(
             launch { trackStaleFields() }
             session.readings().collect { reading ->
                 // Derived fields only share the engine request; their values come from processEngineReply.
-                if (registry.get(reading.fieldId)?.derivedMetric == null) handleReading(reading)
+                // Test data has no engine replies, so its simulated longitudinal G is used directly.
+                val derived = registry.get(reading.fieldId)?.derivedMetric
+                if (derived == null || (derived == DerivedMetric.LONGITUDINAL_G && !isUsingHardwareSource())) handleReading(reading)
             }
         }
     }
@@ -195,6 +210,14 @@ class DashboardViewModel(
         val peak = _peaks.value[reading.fieldId]
         if (peak == null || reading.value > peak) {
             _peaks.value = _peaks.value + (reading.fieldId to reading.value)
+        }
+        if (reading.fieldId == GForceFieldIds.LATERAL || reading.fieldId == GForceFieldIds.LONGITUDINAL) {
+            _values.value[GForceFieldIds.LATERAL]?.let { lateral ->
+                synchronized(gEnvelope) {
+                    gEnvelope.add(GPoint(lateral, _values.value[GForceFieldIds.LONGITUDINAL] ?: 0.0))
+                    _gEnvelope.value = gEnvelope.snapshot()
+                }
+            }
         }
         if (_isLogging.value && registry.get(reading.fieldId)?.recordEnabled == true) {
             recorder.record(reading)
@@ -222,6 +245,19 @@ class DashboardViewModel(
 
     private val _powerReductionHeldAge = MutableStateFlow<Long?>(null)
     val powerReductionHeldAge: StateFlow<Long?> = _powerReductionHeldAge.asStateFlow()
+
+    private val gEnvelope = GEnvelope()
+    private val _gEnvelope = MutableStateFlow<List<Double>>(emptyList())
+    /** Highest G reached per direction since connecting or starting a recording; see [GEnvelope.snapshot]. */
+    val gMeterEnvelope: StateFlow<List<Double>> = _gEnvelope.asStateFlow()
+    private val longitudinalEstimator = LongitudinalAccelerationEstimator()
+
+    private fun clearGMeter() {
+        synchronized(gEnvelope) {
+            gEnvelope.reset()
+            _gEnvelope.value = emptyList()
+        }
+    }
 
     /** Gauge label, with the detected MT/AT tag on the gear gauge. */
     fun gaugeLabel(field: com.suzukiscope.core.field.FieldDefinition, heldAgeSeconds: Long? = _powerReductionHeldAge.value, compact: Boolean = false): String =
@@ -286,7 +322,12 @@ class DashboardViewModel(
 
     private fun processEngineReply(timeMs: Long, reply: ByteArray) {
         if (reply.size < 152 || reply[0] != 0x61.toByte() || reply[1] != 0.toByte()) return
-        val derived = fields.value.filter { it.derivedMetric != null && (it.enabled || (_isLogging.value && it.recordEnabled)) }
+        val polled = polledFields()
+        if (polled.any { it.derivedMetric == DerivedMetric.LONGITUDINAL_G }) {
+            longitudinalEstimator.add(timeMs, (reply[42].toInt() and 0xFF).toDouble())
+                ?.let { handleReading(Reading(GForceFieldIds.LONGITUDINAL, timeMs, it)) }
+        }
+        val derived = polled.filter { it.derivedMetric != null && it.derivedMetric != DerivedMetric.LONGITUDINAL_G }
         if (derived.isEmpty()) return
         fun u(at: Int) = reply[at].toInt() and 0xFF
         val rpm = ((u(37) shl 8) or u(38)) * 0.25
@@ -323,7 +364,7 @@ class DashboardViewModel(
                 com.suzukiscope.core.field.DerivedMetric.TIMING_DEFICIT_SHORT -> result?.timingDeficitDegrees
                 com.suzukiscope.core.field.DerivedMetric.TIMING_DEFICIT_LONG -> result?.longTermTimingDeficitDegrees
                 com.suzukiscope.core.field.DerivedMetric.BOOST_DEFICIT -> result?.boostDeficitKpa
-                null -> null
+                com.suzukiscope.core.field.DerivedMetric.LONGITUDINAL_G, null -> null
             }
             if (value == null) {
                 if (field.derivedMetric == com.suzukiscope.core.field.DerivedMetric.POWER_REDUCTION) _values.value = _values.value - field.id
@@ -527,6 +568,7 @@ class DashboardViewModel(
             _values.value = emptyMap()
             _history.value = emptyMap()
             _peaks.value = emptyMap()
+            clearGMeter()
             markers.clear()
             _isLogging.value = false
         }
@@ -559,6 +601,8 @@ class DashboardViewModel(
         _values.value = emptyMap()
         _peaks.value = emptyMap()
         _timestampedHistory.value = emptyMap()
+        clearGMeter()
+        longitudinalEstimator.reset()
         markers.clear()
         fieldsInCritical.clear()
         fieldReadingAtMs.clear()
@@ -1003,6 +1047,7 @@ class DashboardViewModel(
         recorder.clear()
         takeRawReplies()
         _peaks.value = emptyMap()
+        clearGMeter()
         _sessionId.value = newSessionId()
         _isLogging.value = true
     }

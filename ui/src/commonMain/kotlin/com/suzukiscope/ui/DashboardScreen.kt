@@ -46,6 +46,8 @@ fun DashboardScreen(
     val staleFields by viewModel.staleFields.collectAsState()
     val heldAge by viewModel.powerReductionHeldAge.collectAsState()
     val isLogging by viewModel.isLogging.collectAsState()
+    val timestampedHistory by viewModel.timestampedHistory.collectAsState()
+    val gMeterEnvelope by viewModel.gMeterEnvelope.collectAsState()
 
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(
@@ -103,6 +105,20 @@ fun DashboardScreen(
             val columns = if (rows == 0) 1 else (enabledFields.size + rows - 1) / rows
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
                 items(enabledFields, key = { it.id }) { field ->
+                    if (field.id == com.suzukiscope.core.gforce.GForceFieldIds.LATERAL) {
+                        GMeter(
+                            lateral = values[field.id],
+                            longitudinal = values[com.suzukiscope.core.gforce.GForceFieldIds.LONGITUDINAL],
+                            trail = com.suzukiscope.core.gforce.gTrail(
+                                timestampedHistory[field.id].orEmpty(),
+                                timestampedHistory[com.suzukiscope.core.gforce.GForceFieldIds.LONGITUDINAL].orEmpty(),
+                            ),
+                            envelope = gMeterEnvelope,
+                            stale = field.id in staleFields,
+                            modifier = Modifier.clickable { onOpenGraph(field.id) },
+                        )
+                        return@items
+                    }
                     Gauge(
                         label = viewModel.gaugeLabel(field, heldAge),
                         unit = field.unit,

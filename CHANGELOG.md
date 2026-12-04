@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.28-alpha (93)
+- Show lateral G as a 2D G-meter on the phone and Android Auto: live dot, 3-second trail and per-direction max outline.
+- Estimate longitudinal G from vehicle speed and log it with an unconfirmed ABS longitudinal-G candidate for validation.
+
 ## 1.6.27-alpha (92)
 - Add an estimated ABS lateral-G gauge, marked as an estimate and available for logging.
 

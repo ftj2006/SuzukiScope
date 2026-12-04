@@ -1,5 +1,6 @@
 package com.suzukiscope.core.field
 
+import com.suzukiscope.core.gforce.GForceFieldIds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -155,7 +156,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     }
 
     companion object {
-        private const val ESTIMATED_LATERAL_G_ID = "abs.can.261_56100_61mb_00.g_sensor_lateral_p18"
+        private const val ESTIMATED_LATERAL_G_ID = GForceFieldIds.LATERAL
+        private val ABS_00 = RequestSpec(targetAddress = 0x261, mode = 0x21, params = listOf(0x00), responsePrefixBytes = 0, responseSuffixBytes = 0)
 
         // Suzuki engine block (mode 0x21, local id 0x00): 210 bytes in 31 CAN frames, about 200 ms per read.
         private val SUZUKI_ENGINE_00 = RequestSpec(targetAddress = 2016, mode = 0x21, params = listOf(0x00), responsePrefixBytes = 0, responseSuffixBytes = 0)
@@ -448,19 +450,41 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     id = ESTIMATED_LATERAL_G_ID,
                     label = "Lateral G (estimated)",
                     unit = "G",
-                    request = RequestSpec(
-                        targetAddress = 0x261,
-                        mode = 0x21,
-                        params = listOf(0x00),
-                        responsePrefixBytes = 0,
-                        responseSuffixBytes = 0,
-                    ),
+                    request = ABS_00,
                     decode = DecodeSpec(skipBytes = 20, byteLength = 1, scale = 0.02, offset = -2.56),
                     gaugeMin = -2.56,
                     gaugeMax = 2.54,
                     decimals = 2,
                     enabled = true,
-                    searchTerms = listOf("g force", "lateral acceleration", "abs", "esp"),
+                    searchTerms = listOf("g force", "g meter", "lateral acceleration", "abs", "esp"),
+                ),
+                FieldDefinition(
+                    id = GForceFieldIds.LONGITUDINAL,
+                    label = "Longitudinal G (estimated from speed)",
+                    unit = "G",
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 42),
+                    gaugeMin = -1.5,
+                    gaugeMax = 1.5,
+                    decimals = 2,
+                    enabled = false,
+                    recordEnabled = true,
+                    searchTerms = listOf("g force", "g meter", "acceleration", "braking"),
+                    derivedMetric = DerivedMetric.LONGITUDINAL_G,
+                ),
+                FieldDefinition(
+                    id = GForceFieldIds.LONGITUDINAL_CANDIDATE,
+                    label = "Unconfirmed: Longitudinal G (ABS byte 13)",
+                    unit = "G",
+                    request = ABS_00,
+                    // 0x80 at rest, consistent with a zero-centred sensor on the lateral byte's scale.
+                    decode = DecodeSpec(skipBytes = 13, byteLength = 1, scale = 0.02, offset = -2.56),
+                    gaugeMin = -2.56,
+                    gaugeMax = 2.54,
+                    decimals = 2,
+                    enabled = false,
+                    recordEnabled = true,
+                    searchTerms = listOf("g force", "longitudinal acceleration", "abs", "esp", "candidate"),
                 ),
             ),
         )
