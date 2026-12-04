@@ -208,7 +208,7 @@
   },
   {
     "id": "abs.can.261_56100_61mb_00.g_sensor_lateral_p18",
-    "label": "G sensor (lateral)",
+    "label": "Lateral G (estimated)",
     "unit": "G",
     "request": {
       "targetAddress": 609,
@@ -228,6 +228,15 @@
       "offset": -2.56
     },
     "enabled": false,
+    "gaugeMin": -2.56,
+    "gaugeMax": 2.54,
+    "decimals": 2,
+    "searchTerms": [
+      "g force",
+      "lateral acceleration",
+      "abs",
+      "esp"
+    ],
     "sourceClass": "com.malykh.szviewer.common.sdlmod.data.local.abs.ABS_CAN_261_56100_61MB_00$",
     "verified": true
   },

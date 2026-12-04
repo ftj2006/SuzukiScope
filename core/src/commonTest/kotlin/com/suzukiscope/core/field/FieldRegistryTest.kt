@@ -2,6 +2,8 @@ package com.suzukiscope.core.field
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class FieldRegistryTest {
 
@@ -54,6 +56,44 @@ class FieldRegistryTest {
         assertEquals(66, fields.getValue("engine.throttle").fallback?.decode?.skipBytes)
         assertEquals("Throttle target", fields.getValue("engine.throttle_target").label)
         assertEquals(67, fields.getValue("engine.throttle_target").decode.skipBytes)
+    }
+
+    @Test
+    fun estimatedAbsLateralGIsEnabledWithTheCapturedStationaryValue() {
+        val field = FieldRegistry.withExampleDefaults().get("abs.can.261_56100_61mb_00.g_sensor_lateral_p18")!!
+        val payload = ByteArray(21).apply { this[20] = 0x7F }
+
+        assertEquals("Lateral G (estimated)", field.label)
+        assertEquals("G", field.unit)
+        assertEquals(true, field.enabled)
+        assertEquals(true, field.recordEnabled)
+        assertEquals(-2.56, field.gaugeMin)
+        assertEquals(2.54, field.gaugeMax)
+        assertEquals(-0.02, FieldCodec.decode(field.decode, payload), 0.0001)
+    }
+
+    @Test
+    fun upgradesPreviouslySavedLateralGAndThenRespectsLaterUserSelection() {
+        val id = "abs.can.261_56100_61mb_00.g_sensor_lateral_p18"
+        val oldField = FieldDefinition(
+            id = id,
+            label = "G sensor (lateral)",
+            unit = "G",
+            request = RequestSpec(0x261, mode = 0x21, params = listOf(0x00)),
+            decode = DecodeSpec(skipBytes = 20, scale = 0.02, offset = -2.56),
+            enabled = false,
+            recordEnabled = false,
+        )
+        val registry = FieldRegistry.withExampleDefaults()
+        registry.loadFromJson(FieldRegistry(listOf(oldField)).toJson())
+        assertTrue(registry.get(id)!!.enabled)
+        assertTrue(registry.get(id)!!.recordEnabled)
+        assertEquals(-2.56, registry.get(id)!!.gaugeMin)
+        assertEquals(2.54, registry.get(id)!!.gaugeMax)
+
+        registry.setEnabled(id, false)
+        val restored = FieldRegistry.withExampleDefaults().apply { loadFromJson(registry.toJson()) }
+        assertFalse(restored.get(id)!!.enabled)
     }
 
     @Test

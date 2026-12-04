@@ -131,11 +131,13 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         val merged = LinkedHashMap<String, FieldDefinition>()
         for (persisted in loaded) {
             val existing = _fields[persisted.id]
+            val upgradeEstimatedLateralG =
+                persisted.id == ESTIMATED_LATERAL_G_ID && persisted.label == "G sensor (lateral)"
             merged[persisted.id] = existing?.copy(
-                enabled = persisted.enabled,
-                recordEnabled = persisted.recordEnabled,
-                gaugeMax = persisted.gaugeMax,
-                gaugeMin = persisted.gaugeMin,
+                enabled = if (upgradeEstimatedLateralG) true else persisted.enabled,
+                recordEnabled = if (upgradeEstimatedLateralG) true else persisted.recordEnabled,
+                gaugeMax = if (upgradeEstimatedLateralG) existing.gaugeMax else persisted.gaugeMax,
+                gaugeMin = if (upgradeEstimatedLateralG) existing.gaugeMin else persisted.gaugeMin,
                 warningThreshold = persisted.warningThreshold,
                 criticalThreshold = persisted.criticalThreshold,
                 verifiedNoData = persisted.verifiedNoData,
@@ -153,6 +155,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     }
 
     companion object {
+        private const val ESTIMATED_LATERAL_G_ID = "abs.can.261_56100_61mb_00.g_sensor_lateral_p18"
+
         // Suzuki engine block (mode 0x21, local id 0x00): 210 bytes in 31 CAN frames, about 200 ms per read.
         private val SUZUKI_ENGINE_00 = RequestSpec(targetAddress = 2016, mode = 0x21, params = listOf(0x00), responsePrefixBytes = 0, responseSuffixBytes = 0)
 
@@ -439,6 +443,24 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     enabled = false,
                     searchTerms = listOf("power reduction", "limp mode", "learned retard", "octane", "knock adaptation"),
                     derivedMetric = DerivedMetric.TIMING_DEFICIT_LONG,
+                ),
+                FieldDefinition(
+                    id = ESTIMATED_LATERAL_G_ID,
+                    label = "Lateral G (estimated)",
+                    unit = "G",
+                    request = RequestSpec(
+                        targetAddress = 0x261,
+                        mode = 0x21,
+                        params = listOf(0x00),
+                        responsePrefixBytes = 0,
+                        responseSuffixBytes = 0,
+                    ),
+                    decode = DecodeSpec(skipBytes = 20, byteLength = 1, scale = 0.02, offset = -2.56),
+                    gaugeMin = -2.56,
+                    gaugeMax = 2.54,
+                    decimals = 2,
+                    enabled = true,
+                    searchTerms = listOf("g force", "lateral acceleration", "abs", "esp"),
                 ),
             ),
         )
