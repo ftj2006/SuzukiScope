@@ -2,6 +2,11 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.29-alpha (94)
+- Reduce the gap between Config field labels and unit/module/warning indicators.
+- Refine Android Auto units, label negative relative boost as vacuum, and make module icons explain themselves when tapped.
+- Refresh VIN-specific mileage on connection and make the G-meter easier to find in Config.
+
 ## 1.6.28-alpha (93)
 - Show lateral G as a 2D G-meter on the phone and Android Auto: live dot, 3-second trail and per-direction max outline.
 - Estimate longitudinal G from vehicle speed and log it with an unconfirmed ABS longitudinal-G candidate for validation.

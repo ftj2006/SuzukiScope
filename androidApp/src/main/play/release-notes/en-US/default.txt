@@ -1,2 +1,1 @@
-- New 2D G-meter (estimated) with live dot, short trail and max outline
-- Log estimated longitudinal G and an ABS longitudinal-G candidate
+- Reduce empty space between field names and indicators in Config

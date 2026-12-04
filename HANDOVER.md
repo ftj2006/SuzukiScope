@@ -7,8 +7,8 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
-- Latest release: **1.6.28-alpha (93)** on the Google Play **internal** track (2D G-meter).
-- The following UI/mileage refinements are implemented locally but not yet released: compact Android Auto units, dynamic Vacuum label, Config icon/column polish, G-meter search name, and automatic odometer refresh on connect.
+- Latest release: **1.6.29-alpha (94)** on the Google Play **internal** track.
+- Version 94 includes compact Android Auto units, the dynamic Vacuum label, Config icon and column changes, the G-meter search name, and automatic odometer refresh on connect.
 - Branch `main` is the only branch; everything is committed and pushed. Private repo: no Jira,
   commit and push directly to `main`, Conventional Commit messages, UK English.
 - Core tests: run `./gradlew :core:jvmTest`; the VIN-gated `21 34` reader is covered by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`.

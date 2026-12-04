@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -376,7 +377,7 @@ fun ConfigScreen(
                                 }
                             },
                     )
-                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Column(Modifier.weight(1f, fill = false).widthIn(max = 180.dp).padding(start = 4.dp)) {
                         Text(
                             field.label,
                             maxLines = 2,
