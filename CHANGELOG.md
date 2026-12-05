@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.35-alpha (100)
+- Fixed test/simulated data silently flowing in the background while the app showed Disconnected
+- Moved the Output tests button to its own row instead of scrolling off-screen
+
 ## 1.6.34-alpha (99)
 - Fixed the Engine section's buttons getting squashed on narrower phones
 - Expanded engine output tests to SZ Viewer's full decoded set (ignition advance, fuel pump, radiator fans A/B/C, OCV control, EVAP purge, wastegate, air bypass, HP fuel pump)

@@ -1,2 +1,2 @@
-- Fixed the Engine section's buttons getting squashed on narrower phones
-- Expanded engine output tests to SZ Viewer's full decoded set (ignition advance, fuel pump, radiator fans A/B/C, OCV control, EVAP purge, wastegate, air bypass, HP fuel pump)
+- Fixed test/simulated data silently flowing in the background while the app showed Disconnected
+- Moved the Output tests button to its own row instead of scrolling off-screen
