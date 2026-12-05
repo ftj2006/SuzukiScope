@@ -15,6 +15,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +42,23 @@ object MiLampCommands {
     const val RELEASE = "30 06 00"
 }
 
+/**
+ * A value-based output's range (e.g. a duty cycle or an angle): [min]/[max] are the documented
+ * limits, [unit] is shown next to the slider, and [toOperate] builds the exact operate frame for a
+ * chosen value. [requiresEngineRunning]/[holdMs]/[release]/[warning] mirror [OutputControl].
+ */
+data class RangedOutputControl(
+    val label: String,
+    val min: Int,
+    val max: Int,
+    val unit: String,
+    val toOperate: (Int) -> String,
+    val release: String,
+    val requiresEngineRunning: Boolean,
+    val holdMs: Long,
+    val warning: String,
+)
+
 data class OutputControl(
     val label: String,
     val operate: String,
@@ -50,7 +69,11 @@ data class OutputControl(
     val warning: String,
 )
 
-/** The exact, fixed set of engine-ECU output tests this app offers. Do not add others here. */
+/**
+ * The exact, fixed set of engine-ECU output tests this app offers. Do not add others here.
+ * Byte patterns are from SZ Viewer's decompiled K14C output classes (reference/BODY_MODULE_FIELD_FINDINGS.md);
+ * EVAP purge and air bypass are left out because SZ Viewer uses a different, undecoded builder for them.
+ */
 val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
     OutputControl(
         label = "MI lamp (check-engine)",
@@ -60,6 +83,69 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         requiresEngineRunning = false,
         holdMs = 2000L,
         warning = "This briefly lights the check-engine lamp. It does not affect how the engine runs.",
+    ),
+    OutputControl(
+        label = "Fix ignition advance",
+        operate = "30 01 07 80 80 00 00",
+        off = "30 01 07 80 00 00 00",
+        release = "30 01 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This holds ignition timing fixed, which can change how the engine runs while active.",
+    ),
+    OutputControl(
+        label = "Fuel pump",
+        operate = "30 02 07 80 80 00 00",
+        off = "30 02 07 80 00 00 00",
+        release = "30 02 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This directly switches the fuel pump relay.",
+    ),
+    OutputControl(
+        label = "Radiator fan A",
+        operate = "30 07 07 E0 E0 00 00",
+        off = "30 07 07 E0 00 00 00",
+        release = "30 07 00",
+        requiresEngineRunning = false,
+        holdMs = 3000L,
+        warning = "This directly switches a radiator fan stage.",
+    ),
+    OutputControl(
+        label = "Radiator fan B",
+        operate = "30 07 07 80 80 00 00",
+        off = "30 07 07 80 00 00 00",
+        release = "30 07 00",
+        requiresEngineRunning = false,
+        holdMs = 3000L,
+        warning = "This directly switches a radiator fan stage.",
+    ),
+    OutputControl(
+        label = "Radiator fan C",
+        operate = "30 07 07 C0 C0 00 00",
+        off = "30 07 07 C0 00 00 00",
+        release = "30 07 00",
+        requiresEngineRunning = false,
+        holdMs = 3000L,
+        warning = "This directly switches a radiator fan stage.",
+    ),
+    OutputControl(
+        label = "OCV control (VVT oil control valve)",
+        operate = "30 09 07 00 80 00 80",
+        off = "30 09 07 00 80 00 00",
+        release = "30 09 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This directly drives the OCV solenoid.",
+    ),
+    OutputControl(
+        label = "High pressure fuel pump",
+        operate = "30 0E 07 80 80 00 00",
+        off = "30 0E 07 00 80 00 00",
+        release = "30 0E 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This directly switches the high-pressure fuel pump.",
     ),
     OutputControl(
         label = "Disable injector #1",
@@ -99,13 +185,39 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
     ),
 )
 
+/** Value-based engine-ECU output tests (duty cycle / angle), shown with a slider instead of a plain button. */
+val RANGED_ENGINE_OUTPUT_CONTROLS: List<RangedOutputControl> = listOf(
+    RangedOutputControl(
+        label = "Wastegate valve duty",
+        min = 10,
+        max = 90,
+        unit = "%",
+        toOperate = { duty -> "30 0D 07 40 00 %02X 00".format(duty) },
+        release = "30 0D 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This directly drives the wastegate actuator at the chosen duty cycle.",
+    ),
+    RangedOutputControl(
+        label = "VVT control angle",
+        min = 4,
+        max = 24,
+        unit = "°CA",
+        toOperate = { deg -> "30 09 07 80 00 %02X 00".format(deg) },
+        release = "30 09 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This directly commands camshaft timing to the chosen angle.",
+    ),
+)
+
 /** Plain-language reading of a raw adapter reply to an output-control command. */
 internal fun interpretOutputReply(reply: String?): String {
     if (reply.isNullOrBlank()) return ""
     val normalised = reply.filter { !it.isWhitespace() }.uppercase()
     return when {
         normalised.startsWith("70") -> "Accepted"
-        normalised.startsWith("7F3022") -> "Conditions not correct (engine must be running)"
+        normalised.startsWith("7F3022") -> "Conditions not correct (an ECU precondition isn't met; engine running alone wasn't enough for the injector test)"
         normalised.startsWith("7F30") -> "Rejected (code $reply)"
         else -> reply
     }
@@ -126,6 +238,12 @@ fun OutputControlsScreen(
     val busy by dtcViewModel.outputBusy.collectAsState()
     val reply by dtcViewModel.outputReply.collectAsState()
     var pending by remember { mutableStateOf<OutputControl?>(null) }
+    var pendingRanged by remember { mutableStateOf<Pair<RangedOutputControl, Int>?>(null) }
+    val sliderValues = remember {
+        androidx.compose.runtime.mutableStateMapOf<String, Float>().apply {
+            RANGED_ENGINE_OUTPUT_CONTROLS.forEach { put(it.label, ((it.min + it.max) / 2).toFloat()) }
+        }
+    }
 
     Column(modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -161,6 +279,32 @@ fun OutputControlsScreen(
                     )
                 }
             }
+            for (ranged in RANGED_ENGINE_OUTPUT_CONTROLS) {
+                val value = sliderValues[ranged.label] ?: ranged.min.toFloat()
+                val enabled = !busy && (!ranged.requiresEngineRunning || engineRunning)
+                Column(Modifier.fillMaxWidth()) {
+                    Text("${ranged.label}: ${value.toInt()}${ranged.unit}", style = MaterialTheme.typography.bodyMedium)
+                    Slider(
+                        value = value,
+                        onValueChange = { sliderValues[ranged.label] = it },
+                        valueRange = ranged.min.toFloat()..ranged.max.toFloat(),
+                        steps = (ranged.max - ranged.min - 1).coerceAtLeast(0),
+                        enabled = enabled,
+                    )
+                    OutlinedButton(
+                        onClick = { pendingRanged = ranged to value.toInt() },
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Apply") }
+                    if (ranged.requiresEngineRunning && !engineRunning) {
+                        Text(
+                            "Engine must be running",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
         }
 
         if (reply != null) {
@@ -193,6 +337,25 @@ fun OutputControlsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pending = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    pendingRanged?.let { (ranged, value) ->
+        AlertDialog(
+            onDismissRequest = { pendingRanged = null },
+            title = { Text("${ranged.label}: $value${ranged.unit}") },
+            text = { Text("${ranged.warning}\n\nContinue?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRanged = null
+                    dtcViewModel.launch {
+                        runOutput(ranged.toOperate(value), null, ranged.release, ranged.holdMs)
+                    }
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRanged = null }) { Text("Cancel") }
             },
         )
     }

@@ -200,3 +200,21 @@ So SZ Viewer's "Disable injector" failing while parked is expected, not a framin
 output-control path works end to end; the earlier zero-mask scan's uniform `7F 30 12` was the ECM rejecting
 the empty mask, not the id. Reply codes per id are only meaningful with a correct non-zero mask.
 Using injector-disable for real needs the engine running; worth adding to the app later as a power-balance test.
+
+## Injector disable still refused with the engine running (2026-12-05)
+Re-ran with the engine actually running (not parked): `30 0B 07 80 80 00 00` -> still `7F 30 22` (conditions
+not correct), same as parked. So engine-running alone is not the ECM's precondition for this output; some
+other condition (idle vs revved, gear/brake, coolant/closed-loop state, or a session gate) is also needed.
+`probe injtest` now also tries `10 03` (extended diagnostic session) on the engine ECU first — this was
+previously tried only on the BCM, where it was rejected (`7F 10 12`); untried on the engine ECU. Next live
+session: capture the `10 03` reply and, if accepted, re-try the disable command inside that session; if still
+`7F 30 22`, note engine RPM/gear/coolant temp at the time to narrow down the real precondition.
+
+## Output-controls screen expanded to SZ Viewer's confirmed engine output set (2026-12-05)
+Added Fix ignition advance (id 01), Fuel pump (02), Radiator fan A/B/C (07, masks E0/80/C0), OCV control (09),
+High pressure fuel pump (0E), Wastegate valve duty (0D, 10-90%) and VVT control angle (09, 4-24 deg CA) to
+`OutputControlsScreen.kt`, using the exact byte patterns above. For Radiator fan A/B/C, "on" is assumed to be
+the mask value repeated as the state byte (same convention proven for MI lamp/injectors); untested on the
+car. Wastegate duty and VVT angle assume the documented byte is the raw percent/degree value (no scaling);
+also untested. EVAP purge (04) and air bypass share id 0D with wastegate in SZ Viewer's "seen" list but use a
+different, undecoded builder, so they're deliberately left out rather than guessed.

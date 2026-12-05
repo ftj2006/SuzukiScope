@@ -10,6 +10,13 @@ import kotlinx.coroutines.delay
  * id 0x0B, mask selects the cylinder: 0x80=#1, 0x40=#2, 0x20=#3, 0x10=#4. Each is held about 1 s then
  * released (30 0B 07 00 00 00 00) before the next is tried — release always runs, even on failure,
  * so no injector is left disabled if a request/parse throws.
+ *
+ * 2026-12-05: with the engine running (not just parked), the ECM still refused with NRC 22
+ * (conditions not correct), so "engine running" alone isn't the precondition it wants. Before each
+ * injector this now also tries requesting an extended diagnostic session (10 03) on the engine ECU —
+ * untried here before (it was tried, and rejected with 7F 10 12, on the BCM, not the engine ECU) — to
+ * see whether the disable command is gated behind a session change rather than (or in addition to)
+ * engine state.
  */
 suspend fun injTest(source: Elm327LiveDataSource, runDir: File, log: (String) -> Unit = ::println) {
     val out = StringBuilder()
@@ -21,6 +28,7 @@ suspend fun injTest(source: Elm327LiveDataSource, runDir: File, log: (String) ->
         return reply
     }
     source.client.configureCan(0x7E0)
+    send("1003", "Request extended diagnostic session")
     val injectors = listOf(1 to "80", 2 to "40", 3 to "20", 4 to "10")
     try {
         for ((number, mask) in injectors) {
