@@ -40,6 +40,7 @@ data class OutputControl(
     val release: String,
     val requiresEngineRunning: Boolean,
     val holdMs: Long,
+    val warning: String,
 )
 
 /** The exact, fixed set of engine-ECU output tests this app offers. Do not add others here. */
@@ -51,6 +52,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         release = "30 06 00",
         requiresEngineRunning = false,
         holdMs = 2000L,
+        warning = "This briefly lights the check-engine lamp. It does not affect how the engine runs.",
     ),
     OutputControl(
         label = "Disable injector #1",
@@ -59,6 +61,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         release = "30 0B 07 00 00 00 00",
         requiresEngineRunning = true,
         holdMs = 1000L,
+        warning = "This briefly stops fuel to injector #1 on a running engine.",
     ),
     OutputControl(
         label = "Disable injector #2",
@@ -67,6 +70,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         release = "30 0B 07 00 00 00 00",
         requiresEngineRunning = true,
         holdMs = 1000L,
+        warning = "This briefly stops fuel to injector #2 on a running engine.",
     ),
     OutputControl(
         label = "Disable injector #3",
@@ -75,6 +79,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         release = "30 0B 07 00 00 00 00",
         requiresEngineRunning = true,
         holdMs = 1000L,
+        warning = "This briefly stops fuel to injector #3 on a running engine.",
     ),
     OutputControl(
         label = "Disable injector #4",
@@ -83,6 +88,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         release = "30 0B 07 00 00 00 00",
         requiresEngineRunning = true,
         holdMs = 1000L,
+        warning = "This briefly stops fuel to injector #4 on a running engine.",
     ),
 )
 
@@ -169,12 +175,7 @@ fun OutputControlsScreen(
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(output.label) },
-            text = {
-                Text(
-                    "This sends a test command to the engine ECU. The injector cut briefly stops fuel " +
-                        "to one cylinder on a running engine.\n\nContinue?",
-                )
-            },
+            text = { Text("${output.warning}\n\nContinue?") },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null

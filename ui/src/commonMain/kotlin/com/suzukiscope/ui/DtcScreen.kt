@@ -67,27 +67,9 @@ fun DtcScreen(
     val selected = visibleModules.getOrNull(selectedIndex)
 
     if (confirmClear) {
-        var snapshotFirst by remember { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("Clear engine codes?") },
-            text = {
-                Column {
-                    Text(
-                        "Clearing also erases freeze-frame data and resets the readiness monitors, which then need a " +
-                            "full drive cycle before an emissions or roadworthy test will pass. Codes for faults that " +
-                            "are still present will come back.",
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                        Checkbox(checked = snapshotFirst, onCheckedChange = { snapshotFirst = it })
-                        Text("Save an ECU snapshot first")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { confirmClear = false; viewModel.launch { clearEngine(snapshotFirst) } }) { Text("Clear codes") }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        ClearCodesDialog(
+            onDismiss = { confirmClear = false },
+            onConfirm = { snapshotFirst -> confirmClear = false; viewModel.launch { clearEngine(snapshotFirst) } },
         )
     }
 
@@ -181,6 +163,33 @@ fun DtcScreen(
             codes.forEach { CodeRow(it) }
         }
     }
+}
+
+/** Shared "clear engine codes" confirmation, with an opt-out snapshot checkbox; used from both the DTC tab and the AA dashboard's quick action. */
+@Composable
+internal fun ClearCodesDialog(onDismiss: () -> Unit, onConfirm: (snapshotFirst: Boolean) -> Unit) {
+    var snapshotFirst by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clear engine codes?") },
+        text = {
+            Column {
+                Text(
+                    "Clearing also erases freeze-frame data and resets the readiness monitors, which then need a " +
+                        "full drive cycle before an emissions or roadworthy test will pass. Codes for faults that " +
+                        "are still present will come back.",
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Checkbox(checked = snapshotFirst, onCheckedChange = { snapshotFirst = it })
+                    Text("Save an ECU snapshot first")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(snapshotFirst) }) { Text("Clear codes") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
