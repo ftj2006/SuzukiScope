@@ -92,24 +92,26 @@ class DtcViewModel(
         if (_outputBusy.value) return
         _outputBusy.value = true
         _outputReply.value = null
+        // Send space-free hex, matching the format proven with the laptop probe (some clone adapters are fussy).
+        fun hex(s: String) = s.replace(" ", "")
         try {
             busAccess { beat ->
                 heartbeat = beat
                 try {
                     client.configureCan(ENGINE_ECU_ADDRESS)
-                    val reply = client.sendCommand(operate)
+                    val reply = client.sendCommand(hex(operate))
                     _outputReply.value = reply
                     heartbeat()
                     delay(holdMs)
                     if (off != null) {
-                        client.sendCommand(off)
+                        client.sendCommand(hex(off))
                         heartbeat()
                     }
                 } finally {
                     // Safety-critical: the output must be released even on error or cancellation.
                     withContext(NonCancellable) {
                         try {
-                            client.sendCommand(release)
+                            client.sendCommand(hex(release))
                         } catch (e: Exception) {
                             // Best-effort release; keep the operate reply/error visible to the user.
                         }
