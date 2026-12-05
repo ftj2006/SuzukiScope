@@ -36,6 +36,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     fun setThresholds(id: String, warningThreshold: Double?, criticalThreshold: Double?) {
         _fields[id]?.let { _fields[id] = it.copy(warningThreshold = warningThreshold, criticalThreshold = criticalThreshold) }
     }
+    fun setFlashMiOnCritical(id: String, flashMiOnCritical: Boolean) {
+        _fields[id]?.let { _fields[id] = it.copy(flashMiOnCritical = flashMiOnCritical) }
+    }
     fun setGaugeMax(id: String, gaugeMax: Double) {
         _fields[id]?.let { _fields[id] = it.copy(gaugeMax = gaugeMax) }
     }
@@ -142,6 +145,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 gaugeMin = if (upgradeEstimatedLateralG) existing.gaugeMin else persisted.gaugeMin,
                 warningThreshold = persisted.warningThreshold,
                 criticalThreshold = persisted.criticalThreshold,
+                flashMiOnCritical = persisted.flashMiOnCritical,
                 verifiedNoData = persisted.verifiedNoData,
                 learnedMin = persisted.learnedMin,
                 learnedMax = persisted.learnedMax,

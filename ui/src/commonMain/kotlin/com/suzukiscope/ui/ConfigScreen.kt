@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
@@ -106,10 +107,11 @@ fun ConfigScreen(
             field = field,
             onDismiss = { editingField = null },
             onResetLearned = { viewModel.resetLearnedRange(field.id); editingField = null },
-            onSave = { min, max, warning, critical ->
+            onSave = { min, max, warning, critical, flashMiOnCritical ->
                 min?.let { viewModel.setGaugeMin(field.id, it) }
                 max?.let { viewModel.setGaugeMax(field.id, it) }
                 viewModel.setThresholds(field.id, warning, critical)
+                viewModel.setFlashMiOnCritical(field.id, flashMiOnCritical)
                 editingField = null
             },
         )
@@ -569,12 +571,13 @@ private fun ThresholdDialog(
     field: FieldDefinition,
     onDismiss: () -> Unit,
     onResetLearned: () -> Unit,
-    onSave: (min: Double?, max: Double?, warning: Double?, critical: Double?) -> Unit,
+    onSave: (min: Double?, max: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean) -> Unit,
 ) {
     var minText by remember(field.id) { mutableStateOf(field.gaugeMin.toString()) }
     var maxText by remember(field.id) { mutableStateOf(field.gaugeMax.toString()) }
     var warningText by remember(field.id) { mutableStateOf(field.warningThreshold?.toString() ?: "") }
     var criticalText by remember(field.id) { mutableStateOf(field.criticalThreshold?.toString() ?: "") }
+    var flashMiOnCritical by remember(field.id) { mutableStateOf(field.flashMiOnCritical) }
     val unit = displayUnit(field.unit)
     val isPercentage = unit == "%"
 
@@ -607,6 +610,17 @@ private fun ThresholdDialog(
                     onValueChange = { criticalText = it },
                     label = { Text("Critical \u2014 $unit") },
                 )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Checkbox(
+                        checked = flashMiOnCritical,
+                        onCheckedChange = { flashMiOnCritical = it },
+                        enabled = criticalText.toDoubleOrNull() != null,
+                    )
+                    Text(
+                        "Flash check-engine lamp when critical (CAN engine ECU only)",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    )
+                }
                 val learned = if (field.learnedMin != null && field.learnedMax != null) {
                     "Learned from your drives: ${"%.1f".format(field.learnedMin)} \u2013 ${"%.1f".format(field.learnedMax)} $unit"
                 } else {
@@ -625,6 +639,7 @@ private fun ThresholdDialog(
                     if (isPercentage) null else maxText.toDoubleOrNull(),
                     warningText.toDoubleOrNull(),
                     criticalText.toDoubleOrNull(),
+                    flashMiOnCritical && criticalText.toDoubleOrNull() != null,
                 )
             }) {
                 Text("Save")

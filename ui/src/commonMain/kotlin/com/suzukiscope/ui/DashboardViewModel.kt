@@ -22,6 +22,7 @@ import com.suzukiscope.core.session.newSessionId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -377,18 +378,81 @@ class DashboardViewModel(
     }
 
     private fun checkCritical(id: String, value: Double) {
-        val threshold = registry.get(id)?.criticalThreshold ?: return
+        val field = registry.get(id) ?: return
+        val threshold = field.criticalThreshold ?: return
         val inCritical = value >= threshold
         if (inCritical) {
             if (fieldsInCritical.add(id)) {
                 // Test data still flashes the screen but stays silent.
-                if (isUsingHardwareSource()) alertSink?.onCritical(registry.get(id)!!, value)
+                if (isUsingHardwareSource()) alertSink?.onCritical(field, value)
                 _criticalEvents.tryEmit(Unit)
+                if (field.flashMiOnCritical && canUseMiLamp()) holdMiLampFor(id)
             }
         } else {
-            fieldsInCritical.remove(id)
+            if (fieldsInCritical.remove(id) && field.flashMiOnCritical && id in miLampHolders) releaseMiLampFor(id)
         }
     }
+
+    // Fields currently holding the MI lamp on; the lamp is physically asserted while this is non-empty
+    // and released once the last holder clears, so two fields hitting critical at once don't fight over it.
+    private val miLampHolders = HashSet<String>()
+    private var miLampJob: Job? = null
+
+    /** Starts the flash-then-hold sequence for [id]'s critical alert, unless the lamp is already held. */
+    private fun holdMiLampFor(id: String) {
+        val wasEmpty = miLampHolders.isEmpty()
+        miLampHolders.add(id)
+        if (!wasEmpty) return
+        miLampJob?.cancel()
+        miLampJob = scope.launch {
+            try {
+                withBusPaused { heartbeat ->
+                    val client = (source as? Elm327LiveDataSource)?.client ?: return@withBusPaused
+                    client.configureCan(com.suzukiscope.core.dtc.DtcSession.ENGINE_ECU)
+                    repeat(MI_LAMP_FLASH_COUNT) {
+                        client.sendCommand(hex(MiLampCommands.ON)); heartbeat()
+                        delay(MI_LAMP_FLASH_ON_MS)
+                        client.sendCommand(hex(MiLampCommands.OFF)); heartbeat()
+                        delay(MI_LAMP_FLASH_OFF_MS)
+                    }
+                    client.sendCommand(hex(MiLampCommands.ON))
+                    heartbeat()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logConnectionEvent("MI lamp flash failed: ${e.message}")
+            }
+        }
+    }
+
+    /** Releases the MI lamp override once no field is still critical. */
+    private fun releaseMiLampFor(id: String) {
+        miLampHolders.remove(id)
+        if (miLampHolders.isNotEmpty()) return
+        miLampJob?.cancel()
+        miLampJob = scope.launch {
+            try {
+                withBusPaused { heartbeat ->
+                    val client = (source as? Elm327LiveDataSource)?.client ?: return@withBusPaused
+                    client.configureCan(com.suzukiscope.core.dtc.DtcSession.ENGINE_ECU)
+                    client.sendCommand(hex(MiLampCommands.OFF)); heartbeat()
+                    client.sendCommand(hex(MiLampCommands.RELEASE)); heartbeat()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logConnectionEvent("MI lamp release failed: ${e.message}")
+            }
+        }
+    }
+
+    // Space-free hex, matching the format proven with the laptop probe (some clone adapters are fussy).
+    private fun hex(s: String) = s.replace(" ", "")
+
+    // The MI lamp output control is only proven on the CAN engine ECU (see OutputControlsScreen).
+    private fun canUseMiLamp(): Boolean =
+        isUsingHardwareSource() && (source as? Elm327LiveDataSource)?.protocol == Elm327Protocol.CAN_11BIT_500K
 
     /** True while backed by real hardware (vs. simulated) — used by the auto-reconnect watchdog. */
     fun isUsingHardwareSource(): Boolean = source is Elm327LiveDataSource
@@ -530,6 +594,9 @@ class DashboardViewModel(
         const val WIDEN_AFTER_READINGS = 3
         const val MIN_SPAN_FRACTION = 0.2
         const val STALE_MS = 2000L
+        const val MI_LAMP_FLASH_COUNT = 3
+        const val MI_LAMP_FLASH_ON_MS = 400L
+        const val MI_LAMP_FLASH_OFF_MS = 400L
     }
 
     fun stop() {
@@ -594,6 +661,8 @@ class DashboardViewModel(
         clearGMeter()
         markers.clear()
         fieldsInCritical.clear()
+        miLampJob?.cancel()
+        miLampHolders.clear()
         fieldReadingAtMs.clear()
         lastReadingAtMs = currentTimeMillis()
         if (startPolling ?: (wasRunning || newSource is Elm327LiveDataSource)) start()
@@ -739,6 +808,12 @@ class DashboardViewModel(
             val niceMax = niceScaleMax(highest)
             if (field != null && niceMax > field.gaugeMax) registry.setGaugeMax(id, niceMax)
         }
+        _fields.value = registry.fields
+        persist()
+    }
+
+    fun setFlashMiOnCritical(id: String, flashMiOnCritical: Boolean) {
+        registry.setFlashMiOnCritical(id, flashMiOnCritical)
         _fields.value = registry.fields
         persist()
     }

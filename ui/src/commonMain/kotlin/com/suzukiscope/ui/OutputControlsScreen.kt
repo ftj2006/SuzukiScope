@@ -33,6 +33,13 @@ import androidx.compose.ui.unit.dp
  * back off before release; [release] always returns the output to ECU control. [holdMs] is how long
  * the output is held asserted. Byte strings are the exact operate/release frames for the engine ECU.
  */
+/** MI (check-engine) lamp frames for the engine ECU, shared with the critical-threshold auto-flash in [DashboardViewModel]. */
+object MiLampCommands {
+    const val ON = "30 06 07 80 80 00 00"
+    const val OFF = "30 06 07 80 00 00 00"
+    const val RELEASE = "30 06 00"
+}
+
 data class OutputControl(
     val label: String,
     val operate: String,
@@ -47,9 +54,9 @@ data class OutputControl(
 val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
     OutputControl(
         label = "MI lamp (check-engine)",
-        operate = "30 06 07 80 80 00 00",
-        off = "30 06 07 80 00 00 00",
-        release = "30 06 00",
+        operate = MiLampCommands.ON,
+        off = MiLampCommands.OFF,
+        release = MiLampCommands.RELEASE,
         requiresEngineRunning = false,
         holdMs = 2000L,
         warning = "This briefly lights the check-engine lamp. It does not affect how the engine runs.",

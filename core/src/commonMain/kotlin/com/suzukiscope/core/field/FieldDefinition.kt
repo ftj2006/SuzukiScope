@@ -31,6 +31,9 @@ data class FieldDefinition(
     val warningThreshold: Double? = null,
     /** Severe level — gauge turns red at/above this value, and triggers a device alert, if set. */
     val criticalThreshold: Double? = null,
+    /** On reaching [criticalThreshold] (CAN engine ECU only), flash the real check-engine (MI) lamp a
+     * few times then hold it solid until the value drops back below critical, then release it. */
+    val flashMiOnCritical: Boolean = false,
     /** Fixed decimal places to display, e.g. 0 for RPM/Speed, 2 for Boost Pressure. Null = auto. */
     val decimals: Int? = null,
     /** Set by a "test all fields" pass (see FieldRegistry) when polling this field failed/timed
