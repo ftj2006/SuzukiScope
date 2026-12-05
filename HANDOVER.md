@@ -23,7 +23,7 @@ history is in [CHANGELOG.md](CHANGELOG.md).
    Toolchain: Gradle 8.14.4 (wrapper), AGP 8.5.0, Compose MP 1.7.0, Gradle Play Publisher 3.12.1.
    The AGP/compileSdk 36 warning and Car App deprecation warnings are known and harmless.
 3. **Play publishing key** (secret, never commit): Google service-account JSON for
-   `pj-publisher@pj-sz-vuewer.iam.gserviceaccount.com`. Old location `~/.keys/pj-sz-vuewer-cb144e53c539.json`
+   `pj-publisher@pj-sz-vuewer.iam.gserviceaccount.com`. Keep it at `~/.keys/SuzukiScope.json`
    (the default in `androidApp/build.gradle.kts`); elsewhere set `PLAY_SERVICE_ACCOUNT_JSON`.
    Copy it across securely or create a new key in Google Cloud for the same service account.
 4. **Signing**: `androidApp/release.keystore` and `debug.keystore` are committed deliberately, with
@@ -59,8 +59,8 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - Keep uncertain decoders labelled `Unconfirmed:` or `(estimated)`; never present them as verified.
 - The full field catalogue (`core/src/jvmMain/resources/suzuki-fields-catalog.json`) must ship with every
   entry disabled (`FieldCatalogLoaderTest`). Enable new default gauges in `FieldRegistry.withExampleDefaults`.
-- Module tooling is read-only on purpose (`ReadOnlyServices`: services 21, 22, 1A only). No writes or
-  coding of modules without an explicit, separate decision.
+- Module reads go through `ReadOnlyServices` (21, 22, 1A). The read-only rule itself was lifted on
+  2026-12-05; confirm each new write command with Paul before it is sent to the car.
 
 ## Vehicle and adapter facts
 
@@ -70,22 +70,18 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   Speed is byte 42 (whole km/h). Decoded offsets include the `61 xx` header.
 - Answering CAN modules: ABS/ESP 0x261 (`21 00`, 55 bytes), BCM 0x271, IPC (instrument cluster) 0x274,
   power steering 0x263, CSW (combination switch) 0x79A.
-- Adapters: iCarsoft/iCar Wi-Fi (SSID `V-LINK`, single client) is the working one. The iCar swallows the
-  next command after a timed-out request (needs ~1.5 s drain + `AT` check). Vgate vLinker FD+ over
-  Bluetooth connected but `21 00` returned NO DATA (2026-11-20); unresolved.
+- Adapters: Vgate vLinker FD+ over Bluetooth is now the working adapter. iCarsoft/iCar Wi-Fi (SSID `V-LINK`, single client) previously worked but swallows the
+  next command after a timed-out request (needs ~1.5 s drain + `AT` check if reverting).
 - Gear ratios (rpm per km/h): 1st ~127, 2nd 72.5, 3rd 53.8, 4th 40.8, 5th 32.3, 6th 28.0.
 - Android Auto: dashboard is a `GridTemplate` of pre-rendered bitmaps (`GaugeIcon`, `GMeterIcon`);
   `HOST_COLUMNS = 5` is a deliberate assumption for the single target head unit.
 
 ## Open work and next steps
 
-1. **G-meter validation (1.6.28)**. The default Config has two distinct fields: standalone `Lateral G (estimated)` (the ABS byte 20 sensor) and composite `G-meter (estimated)` (the 2D tile). Needs one recorded drive with cornering, acceleration and braking:
-   - Lateral G (ABS byte 20, `0.02 × raw − 2.56`) is a catalogue estimate; confirm the sign (right turn
-     should move the dot to the expected side) and scale. The standalone sensor remains independently selectable and logged.
-   - Longitudinal G is derived from the speed slope (`LongitudinalAccelerationEstimator`, 1 s window,
-     lags ~0.5 s).
-   - Compare it with the logged `Unconfirmed: Longitudinal G (ABS byte 13)` (`0x80` at rest, same scale
-     assumed). If byte 13 tracks the speed-based value, switch the meter to it (`GForceFieldIds`).
+1. **G-meter** now uses the two ABS sensors only: `Lateral G` (byte 20) and `Longitudinal G` (byte 13),
+   checked against the 2026-12-04 drive (yaw x speed r = 0.90; speed slope r = 0.87). The speed-based
+   estimate is removed. The dot is drawn opposite to the sensor sign on both axes (seen inverted in the
+   car); logged values keep the sensor sign. Not yet built for Android or checked in the car.
 2. **BCM unit settings (module 0x271)**. 3-step A/B/C read on 2026-12-03 with distance and temperature
    units changed together. A and B identical; C changed: `21 00` offset 41 `DA→DB` (bit 0),
    `21 08` offset 61 `00→04` (bit 2), and `0x81→0x82` at `21 D1` offset 68, `21 D2` offsets 17 and 21,

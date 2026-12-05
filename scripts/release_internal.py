@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GRADLE_FILE = ROOT / "androidApp/build.gradle.kts"
 CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 NOTES_FILE = ROOT / "androidApp/src/main/play/release-notes/en-US/default.txt"
-DEFAULT_CREDENTIALS = Path.home() / ".keys/pj-sz-vuewer-cb144e53c539.json"
+DEFAULT_CREDENTIALS = Path.home() / ".keys/SuzukiScope.json"
 VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$")
 CHANGELOG_HEADING = re.compile(r"(?m)^## (\S+) \((\d+)\)$")
 

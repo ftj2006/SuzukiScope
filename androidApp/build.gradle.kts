@@ -8,7 +8,7 @@ plugins {
 play {
     val credentialsPath = providers.environmentVariable("PLAY_SERVICE_ACCOUNT_JSON")
         .orNull
-        ?: "/home/paul/.keys/pj-sz-vuewer-cb144e53c539.json"
+        ?: System.getProperty("user.home") + "/.keys/SuzukiScope.json"
     serviceAccountCredentials.set(file(credentialsPath))
     track.set("internal")
     defaultToAppBundles.set(true)

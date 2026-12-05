@@ -19,4 +19,5 @@ dependencyResolutionManagement {
 
 include(":core")
 include(":ui")
+include(":tools:probe") // laptop discovery CLI, see tools/probe/README.md
 include(":androidApp") // requires Android SDK (ANDROID_HOME) + Android Studio to build

@@ -10,3 +10,6 @@ local.properties
 # Third-party vendor binaries (proprietary, not ours to redistribute) - kept locally only
 reference/original-release/
 reference/sz-viewer/
+
+# Probe CLI output (raw module dumps; curate findings into reference/)
+probe-out/
