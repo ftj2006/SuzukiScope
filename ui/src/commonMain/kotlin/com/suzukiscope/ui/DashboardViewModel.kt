@@ -571,10 +571,6 @@ class DashboardViewModel(
     /** Swaps the live-data backend (e.g. simulated -> real ELM327 hardware); [startPolling] null = keep polling if it was. */
     fun useSource(newSource: LiveDataSource, startPolling: Boolean? = null) {
         val wasRunning = pollJob != null
-        moduleJob?.cancel()
-        moduleSequence.clear()
-        moduleTables.clear()
-        _moduleStages.value = emptySet()
         stop()
         (source as? Elm327LiveDataSource)?.stopKeepAlive()
         (source as? Elm327LiveDataSource)?.onRawReply = null
@@ -813,12 +809,6 @@ class DashboardViewModel(
             (if (skipped > 0) " ($skipped skipped \u2014 need the other protocol connected)" else "")
     }
 
-    /** Pauses polling and probes the engine ECU's data tables (see [Elm327LiveDataSource.probeLocalTables]). */
-    suspend fun probeEcuTables() = withPollingPaused("Table probe") { liveSource, progress ->
-        val summary = liveSource.probeLocalTables { index, total -> progress("Probing ECU table $index/$total") }
-        "Table probe done: $summary. Export the connection log to share it."
-    }
-
     /** Pauses polling, reads every known engine table and saves them to a dated file. */
     suspend fun saveEcuSnapshot() = withPollingPaused("ECU snapshot") { liveSource, progress ->
         val snapshot = liveSource.readEcuSnapshot(progress)
@@ -848,83 +838,6 @@ class DashboardViewModel(
             heartbeat()
             rememberSnapshot(com.suzukiscope.core.session.EcuSnapshot(mapOf(0x34 to table), ""))
             logConnectionEvent("Odometer refreshed on connect for VIN ${vin.take(11)}")
-        }
-    }
-
-    private val _moduleIndex = MutableStateFlow(0)
-    val moduleIndex: StateFlow<Int> = _moduleIndex.asStateFlow()
-    private val _moduleStages = MutableStateFlow<Set<String>>(emptySet())
-    val moduleStages: StateFlow<Set<String>> = _moduleStages.asStateFlow()
-    private val _moduleBusy = MutableStateFlow(false)
-    val moduleBusy: StateFlow<Boolean> = _moduleBusy.asStateFlow()
-    private val moduleSequence = com.suzukiscope.core.ecu.ModuleSnapshotSequence()
-    private val moduleTables = HashMap<Int, List<Int>>()
-    private var moduleJob: Job? = null
-
-    fun selectModule(index: Int) {
-        if (_moduleBusy.value || index !in com.suzukiscope.core.ecu.KnownModules.ALL.indices || index == _moduleIndex.value) return
-        _moduleIndex.value = index
-        moduleSequence.clear()
-        _moduleStages.value = emptySet()
-    }
-
-    fun clearModuleSnapshots() {
-        if (_moduleBusy.value) return
-        moduleSequence.clear()
-        _moduleStages.value = emptySet()
-        _fieldProbeStatus.value = "Module snapshots cleared"
-    }
-
-    fun startModuleSnapshot(role: String) {
-        if (moduleJob?.isActive == true || role !in setOf("A", "B", "C")) return
-        moduleJob = scope.launch { captureModuleSnapshot(role) }
-    }
-
-    fun cancelModuleSnapshot() {
-        moduleJob?.cancel()
-    }
-
-    private suspend fun captureModuleSnapshot(role: String) {
-        _moduleBusy.value = true
-        try {
-            withPollingPaused("Module snapshot") { liveSource, progress ->
-                check(role == "A" || "A" in moduleSequence.stages) { "Take baseline A first" }
-                check(role != "C" || "B" in moduleSequence.stages) { "Take baseline B first" }
-                val module = com.suzukiscope.core.ecu.KnownModules.ALL[_moduleIndex.value]
-                val tables = moduleTables[module.canId] ?: liveSource.probeModuleTables(module.canId) { index, total ->
-                    progress("Finding ${module.name} tables $index/$total")
-                }.also { found -> if (found.isNotEmpty()) moduleTables[module.canId] = found }
-                check(source === liveSource) { "Connection changed; start again" }
-                check(tables.isNotEmpty()) { "${module.name} answered no 21 xx tables" }
-                val snapshot = liveSource.readModuleSnapshot(module.canId, role, tables, progress)
-                check(source === liveSource) { "Connection changed; start again" }
-                val report = moduleSequence.add(snapshot)
-                _moduleStages.value = moduleSequence.stages
-                val hexId = module.canId.toString(16).uppercase().padStart(3, '0')
-                val id = newSessionId()
-                val file = "pj-suzukiscope-module-$hexId-$role-$id.txt"
-                val exports = mutableListOf(ExportFile(file, snapshot.toText()))
-                val reportFile = "pj-suzukiscope-module-$hexId-report-$id.txt"
-                if (report != null) exports += ExportFile(reportFile, com.suzukiscope.core.ecu.ChangeFinder.toText(report))
-                exportSink(exports)
-                logConnectionEvent("Module snapshot $role saved as $file (${snapshot.tables.size}/${tables.size} tables)")
-                if (report != null) {
-                    val summary = when {
-                        report.comparedBytes == 0 -> "no comparable table data"
-                        report.comparedBytes == report.volatileBytes -> "no stable bytes to compare"
-                        report.changes.size > com.suzukiscope.core.ecu.ChangeFinder.NOISY_THRESHOLD -> "${report.changes.size} candidate bytes; comparison is noisy"
-                        else -> "${report.changes.size} candidate byte(s)"
-                    }
-                    "Saved $file and $reportFile: $summary, ${report.skippedTables.size} table(s) skipped"
-                } else {
-                    "Saved $file (${snapshot.tables.size}/${tables.size} tables)"
-                }
-            }
-        } catch (error: CancellationException) {
-            _fieldProbeStatus.value = "Module snapshot cancelled"
-            throw error
-        } finally {
-            _moduleBusy.value = false
         }
     }
 
