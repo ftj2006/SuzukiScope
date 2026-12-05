@@ -43,7 +43,6 @@ fun AppScreen(
     onLandscapeGraphChange: (Boolean) -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(0) }
-    var confirmClearCodes by remember { mutableStateOf(false) }
     var showOutputs by rememberSaveable { mutableStateOf(false) }
     val fields by dashboardViewModel.fields.collectAsState()
     val ecuTables by dashboardViewModel.ecuTables.collectAsState()
@@ -108,8 +107,6 @@ fun AppScreen(
                     dashboardViewModel,
                     onExportCsv,
                     onOpenGraph = onOpenFullScreenGraph,
-                    onClearCodes = { confirmClearCodes = true },
-                    onOpenOutputs = { showOutputs = true },
                     connectionBar = connectionBar,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -125,17 +122,9 @@ fun AppScreen(
                     moduleOptionsFrom(fields),
                     Modifier.fillMaxSize(),
                     faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(ecuTables),
+                    onOpenOutputs = { showOutputs = true },
                 )
             }
-        }
-        if (confirmClearCodes) {
-            ClearCodesDialog(
-                onDismiss = { confirmClearCodes = false },
-                onConfirm = { snapshotFirst ->
-                    confirmClearCodes = false
-                    dtcViewModel.launch { clearEngine(snapshotFirst) }
-                },
-            )
         }
     }
 }

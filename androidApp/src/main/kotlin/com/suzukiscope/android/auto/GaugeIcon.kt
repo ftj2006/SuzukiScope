@@ -243,6 +243,47 @@ object GaugeIcon {
         dotIcon(false, Color.WHITE)
     }
 
+    /** Three-dot "more actions" toggle for the AA quick-actions menu; filled when expanded. */
+    fun moreActionsIcon(expanded: Boolean): CarIcon {
+        val size = 96
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        val r = size * 0.07f
+        val cy = size / 2f
+        for (cx in listOf(size * 0.28f, size * 0.5f, size * 0.72f)) {
+            canvas.drawCircle(cx, cy, r, paint)
+        }
+        val icon = IconCompat.createWithBitmap(bitmap)
+        return if (expanded) {
+            CarIcon.Builder(icon).setTint(androidx.car.app.model.CarColor.PRIMARY).build()
+        } else {
+            CarIcon.Builder(icon).build()
+        }
+    }
+
+    /** "Clear codes" action icon: a ring with a cross through it. */
+    fun clearCodesIcon(): CarIcon {
+        val size = 96
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.1f
+            strokeCap = Paint.Cap.ROUND
+        }
+        val margin = size * 0.18f
+        canvas.drawOval(margin, margin, size - margin, size - margin, paint)
+        val crossMargin = size * 0.32f
+        canvas.drawLine(crossMargin, crossMargin, size - crossMargin, size - crossMargin, paint)
+        canvas.drawLine(size - crossMargin, crossMargin, crossMargin, size - crossMargin, paint)
+        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
+    }
+
     private fun dotIcon(active: Boolean, activeColor: Int): CarIcon {
         val size = 96
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

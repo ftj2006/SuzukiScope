@@ -45,6 +45,7 @@ fun DtcScreen(
     moduleOptions: List<ModuleOption>,
     modifier: Modifier = Modifier,
     faultHistory: List<EcuTables.FaultEntry> = emptyList(),
+    onOpenOutputs: () -> Unit = {},
 ) {
     val busy by viewModel.busy.collectAsState()
     val engineResults by viewModel.engineResults.collectAsState()
@@ -89,6 +90,10 @@ fun DtcScreen(
                     enabled = !busy && engineResults != null,
                     modifier = Modifier.padding(start = 8.dp),
                 ) { Text("Clear codes") }
+                OutlinedButton(
+                    onClick = onOpenOutputs,
+                    modifier = Modifier.padding(start = 8.dp),
+                ) { Text("Output tests") }
             }
             Text(engineStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
             engineResults?.forEach { result ->

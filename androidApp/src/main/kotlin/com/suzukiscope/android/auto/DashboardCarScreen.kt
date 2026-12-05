@@ -3,6 +3,7 @@ package com.suzukiscope.android.auto
 import androidx.activity.OnBackPressedCallback
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
+import androidx.car.app.ScreenManager
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
@@ -70,6 +71,9 @@ internal fun centredSlots(count: Int, columns: Int): List<Int?> {
  */
 class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     private var graphFieldId by mutableStateOf<String?>(null)
+    // Collapsed by default: the toggle FAB reveals Connect/Clear Codes above it, same idea as the
+    // phone's expandable dot, but as plain show/hide since car templates can't fan out an animation.
+    private var actionsExpanded by mutableStateOf(false)
     private val graphBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             showGraph(null)
@@ -267,16 +271,40 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             val recordFab = Action.Builder()
                 .setIcon(GaugeIcon.loggingStatusIcon(isLogging))
                 .setBackgroundColor(if (isLogging && flashOn) CarColor.RED else CarColor.SECONDARY)
-                .setOnClickListener(onRecord)
+                .setOnClickListener {
+                    actionsExpanded = false
+                    onRecord.onClick()
+                }
                 .build()
             val connectFab = Action.Builder()
                 .setIcon(connectionIcon)
                 .setBackgroundColor(connectionColor(status, isConnected))
-                .setOnClickListener(onConnect)
+                .setOnClickListener {
+                    actionsExpanded = false
+                    onConnect.onClick()
+                }
                 .build()
-            // Floating buttons cover the bottom-right gauge, so only show the ones that are useful right now.
-            val linkUp = connectionColor(status, isConnected) == CarColor.GREEN
-            val fabs = listOfNotNull(recordFab.takeIf { linkUp || isLogging }, connectFab.takeIf { !linkUp })
+            val toggleFab = Action.Builder()
+                .setIcon(GaugeIcon.moreActionsIcon(actionsExpanded))
+                .setBackgroundColor(if (actionsExpanded) CarColor.PRIMARY else CarColor.SECONDARY)
+                .setOnClickListener { actionsExpanded = !actionsExpanded; invalidate() }
+                .build()
+            val clearCodesFab = Action.Builder()
+                .setIcon(GaugeIcon.clearCodesIcon())
+                .setBackgroundColor(CarColor.SECONDARY)
+                .setOnClickListener {
+                    actionsExpanded = false
+                    carContext.getCarService(ScreenManager::class.java).push(ClearCodesConfirmCarScreen(carContext))
+                }
+                .build()
+            // Floating buttons cover the bottom-right gauge; the toggle is the only one shown collapsed,
+            // and reveals Clear Codes/Record/Connect above it so none of them permanently eat screen space.
+            val fabs = listOfNotNull(
+                toggleFab,
+                clearCodesFab.takeIf { actionsExpanded },
+                recordFab.takeIf { actionsExpanded },
+                connectFab.takeIf { actionsExpanded },
+            )
 
             // The plain grid's largest tile leaves most of the screen empty with only a few gauges;
             // the sectioned grid (Car API 8) offers an extra-large tile size.
