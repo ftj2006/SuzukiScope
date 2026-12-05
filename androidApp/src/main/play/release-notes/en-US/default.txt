@@ -1,5 +1,2 @@
-- Boost gauge now sweeps into vacuum like a real gauge, with a 0 mark
-- Added engine output tests (MI lamp, injector cut) under diagnostics
-- Added a Clear Codes action next to Record and Export
-- Fuel trim values now shown above the gauges
-- More accurate G-meter using true longitudinal acceleration
+- Added a compact text-only row option for Android Auto dashboard layouts
+- Replaced the phone History tab with a toggle on the Dashboard to switch between gauges and graphs

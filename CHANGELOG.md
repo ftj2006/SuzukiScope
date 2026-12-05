@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.33-alpha (98)
+- Added a compact text-only row option for Android Auto dashboard layouts
+- Replaced the phone History tab with a toggle on the Dashboard to switch between gauges and graphs
+
 ## 1.6.32-alpha (97)
 - Boost gauge now sweeps into vacuum like a real gauge, with a 0 mark
 - Added engine output tests (MI lamp, injector cut) under diagnostics
