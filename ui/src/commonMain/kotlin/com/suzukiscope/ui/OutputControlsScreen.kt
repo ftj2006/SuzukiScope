@@ -71,8 +71,8 @@ data class OutputControl(
 
 /**
  * The exact, fixed set of engine-ECU output tests this app offers. Do not add others here.
- * Byte patterns are from SZ Viewer's decompiled K14C output classes (reference/BODY_MODULE_FIELD_FINDINGS.md);
- * EVAP purge and air bypass are left out because SZ Viewer uses a different, undecoded builder for them.
+ * Byte patterns are decoded straight from SZ Viewer's own decompiled K14C output classes (not just
+ * the earlier, partly-guessed byte table) — see reference/BODY_MODULE_FIELD_FINDINGS.md.
  */
 val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
     OutputControl(
@@ -87,11 +87,12 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
     OutputControl(
         label = "Fix ignition advance",
         operate = "30 01 07 80 80 00 00",
-        off = "30 01 07 80 00 00 00",
+        off = null,
         release = "30 01 00",
         requiresEngineRunning = false,
         holdMs = 2000L,
-        warning = "This holds ignition timing fixed, which can change how the engine runs while active.",
+        warning = "This holds ignition timing fixed, which can change how the engine runs while active. " +
+            "SZ Viewer only ever sends this as a momentary trigger (no separate off command).",
     ),
     OutputControl(
         label = "Fuel pump",
@@ -104,7 +105,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
     ),
     OutputControl(
         label = "Radiator fan A",
-        operate = "30 07 07 E0 E0 00 00",
+        operate = "30 07 07 E0 80 00 00",
         off = "30 07 07 E0 00 00 00",
         release = "30 07 00",
         requiresEngineRunning = false,
@@ -121,17 +122,8 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         warning = "This directly switches a radiator fan stage.",
     ),
     OutputControl(
-        label = "Radiator fan C",
-        operate = "30 07 07 C0 C0 00 00",
-        off = "30 07 07 C0 00 00 00",
-        release = "30 07 00",
-        requiresEngineRunning = false,
-        holdMs = 3000L,
-        warning = "This directly switches a radiator fan stage.",
-    ),
-    OutputControl(
         label = "OCV control (VVT oil control valve)",
-        operate = "30 09 07 00 80 00 80",
+        operate = "30 09 07 00 80 00 99",
         off = "30 09 07 00 80 00 00",
         release = "30 09 00",
         requiresEngineRunning = false,
@@ -146,6 +138,15 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         requiresEngineRunning = false,
         holdMs = 2000L,
         warning = "This directly switches the high-pressure fuel pump.",
+    ),
+    OutputControl(
+        label = "Air bypass valve",
+        operate = "30 0D 07 80 80 00 00",
+        off = "30 0D 07 80 00 00 00",
+        release = "30 0D 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This directly drives the air bypass valve. Shares an id with the wastegate valve below.",
     ),
     OutputControl(
         label = "Disable injector #1",
@@ -185,29 +186,59 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
     ),
 )
 
-/** Value-based engine-ECU output tests (duty cycle / angle), shown with a slider instead of a plain button. */
+/**
+ * SZ Viewer scales a 0-100 UI percent to a 0-255 byte (`round(value / 100.0 * 255.0)`) for its
+ * duty-cycle-style outputs (EVAP purge, wastegate); VVT instead scales against 90, not its own
+ * 4-24 range. Both confirmed from the decompiled `bfv`/`hv4` classes, not guessed.
+ */
+private fun scaledByte(value: Int, divisor: Int): Int =
+    kotlin.math.round(value.toDouble() / divisor * 255.0).toInt()
+
+/** Value-based engine-ECU output tests (duty cycle / angle / stage), shown with a slider instead of a plain button. */
 val RANGED_ENGINE_OUTPUT_CONTROLS: List<RangedOutputControl> = listOf(
+    RangedOutputControl(
+        label = "EVAP (purge) valve",
+        min = 0,
+        max = 100,
+        unit = "%",
+        toOperate = { pct -> "30 04 07 80 00 %02X 00".format(scaledByte(pct, 100)) },
+        release = "30 04 00",
+        requiresEngineRunning = false,
+        holdMs = 2000L,
+        warning = "This directly drives the EVAP purge valve at the chosen duty cycle.",
+    ),
     RangedOutputControl(
         label = "Wastegate valve duty",
         min = 10,
         max = 90,
         unit = "%",
-        toOperate = { duty -> "30 0D 07 40 00 %02X 00".format(duty) },
+        toOperate = { duty -> "30 0D 07 40 00 %02X 00".format(scaledByte(duty, 100)) },
         release = "30 0D 00",
         requiresEngineRunning = false,
         holdMs = 2000L,
-        warning = "This directly drives the wastegate actuator at the chosen duty cycle.",
+        warning = "This directly drives the wastegate actuator at the chosen duty cycle. Shares an id with the air bypass valve above.",
     ),
     RangedOutputControl(
         label = "VVT control angle",
         min = 4,
         max = 24,
         unit = "°CA",
-        toOperate = { deg -> "30 09 07 80 00 %02X 00".format(deg) },
+        toOperate = { deg -> "30 09 07 80 00 %02X 00".format(scaledByte(deg, 90)) },
         release = "30 09 00",
         requiresEngineRunning = false,
         holdMs = 2000L,
         warning = "This directly commands camshaft timing to the chosen angle.",
+    ),
+    RangedOutputControl(
+        label = "Radiator fan C stage",
+        min = 0,
+        max = 2,
+        unit = "",
+        toOperate = { stage -> "30 07 07 C0 %02X 00 00".format(listOf(0x00, 0x80, 0xC0)[stage]) },
+        release = "30 07 00",
+        requiresEngineRunning = false,
+        holdMs = 3000L,
+        warning = "This directly switches the radiator fan to the chosen stage (0 = off, 1-2 = speed).",
     ),
 )
 

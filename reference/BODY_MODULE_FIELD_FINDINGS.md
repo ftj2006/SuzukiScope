@@ -210,11 +210,29 @@ previously tried only on the BCM, where it was rejected (`7F 10 12`); untried on
 session: capture the `10 03` reply and, if accepted, re-try the disable command inside that session; if still
 `7F 30 22`, note engine RPM/gear/coolant temp at the time to narrow down the real precondition.
 
-## Output-controls screen expanded to SZ Viewer's confirmed engine output set (2026-12-05)
-Added Fix ignition advance (id 01), Fuel pump (02), Radiator fan A/B/C (07, masks E0/80/C0), OCV control (09),
-High pressure fuel pump (0E), Wastegate valve duty (0D, 10-90%) and VVT control angle (09, 4-24 deg CA) to
-`OutputControlsScreen.kt`, using the exact byte patterns above. For Radiator fan A/B/C, "on" is assumed to be
-the mask value repeated as the state byte (same convention proven for MI lamp/injectors); untested on the
-car. Wastegate duty and VVT angle assume the documented byte is the raw percent/degree value (no scaling);
-also untested. EVAP purge (04) and air bypass share id 0D with wastegate in SZ Viewer's "seen" list but use a
-different, undecoded builder, so they're deliberately left out rather than guessed.
+## Output-controls screen expanded to SZ Viewer's full engine output set, read from the actual decompile (2026-12-05)
+
+The first pass at this (above) guessed several bytes from the earlier "seen in SZ Viewer" summary table
+rather than the real decompile, and got some wrong. Re-decompiled (CFR, `/tmp/szv-src`) and read every
+output class's actual `b7u`/`b82`/`hcc` builder method instead of guessing. Corrected table, service
+`30 <id> 07 <b1> <b2> <b3> <b4>`, release `30 <id> 00`, engine ECU 7E0:
+
+| Output | id | Operate | Notes |
+|---|---|---|---|
+| Fix ignition advance | 01 | `30 01 07 80 80 00 00` | momentary only; class `ux` has no off variant at all |
+| Fuel pump | 02 | on `30 02 07 80 80 00 00` / off `...80 00 00 00` | |
+| EVAP (purge) valve | 04 | `30 04 07 80 00 <byte> 00` | 0-100%, byte = round(pct/100*255) |
+| MI lamp | 06 | on `30 06 07 80 80 00 00` / off `...80 00 00 00` | tested |
+| Radiator fan A | 07 | on `30 07 07 E0 80 00 00` / off `...E0 00 00 00` | mask E0; **was wrongly `E0 E0` in the first pass** |
+| Radiator fan B | 07 | on `30 07 07 80 80 00 00` / off `...80 00 00 00` | mask 80 |
+| Radiator fan C | 07 | `30 07 07 C0 <state> 00 00`, state 00/80/C0 | 3 stages (off/1/2), not on-off; mask C0 |
+| OCV control | 09 | on `30 09 07 00 80 00 99` / off `...00 80 00 00` | on-byte is 0x99 (153 decimal); **was wrongly 0x80** |
+| VVT control angle | 09 | `30 09 07 80 00 <byte> 00` | 4-24 deg CA, byte = round(deg/90*255), **not the raw angle** |
+| Disable injector #1-4 | 0B | masks 80/40/20/10 (mask=state) | tested; unchanged |
+| Wastegate valve duty | 0D | `30 0D 07 40 00 <byte> 00` | 10-90%, byte = round(pct/100*255), **not the raw percent** |
+| Air bypass valve | 0D | on `30 0D 07 80 80 00 00` / off `...80 00 00 00` | shares id 0D with wastegate, different mask/builder |
+| High pressure fuel pump | 0E | on `30 0E 07 80 80 00 00` / off `...00 80 00 00` | |
+
+All of these are now in `OutputControlsScreen.kt`. Still untested on the car (only MI lamp and the
+injector-disable framing are proven live); next time any of these are tried, treat it as exploratory
+the same way the injector test was.
