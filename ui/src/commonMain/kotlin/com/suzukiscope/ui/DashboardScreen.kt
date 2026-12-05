@@ -17,9 +17,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -37,6 +42,7 @@ fun DashboardScreen(
     viewModel: DashboardViewModel,
     onExport: (files: List<DashboardViewModel.ExportFile>) -> Unit,
     onOpenGraph: (fieldId: String) -> Unit = {},
+    onClearCodes: () -> Unit = {},
     connectionBar: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -52,31 +58,12 @@ fun DashboardScreen(
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Box(Modifier.weight(1f)) { connectionBar() }
-            // Plain (unfilled) until actually recording, so it doesn't look pre-selected when idle.
-            if (isLogging) {
-                val pulse by rememberInfiniteTransition(label = "recording").animateFloat(
-                    initialValue = 1f,
-                    targetValue = 0.3f,
-                    animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
-                    label = "recordingPulse",
-                )
-                FilledIconButton(
-                    onClick = { viewModel.stopLogging() },
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = pulse),
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text("\u23F9") // stop icon
-                }
-            } else {
-                IconButton(onClick = { viewModel.startLogging() }) {
-                    Text("\u23FA") // record icon
-                }
-            }
+            // Collapsed by default: a single small dot that fans out into the actions when tapped.
+            var actionsExpanded by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
             if (isLogging) {
                 Text(
                     "${viewModel.recorder.readings().size} samples",
@@ -84,19 +71,69 @@ fun DashboardScreen(
                     modifier = Modifier.padding(start = 4.dp),
                 )
             }
-            IconButton(onClick = { onExport(emptyList()) }) {
-                androidx.compose.material3.Icon(Icons.Outlined.FileDownload, contentDescription = "Export")
+            if (actionsExpanded) {
+                // Record / Stop (unfilled until actually recording so it doesn't look pre-selected when idle).
+                if (isLogging) {
+                    val pulse by rememberInfiniteTransition(label = "recording").animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0.3f,
+                        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+                        label = "recordingPulse",
+                    )
+                    FilledIconButton(
+                        onClick = { viewModel.stopLogging() },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = pulse),
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) {
+                        Text("\u23F9") // stop icon
+                    }
+                } else {
+                    IconButton(onClick = { viewModel.startLogging() }) {
+                        Text("\u23FA") // record icon
+                    }
+                }
+                IconButton(onClick = { onExport(emptyList()) }) {
+                    Icon(Icons.Outlined.FileDownload, contentDescription = "Export")
+                }
+                IconButton(onClick = { onClearCodes() }) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear codes")
+                }
             }
+            // The toggle dot. Turns red while recording so the collapsed state still signals activity.
+            FilledIconButton(
+                onClick = { actionsExpanded = !actionsExpanded },
+                modifier = Modifier.size(24.dp),
+                colors = if (isLogging) {
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    )
+                } else {
+                    IconButtonDefaults.filledIconButtonColors()
+                },
+            ) {}
         }
         val ecuTables by viewModel.ecuTables.collectAsState()
         val vehicleVin by viewModel.vehicleVin.collectAsState()
         val vehicleFriendlyName by viewModel.vehicleFriendlyName.collectAsState()
+        val vehicleSummary = com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables)
         VehicleRow(
-            com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables),
+            vehicleSummary,
             vehicleVin,
             vehicleFriendlyName,
             viewModel::setVehicleFriendlyName,
         )
+        // Compact always-visible fuel-learning line; renders nothing (no gap) when there's nothing to show.
+        if (vehicleSummary.learnedTrims.isNotEmpty()) {
+            Text(
+                "Trims: " + vehicleSummary.learnedTrims.joinToString(" / ") { "%+.1f%%".format(it) },
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            )
+        }
         val enabledFields = fields.filter { it.enabled }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // Spread gauges evenly over the rows they need (6 across a 5-wide screen -> 3 + 3, not 5 + 1).

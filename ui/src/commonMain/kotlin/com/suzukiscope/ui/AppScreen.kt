@@ -10,10 +10,12 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +47,7 @@ fun AppScreen(
     onLandscapeGraphChange: (Boolean) -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(0) }
+    var confirmClearCodes by remember { mutableStateOf(false) }
     val fields by dashboardViewModel.fields.collectAsState()
     val ecuTables by dashboardViewModel.ecuTables.collectAsState()
     val graphField = fullScreenGraphFieldId?.let(dashboardViewModel.registry::get)
@@ -97,6 +100,7 @@ fun AppScreen(
                     dashboardViewModel,
                     onExportCsv,
                     onOpenGraph = onOpenFullScreenGraph,
+                    onClearCodes = { confirmClearCodes = true },
                     connectionBar = connectionBar,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -114,6 +118,28 @@ fun AppScreen(
                     faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(ecuTables),
                 )
             }
+        }
+        if (confirmClearCodes) {
+            AlertDialog(
+                onDismissRequest = { confirmClearCodes = false },
+                title = { Text("Clear engine codes?") },
+                text = {
+                    Text(
+                        "Clearing also erases freeze-frame data and resets the readiness monitors, which then need a " +
+                            "full drive cycle before an emissions or roadworthy test will pass. Codes for faults that " +
+                            "are still present will come back. An ECU snapshot is saved first.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClearCodes = false
+                        dtcViewModel.launch { clearEngine(snapshotFirst = true) }
+                    }) { Text("Clear codes") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearCodes = false }) { Text("Cancel") }
+                },
+            )
         }
     }
 }
