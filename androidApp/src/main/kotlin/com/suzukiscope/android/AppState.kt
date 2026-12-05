@@ -376,6 +376,7 @@ object AppState {
                 reconnectFactory = null
                 waitingForSsid = false
                 _connectionStatus.value = "Test data idle"
+                dashboardViewModel.start()
             }
             return
         }
@@ -478,7 +479,10 @@ object AppState {
     }
 
     init {
-        dashboardViewModel.start()
+        // Test data never starts by itself (see disconnectHardware()) — autoReconnectFromLastSession
+        // starts it only when the last-used connection really was "simulated"; every other case
+        // (disconnected, or a wifi/bluetooth reconnect that fails) must leave the dashboard idle,
+        // not silently polling simulated data under a "Disconnected"/failed status.
         startReconnectWatchdog()
         startWifiMonitor()
     }
