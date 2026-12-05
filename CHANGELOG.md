@@ -2,6 +2,13 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.32-alpha (97)
+- Boost gauge now sweeps into vacuum like a real gauge, with a 0 mark
+- Added engine output tests (MI lamp, injector cut) under diagnostics
+- Added a Clear Codes action next to Record and Export
+- Fuel trim values now shown above the gauges
+- More accurate G-meter using true longitudinal acceleration
+
 ## 1.6.30-alpha (95)
 - Make Android Auto reconnect using the last successful hardware interface, even after test data.
 - Show a distinct test-data icon and offer Retry or Stay disconnected when startup reconnect fails.
