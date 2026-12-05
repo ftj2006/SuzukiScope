@@ -87,8 +87,9 @@ object GMeterIcon {
     }
 
     private fun scaled(point: GPoint): Pair<Float, Float> {
-        var x = point.lateral / G_METER_RANGE
-        var y = point.longitudinal / G_METER_RANGE
+        val (right, up) = point.onScreen()
+        var x = right / G_METER_RANGE
+        var y = up / G_METER_RANGE
         val distance = hypot(x, y)
         if (distance > 1) { x /= distance; y /= distance }
         return x.toFloat() to y.toFloat()

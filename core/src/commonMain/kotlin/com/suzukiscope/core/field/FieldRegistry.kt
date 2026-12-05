@@ -131,6 +131,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         val loaded: List<FieldDefinition> = json.decodeFromString(text)
         val merged = LinkedHashMap<String, FieldDefinition>()
         for (persisted in loaded) {
+            if (persisted.id == GForceFieldIds.RETIRED_SPEED_LONGITUDINAL) continue
             val existing = _fields[persisted.id]
             val upgradeEstimatedLateralG =
                 persisted.id == ESTIMATED_LATERAL_G_ID && persisted.label == "G sensor (lateral)"
@@ -448,7 +449,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 ),
                 FieldDefinition(
                     id = ESTIMATED_LATERAL_G_ID,
-                    label = "Lateral G (estimated)",
+                    label = "Lateral G",
                     unit = "G",
                     request = ABS_00,
                     decode = DecodeSpec(skipBytes = 20, byteLength = 1, scale = 0.02, offset = -2.56),
@@ -460,7 +461,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 ),
                 FieldDefinition(
                     id = GForceFieldIds.METER,
-                    label = "G-meter (estimated)",
+                    label = "G-meter",
                     unit = "",
                     request = ABS_00,
                     decode = DecodeSpec(),
@@ -474,31 +475,17 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 ),
                 FieldDefinition(
                     id = GForceFieldIds.LONGITUDINAL,
-                    label = "Longitudinal G (estimated from speed)",
-                    unit = "G",
-                    request = SUZUKI_ENGINE_00,
-                    decode = DecodeSpec(skipBytes = 42),
-                    gaugeMin = -1.5,
-                    gaugeMax = 1.5,
-                    decimals = 2,
-                    enabled = false,
-                    recordEnabled = true,
-                    searchTerms = listOf("g force", "g meter", "acceleration", "braking"),
-                    derivedMetric = DerivedMetric.LONGITUDINAL_G,
-                ),
-                FieldDefinition(
-                    id = GForceFieldIds.LONGITUDINAL_CANDIDATE,
-                    label = "Unconfirmed: Longitudinal G (ABS byte 13)",
+                    label = "Longitudinal G",
                     unit = "G",
                     request = ABS_00,
-                    // 0x80 at rest, consistent with a zero-centred sensor on the lateral byte's scale.
+                    // ABS byte 13, 0x80 at rest; confirmed against speed change on the 2026-12-04 drive.
                     decode = DecodeSpec(skipBytes = 13, byteLength = 1, scale = 0.02, offset = -2.56),
                     gaugeMin = -2.56,
                     gaugeMax = 2.54,
                     decimals = 2,
                     enabled = false,
                     recordEnabled = true,
-                    searchTerms = listOf("g force", "longitudinal acceleration", "abs", "esp", "candidate"),
+                    searchTerms = listOf("g force", "longitudinal acceleration", "abs", "esp"),
                 ),
             ),
         )

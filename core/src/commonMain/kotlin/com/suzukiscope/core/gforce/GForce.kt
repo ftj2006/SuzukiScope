@@ -8,46 +8,19 @@ import kotlin.math.hypot
 object GForceFieldIds {
     const val METER = "abs.g_meter"
     const val LATERAL = "abs.can.261_56100_61mb_00.g_sensor_lateral_p18"
-    const val LONGITUDINAL = "engine.longitudinal_g"
-    const val LONGITUDINAL_CANDIDATE = "abs.longitudinal_g_candidate"
+    /** ABS byte 13. The id predates its confirmation and is kept so saved settings and logs still match. */
+    const val LONGITUDINAL = "abs.longitudinal_g_candidate"
+    /** The former speed-derived estimate, dropped from saved settings on load. */
+    const val RETIRED_SPEED_LONGITUDINAL = "engine.longitudinal_g"
 }
 
 /** Outer ring of the G-meter; readings beyond it are pinned to the rim. */
 const val G_METER_RANGE = 1.5
 
-/** Positive lateral is drawn to the right, positive longitudinal (accelerating) upwards. */
-data class GPoint(val lateral: Double, val longitudinal: Double)
-
-/** Longitudinal G from the slope of vehicle speed; whole-km/h readings at ~5 Hz need about a second to settle. */
-class LongitudinalAccelerationEstimator(private val windowMs: Long = 1_000) {
-    private val samples = ArrayDeque<Pair<Long, Double>>()
-
-    fun add(timeMs: Long, speedKmh: Double): Double? {
-        val last = samples.lastOrNull()
-        if (last != null && (timeMs < last.first || timeMs - last.first > MAX_GAP_MS)) samples.clear()
-        samples.addLast(timeMs to speedKmh)
-        while (timeMs - samples.first().first > windowMs) samples.removeFirst()
-        if (samples.size < 3 || timeMs - samples.first().first < windowMs / 2) return null
-        val start = samples.first().first
-        val meanT = samples.sumOf { (it.first - start) / 1000.0 } / samples.size
-        val meanV = samples.sumOf { it.second } / samples.size
-        var covariance = 0.0
-        var variance = 0.0
-        for ((at, kmh) in samples) {
-            val dt = (at - start) / 1000.0 - meanT
-            covariance += dt * (kmh - meanV)
-            variance += dt * dt
-        }
-        if (variance == 0.0) return null
-        return covariance / variance / 3.6 / STANDARD_GRAVITY
-    }
-
-    fun reset() = samples.clear()
-
-    private companion object {
-        const val MAX_GAP_MS = 1_500L
-        const val STANDARD_GRAVITY = 9.80665
-    }
+/** Sensor values: positive longitudinal is accelerating. */
+data class GPoint(val lateral: Double, val longitudinal: Double) {
+    /** Where the point is drawn (right and up positive): opposite to the sensor on both axes, as checked in the car. */
+    fun onScreen(): Pair<Double, Double> = -lateral to -longitudinal
 }
 
 /** Highest combined G reached in each direction, for the outline drawn around the G-meter. */

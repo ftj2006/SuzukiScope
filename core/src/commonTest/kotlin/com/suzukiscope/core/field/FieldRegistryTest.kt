@@ -63,7 +63,7 @@ class FieldRegistryTest {
         val field = FieldRegistry.withExampleDefaults().get("abs.can.261_56100_61mb_00.g_sensor_lateral_p18")!!
         val payload = ByteArray(21).apply { this[20] = 0x7F }
 
-        assertEquals("Lateral G (estimated)", field.label)
+        assertEquals("Lateral G", field.label)
         assertEquals("G", field.unit)
         assertEquals(true, field.enabled)
         assertEquals(true, field.recordEnabled)
@@ -79,10 +79,10 @@ class FieldRegistryTest {
         val meter = registry.get("abs.g_meter")!!
 
         assertTrue(lateral.enabled)
-        assertEquals("Lateral G (estimated)", lateral.label)
+        assertEquals("Lateral G", lateral.label)
         assertTrue(meter.enabled)
         assertTrue(meter.isGForceMeter)
-        assertEquals("G-meter (estimated)", meter.label)
+        assertEquals("G-meter", meter.label)
         assertFalse(meter.recordEnabled)
     }
 

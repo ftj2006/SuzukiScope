@@ -33,7 +33,7 @@ private val DOT_COLOR = Color(0xFF43A047)
 private val STALE_DOT_COLOR = Color(0xFF757575)
 
 /**
- * 2D G-meter: rings every 0.5 g, a live dot (right = positive lateral, up = accelerating),
+ * 2D G-meter: rings every 0.5 g, a live dot (placed by [GPoint.onScreen]),
  * a fading trail of the last few seconds and a white outline of the highest G per direction.
  */
 @Composable
@@ -52,8 +52,9 @@ fun GMeter(
                 val centre = center
                 val line = size.minDimension * 0.012f
                 fun at(point: GPoint): Offset {
-                    var x = point.lateral / G_METER_RANGE
-                    var y = point.longitudinal / G_METER_RANGE
+                    val (right, up) = point.onScreen()
+                    var x = right / G_METER_RANGE
+                    var y = up / G_METER_RANGE
                     val distance = hypot(x, y)
                     if (distance > 1) { x /= distance; y /= distance }
                     return Offset(centre.x + (x * radius).toFloat(), centre.y - (y * radius).toFloat())
@@ -105,6 +106,6 @@ fun GMeter(
                 Text("Lon ${longitudinal?.let { "%+.2f".format(it) } ?: "--"}", style = scaleStyle, color = Color(0xFFBDBDBD))
             }
         }
-        Text("G-meter (estimated)", style = MaterialTheme.typography.titleSmall)
+        Text("G-meter", style = MaterialTheme.typography.titleSmall)
     }
 }

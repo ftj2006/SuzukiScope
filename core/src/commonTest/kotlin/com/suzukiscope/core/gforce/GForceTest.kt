@@ -7,28 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GForceTest {
-
-    @Test
-    fun longitudinalGFollowsTheSpeedSlope() {
-        val estimator = LongitudinalAccelerationEstimator()
-        // 0 -> 36 km/h in 1 s is 10 m/s², about 1.02 g.
-        var result: Double? = null
-        for (step in 0..5) result = estimator.add(step * 200L, step * 7.2)
-        assertEquals(10 / 9.80665, result!!, 0.001)
-    }
-
-    @Test
-    fun longitudinalGWaitsForHalfAWindowAndRestartsAfterAGap() {
-        val estimator = LongitudinalAccelerationEstimator()
-        assertNull(estimator.add(0, 50.0))
-        assertNull(estimator.add(200, 50.0))
-        assertNull(estimator.add(400, 50.0))
-        assertEquals(0.0, estimator.add(600, 50.0)!!, 1e-9)
-        assertNull(estimator.add(5_000, 80.0))
-    }
 
     @Test
     fun envelopeKeepsTheHighestGPerDirection() {
@@ -56,16 +38,24 @@ class GForceTest {
     }
 
     @Test
-    fun longitudinalFieldsAreLoggedButHaveNoTileOfTheirOwn() {
+    fun longitudinalComesFromTheAbsSensorAndTheSpeedEstimateIsGone() {
         val registry = FieldRegistry.withExampleDefaults()
-        val speedBased = registry.get(GForceFieldIds.LONGITUDINAL)!!
-        val candidate = registry.get(GForceFieldIds.LONGITUDINAL_CANDIDATE)!!
-        assertFalse(speedBased.enabled)
-        assertTrue(speedBased.recordEnabled)
-        assertFalse(candidate.enabled)
-        assertTrue(candidate.recordEnabled)
-        assertTrue(candidate.label.startsWith("Unconfirmed:"))
+        val field = registry.get(GForceFieldIds.LONGITUDINAL)!!
+        assertEquals("Longitudinal G", field.label)
+        assertEquals(0x261, field.request.targetAddress)
+        assertFalse(field.enabled)
+        assertTrue(field.recordEnabled)
         val atRest = ByteArray(14).apply { this[13] = 0x80.toByte() }
-        assertEquals(0.0, FieldCodec.decode(candidate.decode, atRest), 1e-9)
+        assertEquals(0.0, FieldCodec.decode(field.decode, atRest), 1e-9)
+        assertNull(registry.get(GForceFieldIds.RETIRED_SPEED_LONGITUDINAL))
+
+        val saved = FieldRegistry(listOf(field.copy(id = GForceFieldIds.RETIRED_SPEED_LONGITUDINAL))).toJson()
+        registry.loadFromJson(saved)
+        assertNull(registry.get(GForceFieldIds.RETIRED_SPEED_LONGITUDINAL))
+    }
+
+    @Test
+    fun dotIsDrawnOppositeToTheSensorOnBothAxes() {
+        assertEquals(-0.4 to 0.7, GPoint(0.4, -0.7).onScreen())
     }
 }

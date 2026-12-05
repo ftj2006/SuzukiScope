@@ -63,6 +63,7 @@ enum class DerivedMetric {
     TIMING_DEFICIT_SHORT,
     TIMING_DEFICIT_LONG,
     BOOST_DEFICIT,
+    /** Retired; kept so settings saved by earlier versions still parse. */
     LONGITUDINAL_G,
 }
 
