@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.34-alpha (99)
+- Fixed the Engine section's buttons getting squashed on narrower phones
+- Expanded engine output tests to SZ Viewer's full decoded set (ignition advance, fuel pump, radiator fans A/B/C, OCV control, EVAP purge, wastegate, air bypass, HP fuel pump)
+
 ## 1.6.33-alpha (98)
 - Added a compact text-only row option for Android Auto dashboard layouts
 - Replaced the phone History tab with a toggle on the Dashboard to switch between gauges and graphs
