@@ -37,6 +37,8 @@ private val WARNING_COLOR = Color(0xFFFFB300)
 private val CRITICAL_COLOR = Color(0xFFE53935)
 // Background track after a recent limit hit: dim enough that the live value arc still stands out.
 private val TRACK_COLOR = Color(0xFF3A3A3A)
+// Vacuum side of a zero-origin gauge (e.g. a boost gauge below 0): a cool blue, distinct from the boost arc.
+private val VACUUM_COLOR = Color(0xFF42A5F5)
 private val WARNING_TRACK_COLOR = Color(0xFF6B4E00)
 private val CRITICAL_TRACK_COLOR = Color(0xFF6B1F1D)
 
@@ -107,16 +109,33 @@ fun Gauge(
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
 
-                val fraction = ((shownValue - min) / (max - min)).coerceIn(0.0, 1.0)
-                drawArc(
-                    color = if (stale) STALE_COLOR else gaugeColor(value, warningThreshold, criticalThreshold),
-                    startAngle = START_ANGLE,
-                    sweepAngle = (SWEEP_ANGLE * fraction).toFloat(),
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
+                // A gauge whose range crosses zero (e.g. a boost gauge) reads like the real thing: the fill
+                // grows from the 0 mark — clockwise into boost, counter-clockwise into vacuum (a cool blue).
+                val zeroOrigin = min < 0.0 && max > 0.0
+                val valueFraction = ((shownValue - min) / (max - min)).coerceIn(0.0, 1.0).toFloat()
+                val originFraction = if (zeroOrigin) ((0.0 - min) / (max - min)).coerceIn(0.0, 1.0).toFloat() else 0f
+                val boostColor = if (stale) STALE_COLOR else gaugeColor(value, warningThreshold, criticalThreshold)
+                if (zeroOrigin && valueFraction < originFraction) {
+                    drawArc(
+                        color = if (stale) STALE_COLOR else VACUUM_COLOR,
+                        startAngle = START_ANGLE + SWEEP_ANGLE * valueFraction,
+                        sweepAngle = SWEEP_ANGLE * (originFraction - valueFraction),
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                } else {
+                    drawArc(
+                        color = boostColor,
+                        startAngle = START_ANGLE + SWEEP_ANGLE * originFraction,
+                        sweepAngle = SWEEP_ANGLE * (valueFraction - originFraction),
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
 
                 fun tick(at: Double, color: Color, widthFactor: Float) {
                     val tickFraction = ((at - min) / (max - min)).coerceIn(0.0, 1.0)
@@ -132,6 +151,8 @@ fun Gauge(
                     )
                 }
 
+                // Bold "0" reference, like the zero mark on a real boost gauge.
+                if (zeroOrigin) tick(0.0, Color(0xFFECEFF1), 0.16f)
                 warningThreshold?.let { tick(it, WARNING_COLOR.copy(alpha = 0.55f), 0.1f) }
                 criticalThreshold?.let { tick(it, CRITICAL_COLOR.copy(alpha = 0.55f), 0.1f) }
                 peak?.let { tick(it, Color(0xFFFFFFFF), 0.28f) }

@@ -257,7 +257,7 @@ class DashboardViewModel(
     /** Gauge label, with the detected MT/AT tag on the gear gauge. */
     fun gaugeLabel(field: com.suzukiscope.core.field.FieldDefinition, heldAgeSeconds: Long? = _powerReductionHeldAge.value, compact: Boolean = false): String =
         when {
-            field.id == "engine.boost_relative" && (_values.value[field.id] ?: 0.0) < 0.0 -> "Vacuum"
+            // Boost gauge keeps its title in vacuum; the dial itself shows vacuum (blue, left of the 0 mark).
             field.id == "engine.power_reduction" && heldAgeSeconds != null -> if (compact) "Held ${heldAgeSeconds}s" else "${field.label} (held ${heldAgeSeconds}s)"
             field.decode.gearRatios != null -> _transmission.value?.let { "${field.label} ${it.tag}" } ?: field.label
             else -> field.label
