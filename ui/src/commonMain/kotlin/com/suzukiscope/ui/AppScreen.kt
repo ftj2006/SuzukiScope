@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
@@ -58,7 +57,7 @@ fun AppScreen(
     // The full 588-field extraction catalog loads in (disabled by default) the first time the
     // Configure fields tab is opened, instead of requiring a manual button press.
     LaunchedEffect(tab) {
-        if (tab == 2) dashboardViewModel.loadFullCatalog(FieldCatalogLoader.loadFullCatalog())
+        if (tab == 1) dashboardViewModel.loadFullCatalog(FieldCatalogLoader.loadFullCatalog())
     }
 
     if (showOutputs) {
@@ -88,16 +87,11 @@ fun AppScreen(
             Tab(
                 selected = tab == 1,
                 onClick = { tab = 1 },
-                icon = { Icon(Icons.Outlined.History, contentDescription = "History") },
+                icon = { Icon(Icons.Outlined.Tune, contentDescription = "Configure fields") },
             )
             Tab(
                 selected = tab == 2,
                 onClick = { tab = 2 },
-                icon = { Icon(Icons.Outlined.Tune, contentDescription = "Configure fields") },
-            )
-            Tab(
-                selected = tab == 3,
-                onClick = { tab = 3 },
                 icon = { Icon(Icons.Outlined.Warning, contentDescription = "Diagnostic trouble codes") },
             )
         }
@@ -110,8 +104,7 @@ fun AppScreen(
                     connectionBar = connectionBar,
                     modifier = Modifier.fillMaxSize(),
                 )
-                1 -> HistoryScreen(dashboardViewModel, Modifier.fillMaxSize())
-                2 -> ConfigScreen(
+                1 -> ConfigScreen(
                     dashboardViewModel,
                     modifier = Modifier.fillMaxSize(),
                     onShareLogs = onShareLogs,
