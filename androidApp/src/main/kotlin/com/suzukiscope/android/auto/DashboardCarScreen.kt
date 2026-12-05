@@ -209,12 +209,23 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         val timestampedHistory = AppState.dashboardViewModel.timestampedHistory.value
         val now = com.suzukiscope.core.session.currentTimeMillis()
 
+        val autoLayout = AppState.dashboardViewModel.autoLayout.value
+        fun rowSizeOf(field: com.suzukiscope.core.field.FieldDefinition) = field.autoRow?.let { autoLayout.rows.getOrNull(it)?.size }
+
         val itemListBuilder = ItemList.Builder()
         val gaugeItems = fields.map { field ->
             GridItem.Builder()
-                // No title (optional since car-app 1.7): the label is baked into the GaugeIcon bitmap.
+                // No title (optional since car-app 1.7): the label is baked into the GaugeIcon/textTile bitmap.
                 .setImage(
-                    if (graphFieldId == field.id) {
+                    if (rowSizeOf(field) == TileSize.TEXT) {
+                        GaugeIcon.textTile(
+                            AppState.dashboardViewModel.gaugeLabel(field, compact = true),
+                            field.unit,
+                            values[field.id],
+                            field.decimals,
+                            available = field.derivedMetric == null || field.id in values,
+                        )
+                    } else if (graphFieldId == field.id) {
                         GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
                     } else if (field.isGForceMeter) {
                         GMeterIcon.render(
@@ -315,11 +326,11 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 // Rows and tile sizes come from the Config tab; each row is its own section, padded to its full width.
                 val builder = SectionedItemTemplate.Builder()
                     .setScrollStatePersistenceStrategy(SectionedItemTemplate.SCROLL_STATE_PRESERVE_INDEX)
-                for (row in AppState.dashboardViewModel.autoLayout.value.arrange(fields.map { Placement(it.autoRow, it.autoSlot) })) {
+                for (row in autoLayout.arrange(fields.map { Placement(it.autoRow, it.autoSlot) })) {
                     builder.addSection(
                         GridSection.Builder()
                             .setItemSize(row.size.gridItemSize())
-                            .setItemImageShape(GridSection.ITEM_IMAGE_SHAPE_CIRCLE)
+                            .setItemImageShape(if (row.size == TileSize.TEXT) GridSection.ITEM_IMAGE_SHAPE_UNSET else GridSection.ITEM_IMAGE_SHAPE_CIRCLE)
                             .setItems(row.slots.map { slot -> if (slot == null) blankItem() else gaugeItems[slot] })
                             .build(),
                     )
@@ -361,7 +372,11 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun blankItem(): GridItem = GridItem.Builder().setImage(GaugeIcon.blankIcon(), GridItem.IMAGE_TYPE_LARGE).build()
 
-    private fun TileSize.gridItemSize() = if (this == TileSize.EXTRA_LARGE) GridSection.ITEM_SIZE_EXTRA_LARGE else GridSection.ITEM_SIZE_LARGE
+    private fun TileSize.gridItemSize() = when (this) {
+        TileSize.EXTRA_LARGE -> GridSection.ITEM_SIZE_EXTRA_LARGE
+        TileSize.LARGE -> GridSection.ITEM_SIZE_LARGE
+        TileSize.TEXT -> GridSection.ITEM_SIZE_SMALL
+    }
 
     private fun showGraph(fieldId: String?) {
         graphFieldId = fieldId

@@ -137,6 +137,35 @@ object GaugeIcon {
     }
 
     /**
+     * Plain label+value tile for a text-only AA row (no dial) — e.g. fuel-trim summaries. Meant for
+     * [androidx.car.app.model.GridSection.ITEM_SIZE_SMALL] tiles, so a narrow info row doesn't take
+     * up much vertical space.
+     */
+    fun textTile(label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true): CarIcon {
+        val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val shownUnit = displayUnit(unit)
+        val text = if (value != null && available) formatValue(value, decimals) else "--"
+        val centerX = SIZE_PX / 2f
+        val valueBaselineY = SIZE_PX * 0.58f
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            fontFeatureSettings = "tnum"
+            textSize = SIZE_PX * 0.30f
+        }
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(230, 210, 210, 210)
+            textAlign = Paint.Align.CENTER
+            textSize = SIZE_PX * 0.14f
+        }
+        canvas.drawText(shortLabel(label), centerX, valueBaselineY - valuePaint.textSize - labelPaint.textSize * 0.3f, labelPaint)
+        canvas.drawText(text + (shownUnit.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""), centerX, valueBaselineY, valuePaint)
+        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
+    }
+
+    /**
      * One text size per gauge, sized for the widest number it can show (its scale ends, with sign),
      * so the value doesn't jump between sizes as it gains or loses a digit or a minus sign.
      */

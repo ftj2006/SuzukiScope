@@ -490,9 +490,20 @@ private fun AutoRowHeader(title: String, row: AutoRow, count: Int?, minWidth: In
     ) {
         Text(title, style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         TextButton(onClick = {
-            onChange(row.copy(size = if (row.size == TileSize.EXTRA_LARGE) TileSize.LARGE else TileSize.EXTRA_LARGE))
+            val next = when (row.size) {
+                TileSize.EXTRA_LARGE -> TileSize.LARGE
+                TileSize.LARGE -> TileSize.TEXT
+                TileSize.TEXT -> TileSize.EXTRA_LARGE
+            }
+            onChange(row.copy(size = next))
         }) {
-            Text(if (row.size == TileSize.EXTRA_LARGE) "X-Large \u21C4" else "Large \u21C4")
+            Text(
+                when (row.size) {
+                    TileSize.EXTRA_LARGE -> "X-Large \u21C4"
+                    TileSize.LARGE -> "Large \u21C4"
+                    TileSize.TEXT -> "Text \u21C4"
+                },
+            )
         }
         Text("Width", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
         TextButton(

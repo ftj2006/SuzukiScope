@@ -4,8 +4,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
 
+/** TEXT is a narrow info-row tile (label+value, no dial) — see GaugeIcon.textTile on Android Auto. */
 @Serializable
-enum class TileSize { EXTRA_LARGE, LARGE }
+enum class TileSize { EXTRA_LARGE, LARGE, TEXT }
 
 /** An Android Auto grid row: its tile size and how many tiles of that size fit across it. */
 @Serializable
