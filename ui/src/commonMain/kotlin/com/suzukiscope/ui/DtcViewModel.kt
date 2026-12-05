@@ -9,9 +9,11 @@ import com.suzukiscope.core.elm327.Elm327Client
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,8 +35,17 @@ class DtcViewModel(
     }
 
     private var session: DtcSession? = null
+    /** The raw adapter client the dashboard connected; reused for engine output-control commands. */
+    private var outputClient: Elm327Client? = null
     private var ioLog: (String) -> Unit = {}
     private var heartbeat: () -> Unit = {}
+
+    private val _outputBusy = MutableStateFlow(false)
+    val outputBusy: StateFlow<Boolean> = _outputBusy.asStateFlow()
+
+    /** Raw adapter reply to the last output-control operate command (e.g. "70 06 07" or "7F 30 22"); null until one runs. */
+    private val _outputReply = MutableStateFlow<String?>(null)
+    val outputReply: StateFlow<String?> = _outputReply.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -63,8 +74,56 @@ class DtcViewModel(
 
     fun attachClient(client: Elm327Client, log: (String) -> Unit = {}) {
         ioLog = log
+        outputClient = client
         session = DtcSession(client, DtcDescriptions::describe) { line -> ioLog(line); heartbeat() }
         _status.value = "Ready"
+    }
+
+    /**
+     * Runs a single momentary engine-ECU output-control test on [ENGINE_ECU_ADDRESS].
+     *
+     * Configures the CAN target, sends [operate], holds the output asserted for [holdMs], then (for
+     * the MI lamp) sends [off]. The [release] frame is ALWAYS sent afterwards — in a `finally` and
+     * under [NonCancellable] — so the output is released even if an earlier step throws or the
+     * coroutine is cancelled. The raw operate reply is published to [outputReply] for the screen.
+     */
+    suspend fun runOutput(operate: String, off: String?, release: String, holdMs: Long) {
+        val client = outputClient ?: run { _outputReply.value = "Connect to the adapter first"; return }
+        if (_outputBusy.value) return
+        _outputBusy.value = true
+        _outputReply.value = null
+        try {
+            busAccess { beat ->
+                heartbeat = beat
+                try {
+                    client.configureCan(ENGINE_ECU_ADDRESS)
+                    val reply = client.sendCommand(operate)
+                    _outputReply.value = reply
+                    heartbeat()
+                    delay(holdMs)
+                    if (off != null) {
+                        client.sendCommand(off)
+                        heartbeat()
+                    }
+                } finally {
+                    // Safety-critical: the output must be released even on error or cancellation.
+                    withContext(NonCancellable) {
+                        try {
+                            client.sendCommand(release)
+                        } catch (e: Exception) {
+                            // Best-effort release; keep the operate reply/error visible to the user.
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _outputReply.value = "Failed: ${DtcSession.reason(e)}"
+        } finally {
+            heartbeat = {}
+            _outputBusy.value = false
+        }
     }
 
     /** Loads previously-persisted unresponsive module keys, if any. */
@@ -174,6 +233,8 @@ class DtcViewModel(
     companion object {
         // Gives the ECU a moment to finish erasing before its tables are read back.
         private const val CLEAR_SETTLE_MS = 1000L
+        /** Engine ECU CAN request address for output-control tests. */
+        const val ENGINE_ECU_ADDRESS = 0x7E0
         fun moduleKey(module: ModuleOption): String = "${module.targetAddress}:${module.isCan}"
     }
 }

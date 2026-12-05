@@ -48,8 +48,13 @@ fun AppScreen(
 ) {
     var tab by remember { mutableStateOf(0) }
     var confirmClearCodes by remember { mutableStateOf(false) }
+    var showOutputs by rememberSaveable { mutableStateOf(false) }
     val fields by dashboardViewModel.fields.collectAsState()
     val ecuTables by dashboardViewModel.ecuTables.collectAsState()
+    val liveValues by dashboardViewModel.values.collectAsState()
+    // Fail safe: engine-running-only outputs stay greyed unless we see a positive live RPM.
+    val rpm = liveValues["engine.rpm"]
+    val engineRunning = rpm != null && rpm > 0.0
     val graphField = fullScreenGraphFieldId?.let(dashboardViewModel.registry::get)
     LaunchedEffect(fullScreenGraphFieldId) {
         onLandscapeGraphChange(fullScreenGraphFieldId != null)
@@ -61,7 +66,14 @@ fun AppScreen(
         if (tab == 2) dashboardViewModel.loadFullCatalog(FieldCatalogLoader.loadFullCatalog())
     }
 
-    if (graphField != null) {
+    if (showOutputs) {
+        OutputControlsScreen(
+            dtcViewModel = dtcViewModel,
+            engineRunning = engineRunning,
+            onClose = { showOutputs = false },
+            modifier = modifier.fillMaxSize(),
+        )
+    } else if (graphField != null) {
         val history by dashboardViewModel.timestampedHistory.collectAsState()
         val values by dashboardViewModel.values.collectAsState()
         FullScreenHistoryGraph(
@@ -101,6 +113,7 @@ fun AppScreen(
                     onExportCsv,
                     onOpenGraph = onOpenFullScreenGraph,
                     onClearCodes = { confirmClearCodes = true },
+                    onOpenOutputs = { showOutputs = true },
                     connectionBar = connectionBar,
                     modifier = Modifier.fillMaxSize(),
                 )

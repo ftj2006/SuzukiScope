@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ fun DashboardScreen(
     onExport: (files: List<DashboardViewModel.ExportFile>) -> Unit,
     onOpenGraph: (fieldId: String) -> Unit = {},
     onClearCodes: () -> Unit = {},
+    onOpenOutputs: () -> Unit = {},
     connectionBar: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -99,6 +101,9 @@ fun DashboardScreen(
                 }
                 IconButton(onClick = { onClearCodes() }) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear codes")
+                }
+                IconButton(onClick = { onOpenOutputs() }) {
+                    Icon(Icons.Outlined.Build, contentDescription = "Outputs")
                 }
             }
             // The toggle dot. Turns red while recording so the collapsed state still signals activity.
