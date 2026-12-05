@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -84,21 +83,18 @@ fun DtcScreen(
             expanded = engineExpanded,
             onToggle = { engineExpanded = !engineExpanded },
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Button(onClick = { viewModel.launch { readEngine() } }, enabled = !busy) { Text("Read codes") }
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     enabled = !busy && engineResults != null,
                     modifier = Modifier.padding(start = 8.dp),
                 ) { Text("Clear codes") }
-                OutlinedButton(
-                    onClick = onOpenOutputs,
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text("Output tests") }
             }
+            OutlinedButton(
+                onClick = onOpenOutputs,
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+            ) { Text("Output tests") }
             Text(engineStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
             engineResults?.forEach { result ->
                 SubHeading(result.source.label + if (result.error == null) " (${result.codes.size})" else "")
