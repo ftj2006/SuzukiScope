@@ -55,6 +55,54 @@ fun fieldModuleName(field: FieldDefinition): String {
     return friendlyModuleNames[prefix] ?: moduleIndicators[prefix] ?: prefix.uppercase()
 }
 
+/** Short upper-case tag for the config row's module pill: ENG, ABS, BCM, IPC... */
+fun fieldModuleTag(field: FieldDefinition): String = when (val prefix = field.id.substringBefore('.')) {
+    "engine" -> "ENG"
+    "powertrain" -> "PWR"
+    "motoengine" -> "MOTO"
+    "renaultdiesel" -> "DSL"
+    else -> (moduleIndicators[prefix] ?: prefix).uppercase()
+}
+
+/** Which read a field comes from, as shown on the config row: the tag (ENG1, BCM2...) and a plain-English description. */
+data class TableTag(val tag: String, val description: String, val isMainTable: Boolean)
+
+/**
+ * Names every distinct read (address + service + table) by its module tag and a number: all engine tables count up
+ * ENG1, ENG2... with ENG1 the one most fields use (engine `21 00`, the fast table). Fields with the same tag share
+ * one read per cycle; each different tag that is in use adds a read.
+ */
+fun tableTags(fields: List<FieldDefinition>): Map<String, TableTag> {
+    data class Key(val address: Int, val mode: Int, val params: List<Int>)
+    fun key(f: FieldDefinition) = f.request.let { Key(it.targetAddress, it.mode, it.params) }
+    val result = HashMap<String, TableTag>()
+    for ((prefix, group) in fields.groupBy { it.id.substringBefore('.') }) {
+        val counts = group.groupingBy(::key).eachCount()
+        val ordered = counts.keys.sortedWith(
+            compareByDescending<Key> { counts.getValue(it) }.thenBy { it.address }.thenBy { it.mode }.thenBy { it.params.joinToString(",") },
+        )
+        // The most-used table first; the rest in address / table order so the numbers stay put between versions.
+        val rest = ordered.drop(1).sortedWith(compareBy<Key> { it.address }.thenBy { it.mode }.thenBy { it.params.joinToString(",") })
+        val numbered = listOfNotNull(ordered.firstOrNull()) + rest
+        val base = group.first().let(::fieldModuleTag)
+        val moduleName = group.first().let(::fieldModuleName)
+        for (f in group) {
+            val k = key(f)
+            val n = numbered.indexOf(k) + 1
+            val tag = base + n
+            val table = "%02X %s".format(k.mode, k.params.joinToString(" ") { "%02X".format(it) }).trim()
+            val main = prefix == "engine" && n == 1
+            val description = if (main) {
+                "$tag: $moduleName table $table (address 0x%X). The main fast table: most dashboard fields come from it, so adding more of them costs nothing.".format(k.address)
+            } else {
+                "$tag: $moduleName table $table (address 0x%X). Fields with the same tag share one read. Each different tag in use adds one read to every cycle (roughly 100-200 ms), so gauges update more slowly.".format(k.address)
+            }
+            result[f.id] = TableTag(tag, description, main)
+        }
+    }
+    return result
+}
+
 fun fieldModuleIcon(field: FieldDefinition): ImageVector = when (field.id.substringBefore('.')) {
     "4wd" -> Icons.Outlined.DirectionsCar
     "abs", "dcbs" -> Icons.Outlined.CarRepair

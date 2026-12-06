@@ -23,6 +23,7 @@ object GaugeIcon {
     private const val DEFAULT_START_ANGLE = 135f
     private const val SWEEP_ANGLE = 270f
     private val STALE_COLOR = Color.rgb(0x75, 0x75, 0x75)
+    private val VACUUM_COLOR = Color.rgb(0x42, 0xA5, 0xF5)
     private val SHORT_PEAK_COLOR = Color.rgb(0x4F, 0xC3, 0xF7)
     // Background track after a recent limit hit, matching the phone gauge.
     private val WARNING_TRACK_COLOR = Color.rgb(0x6B, 0x4E, 0x00)
@@ -73,7 +74,21 @@ object GaugeIcon {
         val fraction = ((value - min) / (max - min)).coerceIn(0.0, 1.0)
         val color = if (stale) STALE_COLOR else colorFor(value, warningThreshold, criticalThreshold)
         val valuePaint = Paint(trackPaint).apply { this.color = color }
-        canvas.drawArc(rect, startAngleDeg, (SWEEP_ANGLE * fraction).toFloat(), false, valuePaint)
+        if (min < 0.0 && max > 0.0) {
+            // Zero-origin gauge (boost): the fill grows from the 0 mark, clockwise for boost and
+            // counter-clockwise (blue) for vacuum, like the phone gauge.
+            val originFraction = ((0.0 - min) / (max - min)).coerceIn(0.0, 1.0)
+            val fillPaint = if (fraction < originFraction && !stale) Paint(trackPaint).apply { this.color = VACUUM_COLOR } else valuePaint
+            canvas.drawArc(
+                rect,
+                (startAngleDeg + SWEEP_ANGLE * originFraction).toFloat(),
+                (SWEEP_ANGLE * (fraction - originFraction)).toFloat(),
+                false,
+                fillPaint,
+            )
+        } else {
+            canvas.drawArc(rect, startAngleDeg, (SWEEP_ANGLE * fraction).toFloat(), false, valuePaint)
+        }
 
         fun tick(at: Double, color: Int, widthFactor: Float) {
             val tickFraction = ((at - min) / (max - min)).coerceIn(0.0, 1.0)

@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.41-alpha (106)
+- Boost (relative) now reads manifold pressure, so vacuum shows at idle and peaks no longer over-read
+- Android Auto: boost gauge fills from the 0 mark (vacuum in blue)
+- Settings: field names wrap so the icons stay on screen; record dot replaces the log icon; tags such as ENG1 show which table a field reads (amber = adds a read)
+- Removed the unsupported OBD-II fuel trims and the OBD-II code; Brake, handbrake and clutch switch fields marked confirmed
+
 ## 1.6.40-alpha (105)
 - Phone: with test data chosen, Connect just stops and starts the test data
 - Graph button now shows a chart icon

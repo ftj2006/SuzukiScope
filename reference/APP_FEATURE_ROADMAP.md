@@ -18,8 +18,9 @@ ui/ConnectionBar.kt; record button in DashboardScreen. Probe CLI is in tools/pro
   keys). No key, none published → body/cluster **coding is blocked**. The cluster oil-service reset is behind
   the SAME gate, so likely blocked too.
 - Clutch/brake signals: **brake switch confirmed** (`engine.can.00.brake_switch_p133b1`; parking brake
-  `bcm.can.08...p48b1`). **Clutch switch unconfirmed** — candidate bits `engine.can.00` byte133 bit5/bit7;
-  confirm on the car (press clutch while logging) before launch control.
+  `bcm.can.08...p48b1`). **Clutch switch confirmed 6 Dec 2026** (probe `pedals`): `engine.can.00` byte133 bit5 (pressed) and bit7 (sets 0.3-0.6 s
+  later, "fully in"?). Handbrake: `bcm.can.08.parking_brake_switch_p48b1`, bit SET = handbrake on (0x1A), clear = down (0x18). Catalogue labels still say
+  Unconfirmed until updated deliberately.
 
 ## Feature decisions (all AA-screen unless noted)
 1. **Expandable action button** — a dot that fans out to Connect / Record / Clear Codes (state-aware).

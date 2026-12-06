@@ -15301,8 +15301,8 @@
     "gaugeMin": 0.0,
     "gaugeMax": 1.0,
     "enabled": false,
-    "sourceClass": "szviewer:uaz",
-    "verified": false
+    "sourceClass": "szviewer:uaz; confirmed on the car 2026-12-06 (probe pedals)",
+    "verified": true
   },
   {
     "id": "engine.can.00.electric_load_p133b2",
@@ -18309,8 +18309,8 @@
     "gaugeMin": 0.0,
     "gaugeMax": 1.0,
     "enabled": false,
-    "sourceClass": "szviewer:jkn",
-    "verified": false
+    "sourceClass": "szviewer:jkn; confirmed on the car 2026-12-06 (probe pedals); bit set = handbrake on",
+    "verified": true
   },
   {
     "id": "bcm.can.08.charge_light_p48b2",
@@ -25507,7 +25507,7 @@
   },
   {
     "id": "engine.can.00.inferred_brake_switch_p133b4",
-    "label": "Unconfirmed: Second brake switch (byte 133 bit 4)",
+    "label": "Brake switch 2 (byte 133 bit 4)",
     "unit": "state",
     "searchTerms": [
       "brake pedal",
@@ -25535,12 +25535,12 @@
     "gaugeMin": 0.0,
     "gaugeMax": 1,
     "enabled": false,
-    "verified": false,
-    "sourceClass": "derived: weekend log analysis; meaning unconfirmed"
+    "verified": true,
+    "sourceClass": "derived: weekend log analysis; confirmed on the car 2026-12-06 (probe pedals)"
   },
   {
     "id": "engine.can.00.inferred_clutch_switch_p133b5",
-    "label": "Unconfirmed: Clutch switch A (byte 133 bit 5)",
+    "label": "Clutch switch A (byte 133 bit 5)",
     "unit": "state",
     "searchTerms": [
       "clutch pedal",
@@ -25568,12 +25568,12 @@
     "gaugeMin": 0.0,
     "gaugeMax": 1,
     "enabled": false,
-    "verified": false,
-    "sourceClass": "derived: weekend log analysis; meaning unconfirmed"
+    "verified": true,
+    "sourceClass": "derived: weekend log analysis; confirmed on the car 2026-12-06 (probe pedals)"
   },
   {
     "id": "engine.can.00.inferred_clutch_switch_p133b7",
-    "label": "Unconfirmed: Clutch switch B (byte 133 bit 7)",
+    "label": "Clutch switch B (byte 133 bit 7, follows A by about 0.4 s)",
     "unit": "state",
     "searchTerms": [
       "clutch pedal",
@@ -25601,8 +25601,8 @@
     "gaugeMin": 0.0,
     "gaugeMax": 1,
     "enabled": false,
-    "verified": false,
-    "sourceClass": "derived: weekend log analysis; meaning unconfirmed"
+    "verified": true,
+    "sourceClass": "derived: weekend log analysis; confirmed on the car 2026-12-06 (probe pedals)"
   },
   {
     "id": "engine.can.00.inferred_cruise_state_p134b0",

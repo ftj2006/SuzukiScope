@@ -203,4 +203,37 @@ class ProbeTest {
         kotlin.test.assertEquals("NRC 12 service usable here (wrong format only)", bareMeaning("7F3B78 7F3B12"))
         kotlin.test.assertEquals("no reply", bareMeaning("7F1078"))
     }
+
+    @Test
+    fun balanceOrderRotatesAndDipsAreAveragedPerCylinder() {
+        kotlin.test.assertEquals(listOf(1, 2, 3, 4), roundOrder(listOf(1, 2, 3, 4), 1))
+        kotlin.test.assertEquals(listOf(2, 3, 4, 1), roundOrder(listOf(1, 2, 3, 4), 2))
+        kotlin.test.assertEquals(listOf(1, 2, 3, 4), roundOrder(listOf(1, 2, 3, 4), 5))
+        val dips = meanDipPerCylinder(
+            listOf(CutResult(1, 2, 850.0, 700.0, "700B07"), CutResult(2, 2, 850.0, 650.0, "700B07"), CutResult(1, 1, 850.0, 760.0, "700B07")),
+        )
+        kotlin.test.assertEquals(listOf(1, 2), dips.keys.toList())
+        kotlin.test.assertEquals(175.0, dips.getValue(2), 0.001)
+        kotlin.test.assertEquals(90.0, dips.getValue(1), 0.001)
+    }
+
+    @Test
+    fun pedalWatcherListsChangedBytesAndBits() {
+        val before = byteArrayOf(0x61, 0x00, 0x10, 0x00)
+        val after = byteArrayOf(0x61, 0x00, 0x30, 0x05)
+        kotlin.test.assertEquals(listOf(2, 3), changedBytes(before, after))
+        kotlin.test.assertEquals(listOf(3), changedBytes(before, after, ignore = setOf(2)))
+        kotlin.test.assertEquals("bit 5 set", describeBits(0x10, 0x30))
+        kotlin.test.assertEquals("bit 0 set, bit 2 set", describeBits(0x00, 0x05))
+    }
+}
+
+class EngineOutputsTest {
+    @kotlin.test.Test
+    fun vvtBytesFollowSzViewerScaling() {
+        kotlin.test.assertEquals(11, vvtByte(4))
+        kotlin.test.assertEquals(68, vvtByte(24))
+        kotlin.test.assertEquals("70", outputReplyCode("700907", 0x09))
+        kotlin.test.assertEquals("22", outputReplyCode("7F3022", 0x09))
+    }
 }

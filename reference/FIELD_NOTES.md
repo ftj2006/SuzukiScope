@@ -25,7 +25,7 @@ Findings from testing SuzukiScope on a real car, adapters and an Android Auto he
 ## Polling design (current)
 
 - `LiveDataSession` polls **every enabled field every cycle**. The Fast/Slow tiers were removed in 1.5.46: they only save time when slow fields need their own request, and on this car everything comes from `21 00`.
-- The OBD-II path is kept for Suzukis that support mode 01. At connect the app asks `0100`/`0120`/`0140` once. Supported standard PIDs are batched (up to 6 per request); unsupported ones swap to the field's `fallback` request.
+- The OBD-II path (mode 01 batching, supported-PID check at connect, per-field fallbacks) was removed on 2026-12-06: this car's engine ECU rejects mode 01, so every field reads from the Suzuki tables (mostly `21 00`).
 - A failing field backs off on its own (250 ms doubling, up to 8 s) without stalling the others.
 - A PERF line in the connection log every 10 s shows cycles, average and maximum request times, and failures.
 

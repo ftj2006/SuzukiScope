@@ -67,7 +67,7 @@ class FieldRegistryTest {
         assertEquals("Accelerator pedal", fields.getValue("engine.accelerator_pedal").label)
         assertEquals(65, fields.getValue("engine.accelerator_pedal").decode.skipBytes)
         assertEquals("Throttle plate (actual)", fields.getValue("engine.throttle").label)
-        assertEquals(66, fields.getValue("engine.throttle").fallback?.decode?.skipBytes)
+        assertEquals(66, fields.getValue("engine.throttle").decode.skipBytes)
         assertEquals("Throttle target", fields.getValue("engine.throttle_target").label)
         assertEquals(67, fields.getValue("engine.throttle_target").decode.skipBytes)
     }
@@ -125,13 +125,10 @@ class FieldRegistryTest {
     }
 
     @Test
-    fun standardFuelTrimsUseIndependentObdPids() {
-        val fields = FieldRegistry.withExampleDefaults().fields.associateBy { it.id }
-        val short = fields.getValue("engine.fuel_trim_short_obd")
-        val long = fields.getValue("engine.fuel_trim_long_obd")
-        assertEquals(listOf(0x06), short.request.params)
-        assertEquals(listOf(0x07), long.request.params)
-        assertEquals(0.0, FieldCodec.decode(short.decode, byteArrayOf(0x41, 0x06, 0x80.toByte())))
-        assertEquals(6.25, FieldCodec.decode(long.decode, byteArrayOf(0x41, 0x07, 0x88.toByte())))
+    fun retiredObdFuelTrimsAreDroppedFromSavedSettings() {
+        val registry = FieldRegistry.withExampleDefaults()
+        val json = registry.toJson().replace("\"engine.rpm\"", "\"engine.fuel_trim_short_obd\"")
+        val loaded = FieldRegistry.withExampleDefaults().apply { loadFromJson(json) }
+        assertEquals(null, loaded.get("engine.fuel_trim_short_obd"))
     }
 }

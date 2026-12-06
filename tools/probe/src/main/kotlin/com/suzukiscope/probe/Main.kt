@@ -46,6 +46,24 @@ First start the Windows bridge (see tools/probe/README.md), then in WSL:
   probe enginescan
       Discovers the engine ECU's output-control ids by sending only the release sub-function (30 <id> 00); actuates nothing.
 
+  probe pedals [--seconds 120] [--modules BCM --tables 08]
+      Read-only (one 21 table, default the engine ECU's 00): prints every byte that changes, to find the clutch,
+      brake and handbrake switches while you press them. Bytes that change on their own in the first 6 s are ignored.
+
+  probe cutrev [--cyl 1] [--seconds 20]
+      Engine warm and idling. Holds one injector cut (re-sent each second) while you apply throttle; logs rpm/throttle to
+      cutrev.csv and reports the highest throttle the ECU still accepted. Releases on q + Enter, time, movement or rpm > 3500.
+  probe outputs [--only vvt,ocv,advance]
+      Engine warm and idling. Commands VVT 4/10/16/24 deg, OCV on/off and fix ignition advance one at a time (5 s each),
+      logging rpm, cam byte 48, its target-actual byte 49 and advance to outputs.csv. Always releases.
+  probe balance [--cyl 1,2,3,4] [--rounds 4]
+      WRITES to the engine ECU: cuts each injector in turn (about 1.2 s, always released) while reading rpm from 21 00,
+      and reports the mean rpm dip per cylinder. The cut order rotates each round. Warm engine, idle, parked.
+
+  probe ioreport
+      Sends only 30 0B 01 and 30 0B 02 (report state / report conditions of the injector output) to the engine
+      ECU; nothing is operated. Raw replies go to ioreport.txt.
+
   probe injtest [--cyl 1[,2,3,4]] [--session none|03|92|..] [--every 30 --seconds 1800]
       WRITES to the engine ECU: SZ Viewer's Disable Injector (30 0B 07 <mask> <mask> 00 00), held 1 s if accepted,
       always released. Reads 21 00 first and logs RPM, coolant, speed, brake/clutch etc. with each reply to
@@ -88,7 +106,7 @@ fun main(args: Array<String>) {
         return
     }
     val plan = try {
-        if (options.command in setOf("sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
+        if (options.command in setOf("sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
     } catch (e: IllegalArgumentException) {
         System.err.println("probe: ${e.message}")
         exitProcess(2)
@@ -150,6 +168,16 @@ fun main(args: Array<String>) {
                         stop = stop,
                     )
                 }
+                "ioreport" -> ioReport(source, runDir)
+                "pedals" -> pedals(
+                    source, runDir, options.seconds,
+                    canId = options.modules.singleOrNull()?.canId ?: 0x7E0,
+                    table = options.tables?.firstOrNull() ?: 0x00,
+                    stop = stopSignal(options),
+                )
+                "balance" -> balanceTest(source, runDir, options.cylinders.takeIf { it.size > 1 } ?: listOf(1, 2, 3, 4), options.rounds, stopSignal(options))
+                "cutrev" -> cutRev(source, runDir, options.cylinders.first(), options.seconds.coerceAtMost(60), stop = stopSignal(options))
+                "outputs" -> outputsTest(source, runDir, only = options.only, stop = stopSignal(options))
                 "sessions" -> sessions(source, options.modules, runDir, from = options.fromSession)
                 "ident" -> identify(source, options.modules, runDir)
                 "sweep" -> Sweep(reader, options.out, runDir).run(options.modules)

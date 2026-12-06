@@ -8,7 +8,6 @@ import com.suzukiscope.core.elm327.Elm327Protocol
 import com.suzukiscope.core.elm327.busProtocol
 import com.suzukiscope.core.field.FieldCodec
 import com.suzukiscope.core.field.FieldDefinition
-import com.suzukiscope.core.field.OBD_MODE_CURRENT_DATA
 import com.suzukiscope.core.field.Transmission
 import com.suzukiscope.core.log.Elm327IoLog
 import com.suzukiscope.core.log.IoDirection
@@ -27,9 +26,6 @@ class EcuSnapshot(val tables: Map<Int, ByteArray>, val text: String)
  * Real hardware [LiveDataSource]: talks to an ELM327 adapter over any [Transport]
  * (Bluetooth SPP, Wi-Fi, serial) using the diagnostic session parameters in each
  * field's [com.suzukiscope.core.field.RequestSpec]/[com.suzukiscope.core.field.DecodeSpec].
- *
- * Standard OBD-II fields (mode 01) due in a cycle are fetched together in as few requests as
- * possible; fields whose PIDs the vehicle doesn't support switch to their Suzuki fallback.
  *
  * Maintains the K-Line (KWP2000) diagnostic session with a periodic TesterPresent (mode 0x3E)
  * keep-alive (see [startKeepAlive]) — CAN-UDS doesn't need this since each read is stateless.
@@ -57,15 +53,6 @@ class Elm327LiveDataSource(
     // fails fast for every field sharing it). Cleared once per polling cycle via [beginCycle].
     private val requestCache = HashMap<String, Result<ByteArray>>()
 
-    // OBD-II PIDs the vehicle reports supporting (null = not queried, e.g. K-Line session).
-    private var supportedPids: Set<Int>? = null
-    // Some clone adapters reject several PIDs in one request; then each PID is asked for alone.
-    private var multiPidRequests = true
-    private var cycleFields: List<FieldDefinition> = emptyList()
-    // PID -> data bytes for this cycle's batched OBD request(s).
-    private val obdValues = HashMap<Int, ByteArray>()
-    private var obdBatchFetched = false
-    private val loggedFallbacks = HashSet<String>()
 
     // Performance counters, summarised into the I/O log every PERF_WINDOW_MS.
     private class RequestStats(var count: Int = 0, var totalMs: Long = 0, var maxMs: Long = 0, var failures: Int = 0)
@@ -76,9 +63,6 @@ class Elm327LiveDataSource(
 
     override fun beginCycle(fields: List<FieldDefinition>) {
         requestCache.clear()
-        obdValues.clear()
-        obdBatchFetched = false
-        cycleFields = fields
         logPlanIfChanged(fields)
         val now = currentTimeMillis()
         if (windowStartMs == 0L) windowStartMs = now
@@ -91,7 +75,7 @@ class Elm327LiveDataSource(
 
     // On CAN, 21 xx is the only source of live data: waiting longer after a failure only adds to the gap.
     override fun retryDelayMs(field: FieldDefinition, failures: Int): Long =
-        if (protocol == Elm327Protocol.CAN_11BIT_500K && resolve(field).request.mode == 0x21) CAN_TABLE_RETRY_MS
+        if (protocol == Elm327Protocol.CAN_11BIT_500K && field.request.mode == 0x21) CAN_TABLE_RETRY_MS
         else super.retryDelayMs(field, failures)
 
     /** [onStep] is told each stage as it starts (for a live status while connecting). */
@@ -118,8 +102,6 @@ class Elm327LiveDataSource(
         initialised = true
         // No ATAT1: on Suzuki CAN adaptive timing cuts off the tail of slow multi-frame replies.
         if (protocol == Elm327Protocol.CAN_11BIT_500K) {
-            onStep("Checking engine ECU")
-            querySupportedPids()
             onStep("Reading VIN")
             vin = readVin()
             onStep("Checking gearbox")
@@ -155,30 +137,6 @@ class Elm327LiveDataSource(
         }.getOrNull()?.takeIf { it.length == 17 }
         ioLog.append(IoDirection.RECEIVED, if (vin != null) "VIN read: ${vin.take(11)}******" else "VIN not available")
         return vin
-    }
-
-    private suspend fun querySupportedPids() {
-        val supported = HashSet<Int>()
-        try {
-            ensureCanHeader(ENGINE_ECU)
-            for (base in listOf(0x00, 0x20, 0x40)) {
-                if (base != 0x00 && (base !in supported)) break
-                val answer = client.requestHex(byteArrayOf(OBD_MODE_CURRENT_DATA.toByte(), base.toByte()), 1000)
-                val bitmap = answer.dropWhile { it != 0x41.toByte() }.drop(2).take(4)
-                bitmap.forEachIndexed { byteIndex, b ->
-                    for (bit in 0 until 8) {
-                        if ((b.toInt() shr (7 - bit)) and 1 == 1) supported.add(base + byteIndex * 8 + bit + 1)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            ioLog.append(IoDirection.ERROR, "OBD-II supported-PID query failed: ${describeError(e)}")
-        }
-        supportedPids = supported
-        ioLog.append(
-            IoDirection.RECEIVED,
-            "OBD-II supported PIDs: " + (supported.sorted().joinToString(" ") { "%02X".format(it) }.ifEmpty { "none (fallbacks used)" }),
-        )
     }
 
     suspend fun disconnect() {
@@ -217,9 +175,8 @@ class Elm327LiveDataSource(
 
     override suspend fun poll(field: FieldDefinition): Double {
         check(initialised) { "Elm327LiveDataSource.connect() must be called before polling" }
-        val effective = resolve(field)
         try {
-            val value = if (effective.request.mode == OBD_MODE_CURRENT_DATA) pollObd(effective) else pollRaw(effective)
+            val value = pollRaw(field)
             kwpFailuresInARow = 0
             kwpSessionWasUp = true
             return value
@@ -251,73 +208,6 @@ class Elm327LiveDataSource(
             client.reset()
             client.initProtocol(protocol)
         }.onFailure { ioLog.append(IoDirection.ERROR, "K-LINE RECOVERY failed: ${describeError(it)}") }
-    }
-
-    /** Swaps in the Suzuki fallback request when the vehicle doesn't support the field's OBD-II PIDs. */
-    private fun resolve(field: FieldDefinition): FieldDefinition {
-        val fallback = field.fallback ?: return field
-        if (field.request.mode != OBD_MODE_CURRENT_DATA) return field
-        val supported = supportedPids ?: return field
-        if (supported.containsAll(field.request.params)) return field
-        if (loggedFallbacks.add(field.id)) {
-            ioLog.append(IoDirection.RECEIVED, "'${field.id}' uses its fallback request: OBD-II PIDs ${field.request.params.joinToString(" ") { "%02X".format(it) }} not all supported")
-        }
-        return field.copy(request = fallback.request, decode = fallback.decode)
-    }
-
-    private suspend fun pollObd(field: FieldDefinition): Double {
-        ensureHeader(field)
-        if (!obdBatchFetched) {
-            obdBatchFetched = true
-            val batch = cycleFields.map(::resolve)
-                .filter { it.request.mode == OBD_MODE_CURRENT_DATA && it.request.targetAddress == field.request.targetAddress }
-                .flatMap { it.request.params }
-            fetchPids((batch + field.request.params).distinct())
-        }
-        val missing = field.request.params.filter { it !in obdValues }
-        if (missing.isNotEmpty()) fetchPids(missing)
-        val payload = ArrayList<Byte>()
-        payload.add(0x41.toByte())
-        for (pid in field.request.params) {
-            val data = obdValues[pid] ?: error("vehicle returned no data for OBD-II PID %02X".format(pid))
-            payload.add(pid.toByte())
-            payload.addAll(data.toList())
-        }
-        return FieldCodec.decode(field.decode, payload.toByteArray())
-    }
-
-    private suspend fun fetchPids(pids: List<Int>) {
-        for (chunk in pids.chunked(if (multiPidRequests) MAX_PIDS_PER_REQUEST else 1)) {
-            val answer = try {
-                timedRequest(byteArrayOf(OBD_MODE_CURRENT_DATA.toByte()) + chunk.map { it.toByte() }.toByteArray(), 500)
-            } catch (e: Exception) {
-                if (chunk.size > 1 && multiPidRequests) {
-                    multiPidRequests = false
-                    ioLog.append(IoDirection.ERROR, "multi-PID request rejected (${describeError(e)}); asking for one PID per request from now on")
-                    fetchPids(chunk)
-                    continue
-                }
-                continue
-            }
-            parseObdAnswer(answer)
-        }
-    }
-
-    private fun parseObdAnswer(answer: ByteArray) {
-        var i = answer.indexOf(0x41.toByte())
-        if (i < 0) return
-        i++
-        while (i < answer.size) {
-            val pid = answer[i].toInt() and 0xFF
-            val length = PID_DATA_LENGTHS[pid]
-            if (length == null) {
-                ioLog.append(IoDirection.ERROR, "unknown OBD-II PID %02X in reply; rest of reply ignored".format(pid))
-                return
-            }
-            if (i + 1 + length > answer.size) return
-            obdValues[pid] = answer.copyOfRange(i + 1, i + 1 + length)
-            i += 1 + length
-        }
     }
 
     private suspend fun pollRaw(field: FieldDefinition): Double {
@@ -559,8 +449,7 @@ class Elm327LiveDataSource(
         }
         ioLog.append(
             IoDirection.RECEIVED,
-            "PERF ${windowMs / 1000.0}s: $cyclesInWindow cycles (avg $perCycle ms/cycle, " +
-                "multi-PID ${if (multiPidRequests) "on" else "off"}); requests: ${requests.ifEmpty { "none" }}",
+            "PERF ${windowMs / 1000.0}s: $cyclesInWindow cycles (avg $perCycle ms/cycle); requests: ${requests.ifEmpty { "none" }}",
         )
         requestStats.clear()
         cyclesInWindow = 0
@@ -570,12 +459,7 @@ class Elm327LiveDataSource(
     private fun logPlanIfChanged(fields: List<FieldDefinition>) {
         if (lastPlan != null) return
         val plan = fields.joinToString(", ") { f ->
-            val r = resolve(f)
-            val via = if (r.request.mode == OBD_MODE_CURRENT_DATA) {
-                "OBD " + r.request.params.joinToString(" ") { "%02X".format(it) }
-            } else {
-                "%02X %s".format(r.request.mode, r.request.params.joinToString(" ") { "%02X".format(it) })
-            }
+            val via = "%02X %s".format(f.request.mode, f.request.params.joinToString(" ") { "%02X".format(it) })
             "${f.id} [$via]"
         }
         if (plan == lastPlan) return
@@ -593,19 +477,9 @@ class Elm327LiveDataSource(
             0x9A to "Identifier 9A",
         )
         const val PERF_WINDOW_MS = 10_000L
-        // ELM327 accepts up to six PIDs in one mode 01 request on CAN.
-        const val MAX_PIDS_PER_REQUEST = 6
         const val CAN_TABLE_RETRY_MS = 50L
         const val KWP_RECOVERY_FAILURES = 6
         const val KWP_RECOVERY_GAP_MS = 5000L
         const val KWP_INIT_RETRY_MS = 10_000L
-
-        // Data bytes per standard OBD-II mode 01 PID (SAE J1979), needed to split batched replies.
-        val PID_DATA_LENGTHS = mapOf(
-            0x00 to 4, 0x04 to 1, 0x05 to 1, 0x06 to 1, 0x07 to 1, 0x0A to 1, 0x0B to 1, 0x0C to 2,
-            0x0D to 1, 0x0E to 1, 0x0F to 1, 0x10 to 2, 0x11 to 1, 0x1F to 2, 0x20 to 4, 0x2F to 1,
-            0x33 to 1, 0x40 to 4, 0x42 to 2, 0x43 to 2, 0x44 to 2, 0x45 to 1, 0x46 to 1, 0x47 to 1,
-            0x49 to 1, 0x4C to 1, 0x5C to 1,
-        )
     }
 }

@@ -15,17 +15,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.ToggleOn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -85,6 +87,9 @@ fun ConfigScreen(
     var filter by remember { mutableStateOf("") }
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
     var moduleInfo by remember { mutableStateOf<String?>(null) }
+    val tags = remember(fields) { tableTags(fields) }
+    // How many enabled fields use each table, so a field on an already-used table is shown as free to add.
+    val tagUse = remember(fields, tags) { fields.filter { it.enabled }.mapNotNull { tags[it.id]?.tag }.groupingBy { it }.eachCount() }
     var debugLogOpen by remember { mutableStateOf(false) }
     var showNoDataFields by remember { mutableStateOf(false) }
     val vehicleProtocol by viewModel.vehicleProtocol.collectAsState()
@@ -125,7 +130,7 @@ fun ConfigScreen(
     moduleInfo?.let { name ->
         AlertDialog(
             onDismissRequest = { moduleInfo = null },
-            title = { Text("Module") },
+            title = { Text("Where this field is read from") },
             text = { Text(name) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { moduleInfo = null }) { Text("OK") }
@@ -268,6 +273,14 @@ fun ConfigScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         }
+        item {
+            Text(
+                "The tag on each field (ENG1, BCM1...) is the read it comes from. Same tag = same read; more different tags = slower updates.",
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
         dragMessage?.let { message ->
             item {
                 Text(message, color = androidx.compose.material3.MaterialTheme.colorScheme.error, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
@@ -314,7 +327,7 @@ fun ConfigScreen(
                         .zIndex(if (isDragging) 1f else 0f),
                 ) {
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(end = 8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(end = 4.dp)) {
                             IconButton(
                                 onClick = { viewModel.setFieldEnabled(field.id, !field.enabled) },
                                 modifier = Modifier.size(32.dp),
@@ -333,10 +346,10 @@ fun ConfigScreen(
                                 enabled = !field.isGForceMeter,
                             ) {
                                 Icon(
-                                    imageVector = if (field.recordEnabled) Icons.Filled.Description else Icons.Outlined.Description,
+                                    imageVector = if (field.recordEnabled) Icons.Filled.FiberManualRecord else Icons.Outlined.RadioButtonUnchecked,
                                     contentDescription = if (field.isGForceMeter) "G-meter components are logged separately"
-                                    else if (field.recordEnabled) "Stop logging ${field.label}" else "Include ${field.label} in log",
-                                    tint = if (field.recordEnabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                    else if (field.recordEnabled) "Recording ${field.label}: tap to stop" else "Not recording ${field.label}: tap to record",
+                                    tint = if (field.recordEnabled) androidx.compose.ui.graphics.Color(0xFFE53935)
                                     else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -370,7 +383,7 @@ fun ConfigScreen(
                                 }
                             },
                     )
-                    Column(Modifier.widthIn(max = 180.dp).padding(start = 4.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 4.dp, end = 4.dp)) {
                         Text(
                             field.label,
                             maxLines = 2,
@@ -378,8 +391,7 @@ fun ConfigScreen(
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                         )
                     }
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {
                         if (field.unit.isNotBlank()) {
                             Text(
                                 displayUnit(field.unit),
@@ -398,16 +410,44 @@ fun ConfigScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { moduleInfo = fieldModuleName(field) }, modifier = Modifier.width(40.dp)) {
-                        androidx.compose.material3.Icon(
-                            imageVector = fieldModuleIcon(field),
-                            contentDescription = "Module: ${fieldModuleName(field)}",
-                            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                    // Table tag: a small outlined pill (not an icon). Same tag = same read; amber = an extra read per cycle.
+                    val table = tags[field.id]
+                    // Free to add when it's the main engine table or another enabled field already reads the same table.
+                    val sharedByOthers = table != null && (tagUse[table.tag] ?: 0) - (if (field.enabled) 1 else 0) > 0
+                    val extraRead = table != null && !table.isMainTable && !sharedByOthers
+                    val tagColor = if (extraRead) androidx.compose.ui.graphics.Color(0xFFFFB300)
+                    else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                    Box(
+                        Modifier
+                            .padding(horizontal = 2.dp)
+                            .widthIn(min = 40.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .border(1.dp, if (extraRead) tagColor else androidx.compose.material3.MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .clickable(onClickLabel = "Where ${field.label} is read from") {
+                                moduleInfo = (table?.description ?: fieldModuleName(field)) +
+                                    (if (table != null && !table.isMainTable) {
+                                        if (sharedByOthers) "\n\nAnother enabled field already uses this read, so this field adds nothing to the cycle."
+                                        else "\n\nNo other enabled field uses this read, so this field adds one read to every cycle."
+                                    } else "") +
+                                    "\n\nModule: " + fieldModuleName(field)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            table?.tag ?: fieldModuleTag(field),
+                            maxLines = 1,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            color = tagColor,
                         )
                     }
-                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(40.dp)) {
-                        Icon(Icons.Outlined.Tune, contentDescription = "Field settings", modifier = Modifier.size(20.dp))
+                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(36.dp)) {
+                        Icon(
+                            Icons.Outlined.Tune,
+                            contentDescription = "Field settings",
+                            tint = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
                     }

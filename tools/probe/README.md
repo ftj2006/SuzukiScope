@@ -46,6 +46,9 @@ WSL can't open Windows COM ports, so a small PowerShell bridge relays the port t
 
 | Command | What it does |
 |---|---|
+| `pedals [--seconds 120] [--modules BCM --tables 08]` | Read-only (one `21` table): prints every byte that changes while you press pedals/switches; bytes that move by themselves in the first 6 s are ignored. |
+| `balance [--cyl 1,2,3,4] [--rounds 4]` | **Writes to the engine ECU:** cuts each injector in turn (about 1.2 s, always released) while reading rpm from `21 00`; reports the mean rpm dip per cylinder. The order rotates each round. Warm engine, idle, parked. Writes `balance.csv`. |
+| `ioreport` | Sends only `30 0B 01` and `30 0B 02` (report state / conditions of the injector output) to the engine ECU; nothing is operated. |
 | `check` | Run first: confirms the bridge, the adapter (`ATI`, `ATRV`) and the car (VIN) all answer. Exits non-zero otherwise. |
 | `ident [--modules BCM,IPC]` | Reads `1A 80`-`1A 9F` (part and software numbers) into `ident.txt`. |
 | `listen [--seconds 300] [--filter 300/700]` | Passive capture of every CAN frame the adapter sees (silent monitor, nothing sent to modules) into `bus.log`; `touch probe-out/stop` ends it. Over Bluetooth the full bus overflows the adapter, so the capture restarts itself after 1.5 s of silence (`RESTART` lines); `--filter ID/MASK` keeps only matching IDs. |
@@ -95,6 +98,35 @@ answers `30` bare with `12` (usable, wrong format) in the default session and `3
 `--session 03/92` can't help; the remaining variables are engine state (step 2 cold start through warm-up,
 step 4 at 1,500 rpm) and the exact `30 0B` parameter bytes.
 
+Cold start to 60 C, engine running, 6 Dec 2026: `injtest --every 30` made 11 attempts (coolant 29-60 C, oil 26-42 C,
+fast idle over after the second; 810-1,300 rpm, closed loop, brake/clutch off, 14 V) and every one was `7F 30 22`.
+`probe ioreport` (`30 0B 01` report state, `30 0B 02` report conditions; operates nothing) both answered `7F 30 12`,
+so the ECU offers only the operate variant (`07`) and release (`00`): it won't say which condition it wants.
+**Accepted** later the same day, first attempt, with the engine warm and plain idle (no revs held): `30 0B 07 80 80 00 00`
+-> `70 0B 07`, release `70 0B 07`. Conditions: coolant 82 C, oil 62 C, 854 rpm (target idle 847), speed 0, load 23 %,
+throttle 7 %, battery 13.9 V, closed loop, brake/clutch off, no session. The last refusal was at about 60 C coolant /
+42 C oil, so the gate sits between those; the car was not revved. Next: find the threshold (coolant vs oil), then
+cylinders 2-4, done: `injtest --cyl 1,2,3,4` at coolant 86-87 C / oil 67 C, 851-871 rpm, every disable `70 0B 07`
+(masks 80, 40, 20, 10) and every release `70 0B 07`, each cut about 1.1 s with 0.5 s between. `fuel_status_raw` read 2 before #1
+and 4 before #2-#4 (the open-loop/fuel-cut code after a cut; unconfirmed) and load rose 23 -> 30 % after cuts, as expected.
+`probe balance --rounds 4` (cut order rotated each round; baseline about 855 rpm; coolant 86 C): mean rpm dip over four cuts,
+#1 115, #2 114, #3 129, #4 128 rpm; single cuts ranged 102-143 rpm. #3/#4 dip about 12 % more than #1/#2, but the spread
+within one cylinder is about as big (+/- 15 rpm), so it is suggestive, not proven; none is anywhere near a dead cylinder.
+Reads come about 5 per second, so the true minimum can be missed; more rounds (`--rounds 10`) would tighten it.
+
+## Pedal switches (6 Dec 2026, ignition on, engine off, `probe pedals`, read-only)
+
+Reply indexes include the 2-byte `61 xx` header (catalogue offsets are 2 lower). Three presses each, all identical.
+
+| Switch | Where | Behaviour |
+|---|---|---|
+| Clutch | engine `21 00`, byte 135 (catalogue p133) **bit 5 and bit 7** | Pressed: bit 5 sets, bit 7 sets 0.3-0.6 s later (0x20 then 0xA0). Released: both clear within one read. Both candidates are real; which is the pedal-top and which the deeper contact is unknown, so "pressed" = bit 5, "fully in" = bit 7. |
+| Foot brake | engine `21 00`, byte 135 **bit 1** (+ bit 4 about 0.3 s later), byte 109 0x8F -> 0x90 | Matches the confirmed brake switch (bit 1). Bit 4 and byte 109 also follow it. |
+| Handbrake | BCM (271) `21 08`, byte 50 (catalogue p48) **bit 1** | **Set (0x1A) when the handbrake is on, clear (0x18) when it is down.** The handbrake was up at the start of the run, so the baseline 0x1A is applied; the 3 s clear periods were the handbrake down. Matches catalogue `parking_brake_switch_p48b1`. |
+
+Other bytes that move on their own with the engine off: 99/100/102 (battery voltage), 10 (oil temp), 44 (coolant), 45, 49, BCM byte 2.
+`pedals --modules BCM --tables 08` reads the handbrake; the default reads the engine table.
+
 ## Oil-service reminder (instrument cluster 0x274)
 
 The cluster's `3B` (write by local id) replies `7F 3B 80`: it exists but not in the default session. It
@@ -114,3 +146,13 @@ unsupported and `27 01` still returns a seed. The cluster won't leave `F1`/`F2` 
 drops back to default on its own about 20 s after the last request (no ignition cycle needed). So no
 non-programming session opens `3B`; reading the reminder (step 2) is the next useful step.
 
+
+## Engine outputs at warm idle (added 6 Dec 2026, writes to the car: confirm with Paul first)
+
+Injector disable needs coolant about 80 C (accepted at 82 C, refused in all 11 attempts up to 64 C). Run these with the
+engine warm and idling, parked, handbrake on. All always release; `q` + Enter stops.
+
+| Command | What it does |
+|---|---|
+| `probe cutrev [--cyl 1] [--seconds 20]` | Holds an injector cut (re-sent each second) while you apply throttle. Logs rpm/throttle to `cutrev.csv`; reports the highest throttle still accepted and the state at the first refusal. Releases at rpm 3500, movement or the time limit. |
+| `probe outputs [--only vvt,ocv,advance]` | VVT 4/10/16/24 deg, OCV on/off and fix ignition advance, 5 s each. `outputs.csv` logs rpm, cam byte 48 (raw), its target-actual byte 49 and advance before/during/after, to fix the cam byte's scale from the commanded angles. |

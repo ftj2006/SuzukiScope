@@ -102,7 +102,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     private fun isCatalogId(id: String) = id.count { it == '.' } >= 3
 
     private fun dataKeys(field: FieldDefinition): List<Any> =
-        if (field.derivedMetric != null) emptyList() else listOfNotNull(field.request to field.decode, field.fallback?.let { it.request to it.decode })
+        if (field.derivedMetric != null) emptyList() else listOf(field.request to field.decode)
             .map { (request, decode) ->
                 listOf(
                     request.targetAddress, request.isFunctionalAddress, request.mode, request.params,
@@ -137,7 +137,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         val loaded: List<FieldDefinition> = json.decodeFromString(text)
         val merged = LinkedHashMap<String, FieldDefinition>()
         for (persisted in loaded) {
-            if (persisted.id == GForceFieldIds.RETIRED_SPEED_LONGITUDINAL) continue
+            if (persisted.id == GForceFieldIds.RETIRED_SPEED_LONGITUDINAL || persisted.id in RETIRED_OBD_FIELD_IDS) continue
             val existing = _fields[persisted.id]
             val upgradeEstimatedLateralG =
                 persisted.id == ESTIMATED_LATERAL_G_ID && persisted.label == "G sensor (lateral)"
@@ -165,20 +165,14 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     }
 
     companion object {
+        // The OBD-II fuel trims were removed: this car's engine ECU rejects OBD mode 01, so they never returned data.
+        private val RETIRED_OBD_FIELD_IDS = setOf("engine.fuel_trim_short_obd", "engine.fuel_trim_long_obd")
         private const val ESTIMATED_LATERAL_G_ID = GForceFieldIds.LATERAL
         private val ABS_00 = RequestSpec(targetAddress = 0x261, mode = 0x21, params = listOf(0x00), responsePrefixBytes = 0, responseSuffixBytes = 0)
 
         // Suzuki engine block (mode 0x21, local id 0x00): 210 bytes in 31 CAN frames, about 200 ms per read.
         private val SUZUKI_ENGINE_00 = RequestSpec(targetAddress = 2016, mode = 0x21, params = listOf(0x00), responsePrefixBytes = 0, responseSuffixBytes = 0)
 
-        // Standard OBD-II PIDs: a few bytes each, batched into one request per cycle for the fast gauges.
-        private fun obd(vararg pids: Int) = RequestSpec(
-            targetAddress = 2016,
-            mode = OBD_MODE_CURRENT_DATA,
-            params = pids.toList(),
-            responsePrefixBytes = 0,
-            responseSuffixBytes = 0,
-        )
         /**
          * Default gauges: Oil Temperature, Water Temperature, Boost Pressure, RPM, Throttle
          * plate (actual), Speed — all read from a single verified request (mode 0x21,
@@ -219,10 +213,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     id = "engine.boost_pressure",
                     label = "Boost (absolute)",
                     unit = "bar",
-                    // OBD PID 0B manifold absolute pressure (kPa); 0.01 converts to bar.
-                    request = obd(0x0B),
-                    decode = DecodeSpec(skipBytes = 2, byteLength = 1, scale = 0.01),
-                    fallback = FieldFallback(SUZUKI_ENGINE_00, DecodeSpec(skipBytes = 149, byteLength = 1, scale = 0.01)),
+                    // Charge pressure before the throttle (byte 149, kPa); 0.01 converts to bar.
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 149, byteLength = 1, scale = 0.01),
                     gaugeMin = 0.0,
                     gaugeMax = 2.7,
                     decimals = 2,
@@ -231,11 +224,10 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     id = "engine.boost_relative",
                     label = "Boost (relative)",
                     unit = "bar",
-                    // OBD PID 0B manifold pressure minus PID 33 barometric pressure (kPa), in bar.
-                    // Payload is 41 0B <map> 33 <baro>, so baro sits at offset 4.
-                    request = obd(0x0B, 0x33),
-                    decode = DecodeSpec(skipBytes = 2, byteLength = 1, scale = 0.01, subtractSkipBytes = 4),
-                    fallback = FieldFallback(SUZUKI_ENGINE_00, DecodeSpec(skipBytes = 149, byteLength = 1, scale = 0.01, subtractSkipBytes = 46)),
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 43, byteLength = 1, scale = 0.01, subtractSkipBytes = 46),
+                    // Intake manifold pressure (byte 43, 27-29 kPa at idle) minus barometric (byte 46). Byte 149 is the
+                    // charge pressure before the throttle, which sits at baro at idle and would never show vacuum.
                     // Fixed to real gauge clock positions: -1 bar at 6 o'clock, 0 at 9, 1 at 12, 2 at 3.
                     gaugeMin = -1.0,
                     gaugeMax = 2.0,
@@ -249,36 +241,11 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     enabled = false,
                 ),
                 FieldDefinition(
-                    id = "engine.fuel_trim_short_obd",
-                    label = "Fuel trim short-term (OBD)",
-                    unit = "%",
-                    request = obd(0x06),
-                    decode = DecodeSpec(skipBytes = 2, scale = 0.78125, offset = -100.0),
-                    gaugeMin = -25.0,
-                    gaugeMax = 25.0,
-                    decimals = 1,
-                    enabled = false,
-                    searchTerms = listOf("STFT", "fuel correction", "PID 06"),
-                ),
-                FieldDefinition(
-                    id = "engine.fuel_trim_long_obd",
-                    label = "Fuel trim long-term (OBD)",
-                    unit = "%",
-                    request = obd(0x07),
-                    decode = DecodeSpec(skipBytes = 2, scale = 0.78125, offset = -100.0),
-                    gaugeMin = -25.0,
-                    gaugeMax = 25.0,
-                    decimals = 1,
-                    enabled = false,
-                    searchTerms = listOf("LTFT", "fuel correction", "PID 07"),
-                ),
-                FieldDefinition(
                     id = "engine.rpm",
                     label = "Engine RPM",
                     unit = "rpm",
-                    request = obd(0x0C),
-                    decode = DecodeSpec(skipBytes = 2, byteLength = 2, scale = 0.25),
-                    fallback = FieldFallback(SUZUKI_ENGINE_00, DecodeSpec(skipBytes = 37, byteLength = 2, scale = 0.25)),
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 37, byteLength = 2, scale = 0.25),
                     gaugeMin = 0.0,
                     gaugeMax = 7000.0,
                     warningThreshold = 6000.0,
@@ -289,9 +256,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     id = "engine.throttle",
                     label = "Throttle plate (actual)",
                     unit = "%",
-                    request = obd(0x11),
-                    decode = DecodeSpec(skipBytes = 2, byteLength = 1, scale = 0.39215686274509803),
-                    fallback = FieldFallback(SUZUKI_ENGINE_00, DecodeSpec(skipBytes = 66, byteLength = 1, scale = 0.39215686274509803)),
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 66, byteLength = 1, scale = 0.39215686274509803),
                     gaugeMin = 0.0,
                     gaugeMax = 100.0,
                     searchTerms = listOf("actual throttle", "throttle blade", "throttle position"),
@@ -324,9 +290,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     id = "engine.speed",
                     label = "Speed",
                     unit = "km/h",
-                    request = obd(0x0D),
-                    decode = DecodeSpec(skipBytes = 2, byteLength = 1),
-                    fallback = FieldFallback(SUZUKI_ENGINE_00, DecodeSpec(skipBytes = 42, byteLength = 1)),
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 42, byteLength = 1),
                     gaugeMin = 100.0,
                     gaugeMax = 160.0,
                     warningThreshold = 140.0,

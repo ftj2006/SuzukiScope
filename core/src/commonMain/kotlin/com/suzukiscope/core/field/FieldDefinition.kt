@@ -56,8 +56,6 @@ data class FieldDefinition(
     val autoRow: Int? = null,
     /** Position within [autoRow] (0 = leftmost); null = first free slot. */
     val autoSlot: Int? = null,
-    /** Used instead of [request]/[decode] when the vehicle doesn't support this field's standard OBD-II PIDs. */
-    val fallback: FieldFallback? = null,
     /** Extra searchable aliases; kept out of the gauge label. */
     val searchTerms: List<String> = emptyList(),
     /** Composite display that uses other fields as inputs and has no scalar reading of its own. */
@@ -85,12 +83,6 @@ enum class DerivedMetric {
     /** Retired; kept so settings saved by earlier versions still parse. */
     LONGITUDINAL_G,
 }
-
-@Serializable
-data class FieldFallback(val request: RequestSpec, val decode: DecodeSpec)
-
-/** Standard OBD-II "show current data" service; [RequestSpec.params] are its PIDs. */
-const val OBD_MODE_CURRENT_DATA = 0x01
 
 /** How to build the KWP2000/UDS request for this field. */
 @Serializable

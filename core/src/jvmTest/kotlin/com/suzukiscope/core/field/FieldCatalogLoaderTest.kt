@@ -162,6 +162,6 @@ class FieldCatalogLoaderTest {
         assertEquals(100.72, FieldCodec.decode(airflow.decode, payload), 0.001)
         assertEquals(1, targetIdle.decode.byteLength)
         assertEquals("PS signal", catalog.getValue("engine.can.00.ps_signal_p132b2").label)
-        assertTrue(catalog.getValue("engine.can.00.inferred_clutch_switch_p133b5").label.startsWith("Unconfirmed:"))
+        assertEquals("Clutch switch A (byte 133 bit 5)", catalog.getValue("engine.can.00.inferred_clutch_switch_p133b5").label)
     }
 }

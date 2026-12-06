@@ -23,9 +23,13 @@ data class Options(
     val everySeconds: Int? = null,
     /** sessions: first sub-function to try, e.g. F2 to resume after a session the module couldn't leave. */
     val fromSession: Int = 0x01,
+    /** balance: how many times each cylinder is cut (the order rotates each round). */
+    val rounds: Int = 4,
+    /** outputs: step name words to run (vvt, ocv, advance); null = all. */
+    val only: List<String>? = null,
 ) {
     companion object {
-        private val COMMANDS = setOf("ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "help")
+        private val COMMANDS = setOf("ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs", "help")
 
         fun parse(args: List<String>): Options {
             val command = args.firstOrNull() ?: return Options("help")
@@ -42,6 +46,7 @@ data class Options(
                     "--tables" -> options = options.copy(tables = parseTables(value(arg)))
                     "--seconds" -> options = options.copy(seconds = number(arg, value(arg), 1..86_400))
                     "--out" -> options = options.copy(out = File(value(arg)))
+                    "--only" -> options = options.copy(only = value(arg).split(",").map { it.trim() }.filter { it.isNotEmpty() })
                     "--filter" -> options = options.copy(filter = value(arg).also {
                         require(Regex("[0-7][0-9A-Fa-f]{2}/[0-7][0-9A-Fa-f]{2}").matches(it)) { "--filter must be ID/MASK in hex, e.g. 300/700" }
                     })
@@ -55,6 +60,7 @@ data class Options(
                             require(sub !in SKIPPED_SESSIONS) { "--session $it is a programming session; not allowed" }
                         }
                     })
+                    "--rounds" -> options = options.copy(rounds = number(arg, value(arg), 1..10))
                     "--from" -> options = options.copy(fromSession = value(arg).toIntOrNull(16)?.takeIf { it in 0x01..0xFF }
                         ?: throw IllegalArgumentException("--from takes a hex session, e.g. F2"))
                     "--every" -> options = options.copy(everySeconds = number(arg, value(arg), 5..3_600))
@@ -66,7 +72,7 @@ data class Options(
                 options = options.copy(modules = parseModules("IPC"))
             }
             if (options.modules.isEmpty()) {
-                require(command == "sweep" || command == "ident" || command == "locktest" || command == "enginetest" || command == "services" || command == "keytest" || command == "enginescan" || command == "injtest" || command == "listen" || command == "check" || command == "help") { "$command needs --modules, e.g. --modules BCM" }
+                require(command == "sweep" || command == "ident" || command == "locktest" || command == "enginetest" || command == "services" || command == "keytest" || command == "enginescan" || command == "injtest" || command == "listen" || command == "check" || command == "ioreport" || command == "balance" || command == "pedals" || command == "cutrev" || command == "outputs" || command == "help") { "$command needs --modules, e.g. --modules BCM" }
                 options = options.copy(modules = KnownModules.ALL)
             }
             return options
