@@ -58,6 +58,7 @@ fun DashboardScreen(
     val fields by viewModel.fields.collectAsState()
     val values by viewModel.values.collectAsState()
     val peaks by viewModel.peaks.collectAsState()
+    val autoLayout by viewModel.autoLayout.collectAsState()
     val staleFields by viewModel.staleFields.collectAsState()
     val heldAge by viewModel.powerReductionHeldAge.collectAsState()
     val isLogging by viewModel.isLogging.collectAsState()
@@ -167,18 +168,33 @@ fun DashboardScreen(
                         )
                         return@items
                     }
+                    val rowSize = field.autoRow?.let { autoLayout.rows.getOrNull(it)?.size }
+                    if (rowSize == com.suzukiscope.core.layout.TileSize.TEXT) {
+                        TextTile(
+                            label = viewModel.gaugeLabel(field, heldAge),
+                            unit = field.unit,
+                            value = values[field.id],
+                            decimals = field.decimals,
+                            available = field.derivedMetric == null || field.id in values,
+                            modifier = Modifier.clickable { onOpenGraph(field.id) },
+                        )
+                        return@items
+                    }
                     Gauge(
                         label = viewModel.gaugeLabel(field, heldAge),
                         unit = field.unit,
                         value = values[field.id] ?: field.gaugeMin,
                         min = field.gaugeMin,
                         max = field.gaugeMax,
+                        startAngleDeg = field.gaugeStartAngleDeg,
                         peak = peaks[field.id],
                         warningThreshold = field.warningThreshold,
                         criticalThreshold = field.criticalThreshold,
                         decimals = field.decimals,
                         stale = field.id in staleFields,
                         available = field.derivedMetric == null || field.id in values,
+                        majorTickInterval = field.gaugeMajorTickInterval,
+                        minorTickInterval = field.gaugeMinorTickInterval,
                         shortPeak = { viewModel.markers.shortPeak(field.id) },
                         limitHit = { viewModel.markers.limitHit(field.id) },
                         modifier = Modifier.clickable { onOpenGraph(field.id) },
@@ -263,6 +279,21 @@ private fun VehicleRow(
                 androidx.compose.material3.TextButton(onClick = { nameDialogOpen = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+/** A narrow info row's field shown as plain label+value text instead of a gauge dial — the phone's
+ * equivalent of [com.suzukiscope.android.auto.GaugeIcon.textTile] on Android Auto, since the phone
+ * can lay out real text and doesn't need a rendered bitmap tile to do it. */
+@Composable
+private fun TextTile(label: String, unit: String, value: Double?, decimals: Int?, available: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            if (value != null && available) formatValue(value, decimals) else "--",
+            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+        )
+        val unitText = displayUnit(unit)
+        Text(if (unitText.isBlank()) label else "$label ($unitText)", style = MaterialTheme.typography.bodySmall)
     }
 }
 

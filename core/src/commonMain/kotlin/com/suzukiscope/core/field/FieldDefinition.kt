@@ -22,6 +22,15 @@ data class FieldDefinition(
     val decode: DecodeSpec,
     val gaugeMin: Double = 0.0,
     val gaugeMax: Double = 100.0,
+    /** Degrees clockwise from 3 o'clock where [gaugeMin] sits on the dial (270° sweep); 135 = the
+     * default 7:30 start used by every other gauge. Lets a gauge match a real analogue dial's
+     * clock positions, e.g. a boost gauge with 0 at 9 o'clock. */
+    val gaugeStartAngleDeg: Float = 135f,
+    /** Numbered ticks drawn all around the dial at this spacing (e.g. every 0.5 bar), instead of
+     * just min/max text at the two arc ends — mimics a real analogue gauge's printed scale. Null = old behaviour. */
+    val gaugeMajorTickInterval: Double? = null,
+    /** Unlabeled ticks between the numbered ones, at this spacing. Ignored unless [gaugeMajorTickInterval] is set. */
+    val gaugeMinorTickInterval: Double? = null,
     /** Shown as a gauge on the Dashboard. */
     val enabled: Boolean = true,
     /** Included in the CSV log/recorder when logging is running \u2014 independent of [enabled],

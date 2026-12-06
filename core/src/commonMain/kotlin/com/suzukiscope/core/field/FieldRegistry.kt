@@ -232,9 +232,13 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     request = obd(0x0B, 0x33),
                     decode = DecodeSpec(skipBytes = 2, byteLength = 1, scale = 0.01, subtractSkipBytes = 4),
                     fallback = FieldFallback(SUZUKI_ENGINE_00, DecodeSpec(skipBytes = 149, byteLength = 1, scale = 0.01, subtractSkipBytes = 46)),
-                    // Vacuum floor near -1 bar so the dial shows a real vacuum sweep (idle/overrun), 0 = atmospheric.
+                    // Fixed to real gauge clock positions: -1 bar at 6 o'clock, 0 at 9, 1 at 12, 2 at 3.
                     gaugeMin = -1.0,
-                    gaugeMax = 1.65,
+                    gaugeMax = 2.0,
+                    gaugeStartAngleDeg = 90f,
+                    // Numbered scale all the way round, like a real bar gauge's printed face.
+                    gaugeMajorTickInterval = 0.5,
+                    gaugeMinorTickInterval = 0.1,
                     warningThreshold = 1.45,
                     criticalThreshold = 1.5,
                     decimals = 2,

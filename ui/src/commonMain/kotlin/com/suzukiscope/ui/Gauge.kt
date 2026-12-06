@@ -24,12 +24,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-private const val START_ANGLE = 135f
+private const val DEFAULT_START_ANGLE = 135f
 private const val SWEEP_ANGLE = 270f
 private val STALE_COLOR = Color(0xFF757575)
 private val SHORT_PEAK_COLOR = Color(0xFF4FC3F7)
@@ -55,6 +57,8 @@ fun Gauge(
     value: Double,
     min: Double,
     max: Double,
+    /** Degrees clockwise from 3 o'clock where [min] sits; see [com.suzukiscope.core.field.FieldDefinition.gaugeStartAngleDeg]. */
+    startAngleDeg: Float = DEFAULT_START_ANGLE,
     peak: Double? = null,
     warningThreshold: Double? = null,
     criticalThreshold: Double? = null,
@@ -62,6 +66,11 @@ fun Gauge(
     /** No recent reading: drawn grey so a frozen feed isn't mistaken for a steady value. */
     stale: Boolean = false,
     available: Boolean = true,
+    /** Numbered ticks drawn all around the dial instead of just min/max text at the ends; see
+     * [com.suzukiscope.core.field.FieldDefinition.gaugeMajorTickInterval]. */
+    majorTickInterval: Double? = null,
+    /** Unlabeled ticks between the numbered ones. Ignored unless [majorTickInterval] is set. */
+    minorTickInterval: Double? = null,
     /** Queried every frame, so the short-term peak can fall and the halo expire between readings. */
     shortPeak: () -> Double? = { null },
     limitHit: () -> LimitLevel? = { null },
@@ -79,6 +88,9 @@ fun Gauge(
         val latestLimitHit by rememberUpdatedState(limitHit)
         var shortPeakNow by remember { mutableStateOf<Double?>(null) }
         var limitHitNow by remember { mutableStateOf<LimitLevel?>(null) }
+        val textMeasurer = rememberTextMeasurer()
+        val scaleTextStyle = androidx.compose.material3.MaterialTheme.typography.labelSmall
+            .copy(fontFeatureSettings = "tnum", color = Color(0xFFBDBDBD))
         LaunchedEffect(Unit) {
             while (true) {
                 withFrameMillis {
@@ -101,7 +113,7 @@ fun Gauge(
                         LimitLevel.WARNING -> WARNING_TRACK_COLOR
                         null -> TRACK_COLOR
                     },
-                    startAngle = START_ANGLE,
+                    startAngle = startAngleDeg,
                     sweepAngle = SWEEP_ANGLE,
                     useCenter = false,
                     topLeft = topLeft,
@@ -118,7 +130,7 @@ fun Gauge(
                 if (zeroOrigin && valueFraction < originFraction) {
                     drawArc(
                         color = if (stale) STALE_COLOR else VACUUM_COLOR,
-                        startAngle = START_ANGLE + SWEEP_ANGLE * valueFraction,
+                        startAngle = startAngleDeg + SWEEP_ANGLE * valueFraction,
                         sweepAngle = SWEEP_ANGLE * (originFraction - valueFraction),
                         useCenter = false,
                         topLeft = topLeft,
@@ -128,7 +140,7 @@ fun Gauge(
                 } else {
                     drawArc(
                         color = boostColor,
-                        startAngle = START_ANGLE + SWEEP_ANGLE * originFraction,
+                        startAngle = startAngleDeg + SWEEP_ANGLE * originFraction,
                         sweepAngle = SWEEP_ANGLE * (valueFraction - originFraction),
                         useCenter = false,
                         topLeft = topLeft,
@@ -139,7 +151,7 @@ fun Gauge(
 
                 fun tick(at: Double, color: Color, widthFactor: Float) {
                     val tickFraction = ((at - min) / (max - min)).coerceIn(0.0, 1.0)
-                    val angle = Math.toRadians((START_ANGLE + SWEEP_ANGLE * tickFraction).toDouble())
+                    val angle = Math.toRadians((startAngleDeg + SWEEP_ANGLE * tickFraction).toDouble())
                     val inner = radius - stroke
                     val outer = radius + stroke * 0.6f
                     drawLine(
@@ -157,6 +169,50 @@ fun Gauge(
                 criticalThreshold?.let { tick(it, CRITICAL_COLOR.copy(alpha = 0.55f), 0.1f) }
                 peak?.let { tick(it, Color(0xFFFFFFFF), 0.28f) }
                 if (!stale) shortPeakNow?.let { tick(it, SHORT_PEAK_COLOR, 0.23f) }
+
+                // Numbered scale all the way round, like a real gauge's printed face, instead of
+                // just min/max text at the two arc ends.
+                if (majorTickInterval != null) {
+                    fun angleFor(v: Double) = Math.toRadians((startAngleDeg + SWEEP_ANGLE * ((v - min) / (max - min))).toDouble())
+                    val minorInner = radius - stroke * 0.55f
+                    val minorOuter = radius - stroke * 0.15f
+                    val majorInner = radius - stroke * 0.78f
+                    val majorOuter = radius - stroke * 0.05f
+                    val labelRadius = radius - stroke * 1.9f
+                    val minorColor = Color(0xFFBDBDBD).copy(alpha = 0.5f)
+                    val majorColor = Color(0xFFE0E0E0)
+
+                    if (minorTickInterval != null) {
+                        var v = kotlin.math.ceil(min / minorTickInterval) * minorTickInterval
+                        while (v <= max + 1e-6) {
+                            val angle = angleFor(v)
+                            drawLine(
+                                color = minorColor,
+                                start = Offset(center.x + minorInner * cos(angle).toFloat(), center.y + minorInner * sin(angle).toFloat()),
+                                end = Offset(center.x + minorOuter * cos(angle).toFloat(), center.y + minorOuter * sin(angle).toFloat()),
+                                strokeWidth = stroke * 0.05f,
+                                cap = StrokeCap.Round,
+                            )
+                            v += minorTickInterval
+                        }
+                    }
+                    var v = kotlin.math.ceil(min / majorTickInterval) * majorTickInterval
+                    while (v <= max + 1e-6) {
+                        val angle = angleFor(v)
+                        drawLine(
+                            color = majorColor,
+                            start = Offset(center.x + majorInner * cos(angle).toFloat(), center.y + majorInner * sin(angle).toFloat()),
+                            end = Offset(center.x + majorOuter * cos(angle).toFloat(), center.y + majorOuter * sin(angle).toFloat()),
+                            strokeWidth = stroke * 0.09f,
+                            cap = StrokeCap.Round,
+                        )
+                        val layout = textMeasurer.measure(formatValue(v, decimals), scaleTextStyle)
+                        val lx = center.x + labelRadius * cos(angle).toFloat()
+                        val ly = center.y + labelRadius * sin(angle).toFloat()
+                        drawText(layout, topLeft = Offset(lx - layout.size.width / 2f, ly - layout.size.height / 2f))
+                        v += majorTickInterval
+                    }
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // White digits for readability; only warning/critical recolour the number.
@@ -181,14 +237,17 @@ fun Gauge(
                     )
                 }
             }
-            // Scale ends under the two ends of the arc, like the markings on a real gauge.
-            androidx.compose.foundation.layout.Row(
-                Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 24.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
-            ) {
-                val scaleStyle = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-                Text(formatValue(min, decimals), style = scaleStyle, color = Color(0xFFBDBDBD))
-                Text(formatValue(max, decimals), style = scaleStyle, color = Color(0xFFBDBDBD))
+            // Scale ends under the two ends of the arc, like the markings on a real gauge — skipped
+            // when majorTickInterval already draws a full numbered scale around the dial.
+            if (majorTickInterval == null) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 24.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                ) {
+                    val scaleStyle = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                    Text(formatValue(min, decimals), style = scaleStyle, color = Color(0xFFBDBDBD))
+                    Text(formatValue(max, decimals), style = scaleStyle, color = Color(0xFFBDBDBD))
+                }
             }
         }
         Text(label, style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
@@ -202,7 +261,7 @@ private fun gaugeColor(value: Double, warningThreshold: Double?, criticalThresho
     else -> Color(0xFF43A047)
 }
 
-private fun formatValue(v: Double, decimals: Int?): String = when {
+internal fun formatValue(v: Double, decimals: Int?): String = when {
     decimals != null -> "%.${decimals}f".format(v)
     v == v.toLong().toDouble() -> v.toLong().toString()
     else -> "%.1f".format(v)

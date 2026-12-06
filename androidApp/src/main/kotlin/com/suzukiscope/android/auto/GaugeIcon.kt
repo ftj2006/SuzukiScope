@@ -20,7 +20,7 @@ import com.suzukiscope.ui.LimitLevel
  */
 object GaugeIcon {
     private const val SIZE_PX = 320
-    private const val START_ANGLE = 135f
+    private const val DEFAULT_START_ANGLE = 135f
     private const val SWEEP_ANGLE = 270f
     private val STALE_COLOR = Color.rgb(0x75, 0x75, 0x75)
     private val SHORT_PEAK_COLOR = Color.rgb(0x4F, 0xC3, 0xF7)
@@ -34,6 +34,8 @@ object GaugeIcon {
         value: Double,
         min: Double,
         max: Double,
+        /** Degrees clockwise from 3 o'clock where [min] sits; see [com.suzukiscope.core.field.FieldDefinition.gaugeStartAngleDeg]. */
+        startAngleDeg: Float = DEFAULT_START_ANGLE,
         peak: Double?,
         warningThreshold: Double?,
         criticalThreshold: Double?,
@@ -41,6 +43,10 @@ object GaugeIcon {
         stale: Boolean = false,
         shortPeak: Double? = null,
         limitHit: LimitLevel? = null,
+        /** Draws numbered ticks around the whole dial at this spacing instead of just min/max text, like a real analogue gauge; see [com.suzukiscope.core.field.FieldDefinition.gaugeMajorTickInterval]. */
+        majorTickInterval: Double? = null,
+        /** Unlabeled ticks between the numbered ones, at this spacing. Ignored unless [majorTickInterval] is set. */
+        minorTickInterval: Double? = null,
         available: Boolean = true,
     ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
@@ -62,16 +68,16 @@ object GaugeIcon {
                 null -> Color.argb(255, 70, 70, 70)
             }
         }
-        canvas.drawArc(rect, START_ANGLE, SWEEP_ANGLE, false, trackPaint)
+        canvas.drawArc(rect, startAngleDeg, SWEEP_ANGLE, false, trackPaint)
 
         val fraction = ((value - min) / (max - min)).coerceIn(0.0, 1.0)
         val color = if (stale) STALE_COLOR else colorFor(value, warningThreshold, criticalThreshold)
         val valuePaint = Paint(trackPaint).apply { this.color = color }
-        canvas.drawArc(rect, START_ANGLE, (SWEEP_ANGLE * fraction).toFloat(), false, valuePaint)
+        canvas.drawArc(rect, startAngleDeg, (SWEEP_ANGLE * fraction).toFloat(), false, valuePaint)
 
         fun tick(at: Double, color: Int, widthFactor: Float) {
             val tickFraction = ((at - min) / (max - min)).coerceIn(0.0, 1.0)
-            val angle = Math.toRadians((START_ANGLE + SWEEP_ANGLE * tickFraction).toDouble())
+            val angle = Math.toRadians((startAngleDeg + SWEEP_ANGLE * tickFraction).toDouble())
             val inner = radius - stroke
             val outer = radius + stroke * 0.6f
             val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -126,12 +132,66 @@ object GaugeIcon {
             canvas.drawText("Peak ${formatValue(peak, decimals)}", centerX, valueBaselineY + smallPaint.textSize * 2.35f, smallPaint)
         }
 
-        // Scale ends sit just inside the arc ends; below them the host's circular crop cuts them off.
-        val scalePaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.075f }
-        val endY = centerY + radius * Math.sin(Math.toRadians(START_ANGLE.toDouble())).toFloat() + scalePaint.textSize * 0.35f
-        val endDx = -radius * Math.cos(Math.toRadians(START_ANGLE.toDouble())).toFloat() - stroke
-        canvas.drawText(formatValue(min, decimals), centerX - endDx, endY, Paint(scalePaint).apply { textAlign = Paint.Align.LEFT })
-        canvas.drawText(formatValue(max, decimals), centerX + endDx, endY, Paint(scalePaint).apply { textAlign = Paint.Align.RIGHT })
+        // Everything below sits just inside the arc; outside it the host's circular crop cuts it off.
+        fun angleFor(v: Double) = Math.toRadians((startAngleDeg + SWEEP_ANGLE * ((v - min) / (max - min))).toDouble())
+
+        if (majorTickInterval != null) {
+            val minorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.argb(200, 190, 190, 190)
+                strokeWidth = stroke * 0.05f
+                strokeCap = Paint.Cap.ROUND
+            }
+            val majorPaint = Paint(minorPaint).apply { strokeWidth = stroke * 0.09f; this.color = Color.argb(230, 220, 220, 220) }
+            val scaleLabelPaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.06f }
+            val minorInner = radius - stroke * 0.55f
+            val minorOuter = radius - stroke * 0.15f
+            val majorInner = radius - stroke * 0.78f
+            val majorOuter = radius - stroke * 0.05f
+            val labelRadius = radius - stroke * 1.55f
+
+            fun drawTick(angle: Double, inner: Float, outer: Float, paint: Paint) = canvas.drawLine(
+                centerX + inner * Math.cos(angle).toFloat(), centerY + inner * Math.sin(angle).toFloat(),
+                centerX + outer * Math.cos(angle).toFloat(), centerY + outer * Math.sin(angle).toFloat(),
+                paint,
+            )
+
+            if (minorTickInterval != null) {
+                var v = Math.ceil(min / minorTickInterval) * minorTickInterval
+                while (v <= max + 1e-6) {
+                    drawTick(angleFor(v), minorInner, minorOuter, minorPaint)
+                    v += minorTickInterval
+                }
+            }
+            var v = Math.ceil(min / majorTickInterval) * majorTickInterval
+            while (v <= max + 1e-6) {
+                val angle = angleFor(v)
+                drawTick(angle, majorInner, majorOuter, majorPaint)
+                canvas.drawText(
+                    formatValue(v, decimals),
+                    centerX + labelRadius * Math.cos(angle).toFloat(),
+                    centerY + labelRadius * Math.sin(angle).toFloat() + scaleLabelPaint.textSize * 0.35f,
+                    scaleLabelPaint,
+                )
+                v += majorTickInterval
+            }
+        } else {
+            val scalePaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.075f }
+            val endRadius = radius - stroke * 0.5f
+            val minAngle = angleFor(min)
+            val maxAngle = angleFor(max)
+            canvas.drawText(
+                formatValue(min, decimals),
+                centerX + endRadius * Math.cos(minAngle).toFloat(),
+                centerY + endRadius * Math.sin(minAngle).toFloat() + scalePaint.textSize * 0.35f,
+                scalePaint,
+            )
+            canvas.drawText(
+                formatValue(max, decimals),
+                centerX + endRadius * Math.cos(maxAngle).toFloat(),
+                centerY + endRadius * Math.sin(maxAngle).toFloat() + scalePaint.textSize * 0.35f,
+                scalePaint,
+            )
+        }
 
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }
