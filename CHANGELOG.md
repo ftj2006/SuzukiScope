@@ -2,6 +2,14 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.37-alpha (102)
+- Android Auto: the … button opens an Actions screen (Connect, Record, Clear codes); fixes a menu crash
+- Text rows show as compact one-line chips on Android Auto and the phone
+- Connection chip, live connect steps and cancel; no freeze while connecting
+- Test data no longer starts by itself
+- Boost gauge Peak moved clear of the scale numbers
+- What's new on update, and a Changelog button in Settings
+
 ## 1.6.36-alpha (101)
 - Boost gauge now matches a real analogue dial: fixed clock positions and a numbered scale all the way around
 - Narrow info rows on the phone now show as plain text, matching Android Auto
