@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
                         onShareLogs = { shareDebugLogs() },
                         onCheckForUpdates = { checkForUpdates() },
                         onShowChangelog = { showChangelog() },
+                        appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         fullScreenGraphFieldId = fullScreenGraphFieldId,
                         onOpenFullScreenGraph = { fullScreenGraphFieldId = it },
                         onCloseFullScreenGraph = { fullScreenGraphFieldId = null },

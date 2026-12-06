@@ -11,11 +11,16 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   `v1.6.45-alpha-build110`): Diagnostics tab (full scan with descriptions, scan history, shareable report,
   per-module clear), power-balance test, Config list rework, graph scales, Material icons, Back/rotation fixes,
   tag search. See CHANGELOG.md for the history.
-- Unreleased on `main`: **Parked gauges**. Only gauges in a row are shown and polled. Picked fields with no row
+- In 1.6.46-alpha (111, commit a4d9e46): **Parked gauges**. Only gauges in a row are shown and polled. Picked fields with no row
   sit in "Parked gauges · not shown" (this replaced "Remaining gauges", so anything there moved to Parked).
   The rest are under "All fields". + parks a field and × steps it back (row → Parked → All fields), and dragging
   moves fields between all three. The eye button is gone. Fresh installs get default rows for the default
   gauges (`FieldRegistry.DEFAULT_PLACEMENTS`).
+- Unreleased on `main`: Configure fields tidy-up. Settings and Logs and tools are now one Settings card: version
+  with Update / What's new, the no-data toggle with Re-check, three logging/testing toggles, and a folded "Engine
+  ECU tools" (snapshot, power reference). All actions are compact text buttons. The search box just says "Search
+  fields", with a counts line and an ⓘ help dialog instead of the paragraph. "+ Add row" sits under the last row
+  (drop a gauge on it to start a row), and an empty row's header has Remove.
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics**. Output tests (engine
   actuator tests and the power-balance test) open from Diagnostics → Engine. Android Auto has the dashboard
   plus an Actions screen (Connect, Record, Clear codes) behind the single "…" button.
@@ -113,6 +118,15 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - 1.6.43–1.6.45 UI changes and Parked gauges have only been compile- and unit-tested; check them on the phone and in the car.
 - Play visibility: Paul didn't see 107/108 on the phone at first although the Play API showed them released;
   recheck on the device.
+
+**Later, before a wider tester rollout (Paul's call, 6 Dec 2026):**
+- **Split the repo.** `ftj2006/SuzukiScope` is currently **public** on GitHub; Paul wants some parts private and
+  will split the repo later. Until then, don't add anything sensitive (tester data, tokens, keys) to it.
+- **In-app feedback → GitHub Issues** (chosen over email and Sentry). A "Send feedback" form in Configure fields →
+  Settings (Bug/Idea, text, optional connection log with the VIN masked, optional screenshot) posts to a small
+  Cloudflare Worker, which opens an issue in a **private** repo (e.g. `SuzukiScope-feedback`) using a fine-grained
+  token held only as a Worker secret, and rate-limits each phone. Also needs a Play data-safety line. For crashes,
+  check Play Console Android vitals first; add Sentry only if crashes slip through. Not started.
 
 **Earlier notes (some may be done; verify before acting):**
 

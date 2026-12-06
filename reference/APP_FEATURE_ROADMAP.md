@@ -46,6 +46,10 @@ androidApp/.../auto. The probe CLI is in tools/probe. Current state and pending 
   but we have NOT established whether the oil-reset path needs it. Do a read-only check + cautious probe of the
   reset before promising it either way. (Earlier notes claiming it is/ isn't gated were both unverified.)
 
+- **In-app feedback → GitHub Issues** — DEFERRED until the wider tester rollout and the repo split (the main repo
+  is public). Design agreed: in-app form → Cloudflare Worker → issue in a private feedback repo. See HANDOVER.md
+  "Later, before a wider tester rollout".
+
 ### Possible / someday list (no action now)
 - **Freeze-frame + per-cylinder misfire** — only useful once there's a hard fault to capture; none right now.
 - **EVAP leak test (service 31)** — active leak test; only if chasing an EVAP code. Separate from the read-only

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-**SuzukiScope** is a Kotlin Multiplatform Android app for diagnostics on Suzuki vehicles via ELM327 adapters. The codebase is a from-scratch reimplementation of a proprietary protocol (not standard OBD-II), reverse-engineered from decompiled sources. It's a private project with direct commits to `main`, published to Google Play's internal track. See [HANDOVER.md](HANDOVER.md) for setup, working agreements, and open work.
+**SuzukiScope** is a Kotlin Multiplatform Android app for diagnostics on Suzuki vehicles via ELM327 adapters. The codebase is a from-scratch reimplementation of a proprietary protocol (not standard OBD-II), reverse-engineered from decompiled sources. It's a personal project (the GitHub repo is currently public; Paul plans to split out private parts later) with direct commits to `main`, published to Google Play's internal track. See [HANDOVER.md](HANDOVER.md) for setup, working agreements, and open work.
 
 ## Architecture
 
@@ -61,7 +61,7 @@ The release script updates `CHANGELOG.md` and Play notes, runs the core and UI t
 
 ## Conventions
 
-- **Commits**: Conventional Commit messages, UK English. Direct commit to `main` (private repo, no Jira).
+- **Commits**: Conventional Commit messages, UK English. Direct commit to `main` (no Jira). The repo is public for now: keep secrets and tester data out of it.
 - **Kotlin**: 2.0.21, Gradle 8.14.4, AGP 8.5.0, Compose MP 1.7.0. Known harmless warnings: AGP/compileSdk 36, Car App deprecation.
 - **JDK**: 21 required (apt `openjdk-21-jdk-headless`). Release script uses `JAVA_HOME`, else `~/.local/jdk/jdk-21*`, else `/usr/lib/jvm/java-21-openjdk*`.
 - **Environment**: runs natively in WSL2 (`~/git/SuzukiScope`); use Linux paths and bash, not `wsl.exe`/PowerShell wrapping. Windows-only pieces (Bluetooth COM bridge) go through `powershell.exe` interop: `tools/probe/bridge.sh COMx`.

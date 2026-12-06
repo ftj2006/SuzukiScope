@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +27,7 @@ import com.suzukiscope.core.layout.shownFields
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
@@ -90,11 +91,13 @@ fun ConfigScreen(
     onShareLogs: (() -> Unit)? = null,
     onCheckForUpdates: (() -> Unit)? = null,
     onShowChangelog: (() -> Unit)? = null,
+    appVersion: String? = null,
 ) {
     val fields by viewModel.fields.collectAsState()
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
     var moduleInfo by remember { mutableStateOf<String?>(null) }
+    var listHelpOpen by remember { mutableStateOf(false) }
     val tags = remember(fields) { tableTags(fields) }
     val autoLayout by viewModel.autoLayout.collectAsState()
     // The gauges in a row: the only ones shown and polled (parked ones aren't).
@@ -141,6 +144,24 @@ fun ConfigScreen(
                 viewModel.setFlashMiOnCritical(field.id, flashMiOnCritical)
                 editingField = null
             },
+        )
+    }
+    if (listHelpOpen) {
+        AlertDialog(
+            onDismissRequest = { listHelpOpen = false },
+            title = { Text("How this list works") },
+            text = {
+                Text(
+                    "Only gauges in a row are shown on the dashboard (phone and Android Auto) and read from the car.\n\n" +
+                        "+ parks a field: it waits in Parked gauges, not shown, ready to drag into a row. " +
+                        "\u00D7 steps it back: row \u2192 Parked \u2192 All fields.\n\n" +
+                        "Drag \u2261 (or long-press a field) to move it between rows, Parked and All fields; " +
+                        "drop it on another gauge to swap the two, or on Add row to start a new row with it.\n\n" +
+                        "The tag on each field (ENG1, BCM1...) is the read it comes from. Same tag = same read; " +
+                        "more different tags = slower updates. Amber = a read nothing on the dashboard uses yet."
+                )
+            },
+            confirmButton = { TextButton(onClick = { listHelpOpen = false }) { Text("OK") } },
         )
     }
     moduleInfo?.let { name ->
@@ -299,93 +320,83 @@ fun ConfigScreen(
         SectionCard(
             icon = Icons.Outlined.Settings,
             title = "Settings",
-            summary = "${autoLayout.rows.size} Android Auto rows \u00B7 ${if (showNoDataFields) "showing" else "hiding"} $noDataCount no-data field(s)",
+            summary = listOfNotNull(
+                appVersion?.substringBefore(' '),
+                "Logs ${if (debugLogsEnabled) "on" else "off"}",
+                "$noDataCount no-data ${if (showNoDataFields) "shown" else "hidden"}",
+            ).joinToString(" \u00B7 "),
             expanded = settingsExpanded,
             onToggle = { settingsExpanded = !settingsExpanded },
         ) {
-            onCheckForUpdates?.let { checkForUpdates ->
-                ActionRow("Check Google Play for an app update", "Check", onClick = checkForUpdates)
+            // Three groups split by lines, no headings: app and fields, logs and testing, then the ECU tools fold.
+            if (appVersion != null || onCheckForUpdates != null || onShowChangelog != null) {
+                SettingRow(appVersion?.let { "Version $it" } ?: "SuzukiScope") {
+                    onCheckForUpdates?.let { SmallAction("Update", onClick = it) }
+                    onShowChangelog?.let { SmallAction("What's new", onClick = it) }
+                }
             }
-            onShowChangelog?.let { showChangelog ->
-                ActionRow("What changed in each version", "Changelog", onClick = showChangelog)
-            }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Android Auto rows", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            TextButton(
-                onClick = {
-                    viewModel.setConfigFolds(collapsed - "row:${autoLayout.rows.lastIndex}")
-                    viewModel.setAutoLayout(autoLayout.copy(rows = autoLayout.rows.dropLast(1)))
-                },
-                enabled = autoLayout.rows.isNotEmpty(),
-            ) { Text("\u2212") }
-            Text("${autoLayout.rows.size}")
-            TextButton(
-                onClick = {
-                    // A new row opens unfolded, ready to fill.
-                    viewModel.setConfigFolds(collapsed - "row:${autoLayout.rows.size}")
-                    viewModel.setAutoLayout(autoLayout.copy(rows = autoLayout.rows + AutoRow(TileSize.LARGE, 5)))
-                },
-                enabled = autoLayout.rows.size < MAX_AUTO_ROWS,
-            ) { Text("+") }
-        }
-        if (autoLayout.rows.count { it.size == TileSize.EXTRA_LARGE } >= 2) {
-            Text(
-                "Two or more X-Large rows may need a swipe to see on smaller car screens.",
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-            )
-        }
-        ToggleRow("Show $noDataCount field(s) with no data", showNoDataFields, trailing = {
             // Re-checks every field on the connected car; hidden "no data" fields can't clear themselves
             // because they aren't polled. The first connection runs the same scan automatically.
-            IconButton(onClick = {
-                noDataScanStarted = true
-                viewModel.launch { probeAllFieldsForData() }
-            }) {
-                androidx.compose.material3.Icon(Icons.Outlined.Refresh, contentDescription = "Re-check which fields return data")
+            ToggleRow("Show $noDataCount field(s) with no data", showNoDataFields, trailing = {
+                SmallAction("Re-check") {
+                    noDataScanStarted = true
+                    viewModel.launch { probeAllFieldsForData() }
+                }
+            }) { showNoDataFields = it }
+            if (noDataScanStarted) {
+                fieldProbeStatus?.let {
+                    Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                }
             }
-        }) { showNoDataFields = it }
-        if (noDataScanStarted) {
-            fieldProbeStatus?.let {
-                Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
-            }
-        }
-        }
-        }
-        item {
-        SectionCard(
-            icon = Icons.Outlined.BugReport,
-            title = "Logs and tools",
-            summary = "Logs ${if (debugLogsEnabled) "on" else "off"} \u00B7 Test data ${if (testDataEnabled) "on" else "off"} \u00B7 ECU tools",
-            expanded = diagnosticsExpanded,
-            onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
-        ) {
-            SubHeading("Logging")
-            ToggleRow("Save connection logs", debugLogsEnabled) { viewModel.setDebugLogsEnabled(it) }
-            TextButton(onClick = { debugLogOpen = true }, enabled = debugLogsEnabled) { Text("View connection logs") }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            ToggleRow("Save connection logs", debugLogsEnabled, trailing = {
+                SmallAction("View", enabled = debugLogsEnabled) { debugLogOpen = true }
+            }) { viewModel.setDebugLogsEnabled(it) }
             ToggleRow("Save raw replies with recordings", rawRepliesEnabled) { viewModel.setRawRepliesEnabled(it) }
-            SubHeading("Testing")
             ToggleRow("Show test data option", testDataEnabled) { viewModel.setTestDataEnabled(it) }
             if (vehicleProtocol == Elm327Protocol.CAN_11BIT_500K) {
-                SubHeading("Engine ECU (engine running; live data pauses while these run)")
-                ActionRow("Save every ECU table to a dated file", "Save snapshot") {
-                    viewModel.launch { saveEcuSnapshot() }
-                }
-                SubHeading("Power reference (learned per vehicle on this phone)")
-                Text(powerReferenceStatus, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
-                usingBoosterReference?.let { usingBooster ->
-                    ActionRow(if (usingBooster) "Use the phone's learned reference" else "Use the 21 Nov booster reference", "Switch") {
-                        viewModel.setBoosterReference(!usingBooster)
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().height(40.dp).clickable { diagnosticsExpanded = !diagnosticsExpanded },
+                ) {
+                    Text(if (diagnosticsExpanded) "\u25BE" else "\u25B8", modifier = Modifier.width(20.dp))
+                    Text("Engine ECU tools", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    if (!diagnosticsExpanded) {
+                        Text(
+                            "Snapshot, power reference",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                ActionRow("Share every vehicle's learned reference (VIN serials left out)", "Export") {
-                    viewModel.exportPowerReferences()
+                if (diagnosticsExpanded) {
+                    Text(
+                        "Engine running; live data pauses while these run.",
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SettingRow("Save every ECU table to a file") {
+                        SmallAction("Snapshot") { viewModel.launch { saveEcuSnapshot() } }
+                    }
+                    Text(
+                        powerReferenceStatus,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        usingBoosterReference?.let { usingBooster ->
+                            SmallAction(if (usingBooster) "Use learned" else "Use booster") { viewModel.setBoosterReference(!usingBooster) }
+                        }
+                        SmallAction("Export") { viewModel.exportPowerReferences() }
+                        SmallAction("Reset") { viewModel.resetPowerReference() }
+                    }
+                    if (!noDataScanStarted) {
+                        fieldProbeStatus?.let {
+                            Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
                 }
-                ActionRow("Clear learned values; fixed historical baseline remains", "Reset") {
-                    viewModel.resetPowerReference()
-                }
-            }
-            fieldProbeStatus?.let {
-                Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
             }
         }
         }
@@ -393,7 +404,7 @@ fun ConfigScreen(
         OutlinedTextField(
             value = filter,
             onValueChange = { filter = it },
-            label = { Text("Search name, tag or module (${visible.size} listed, ${busFields.count { it.id in shownIds }} on the dashboard)") },
+            label = { Text("Search fields") },
             trailingIcon = if (filter.isEmpty()) null else {
                 {
                     IconButton(onClick = { filter = "" }) {
@@ -406,14 +417,23 @@ fun ConfigScreen(
         )
         }
         item {
-            Text(
-                "Only gauges in a row are shown. + parks a field ready to use; \u00D7 steps it back (row \u2192 Parked \u2192 All fields). " +
-                    "Drag \u2261 (or long-press) to move it between rows, Parked and All fields; drop on another gauge to swap. " +
-                    "The tag on each field (ENG1, BCM1...) is the read it comes from. Same tag = same read; more different tags = slower updates.",
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
+            // Counts, with the how-to behind the info button instead of a paragraph over the list.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "${visible.size} listed \u00B7 ${busFields.count { it.id in shownIds }} on the dashboard",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                )
+                IconButton(onClick = { listHelpOpen = true }) {
+                    androidx.compose.material3.Icon(
+                        Icons.Outlined.Info,
+                        contentDescription = "How this list works",
+                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
         dragMessage?.let { message ->
             item {
@@ -447,6 +467,20 @@ fun ConfigScreen(
                                 val slack = with(density) { 8.dp.toPx() }
                                 rowHandleRange = (x - listWindowX - slack)..(x - listWindowX + width + slack)
                             },
+                            onRemove = entry.row?.takeIf { placed.isEmpty() }?.let { row ->
+                                {
+                                    // Later rows move up one; their fold state goes with them.
+                                    viewModel.setConfigFolds(collapsed.mapNotNull { key ->
+                                        val n = key.removePrefix("row:").toIntOrNull() ?: return@mapNotNull key
+                                        when {
+                                            n == row -> null
+                                            n > row -> "row:${n - 1}"
+                                            else -> key
+                                        }
+                                    }.toSet())
+                                    viewModel.removeAutoRow(row)
+                                }
+                            },
                             onChange = { changed ->
                                 viewModel.setAutoLayout(
                                     entry.row?.let { autoLayout.copy(rows = autoLayout.rows.toMutableList().also { list -> list[it] = changed }) }
@@ -461,6 +495,36 @@ fun ConfigScreen(
                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         modifier = Modifier.height(48.dp).padding(start = 104.dp, top = 14.dp),
                     )
+                    is ListEntry.AddRow -> Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth().height(40.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                .then(
+                                    if (entry.canAdd) Modifier.clickable {
+                                        // A new row opens unfolded, ready to fill.
+                                        viewModel.setConfigFolds(collapsed - "row:${autoLayout.rows.size}")
+                                        viewModel.setAutoLayout(autoLayout.copy(rows = autoLayout.rows + AutoRow(TileSize.LARGE, 5)))
+                                    } else Modifier,
+                                ),
+                        ) {
+                            Text(
+                                if (entry.canAdd) "+ Add row" else "$MAX_AUTO_ROWS rows (the most the car shows)",
+                                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                color = if (entry.canAdd) androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (autoLayout.rows.count { it.size == TileSize.EXTRA_LARGE } >= 2) {
+                            Text(
+                                "Two or more X-Large rows may need a swipe to see on smaller car screens.",
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
                     is ListEntry.Divider -> Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp)
@@ -659,6 +723,8 @@ internal sealed class ListEntry(val key: String) {
     /** Row header; [row] null = Parked gauges. [members] are the gauges in it, for the collapsed summary. */
     class Header(val row: Int?, val members: List<FieldDefinition>, val collapsed: Boolean) : ListEntry("row:$row")
     class EmptySlot(val row: Int, val slot: Int) : ListEntry("slot:$row:$slot")
+    /** Under the last row: tap to add an empty row, or drop a gauge on it to start a new row with it. */
+    class AddRow(val canAdd: Boolean) : ListEntry("addrow")
     /** The "All fields" heading over the fields not picked (neither in a row nor parked). */
     class Divider(val count: Int, val collapsed: Boolean) : ListEntry("divider")
     /** [placement] is null for fields in All fields, or when rows aren't shown; row null = parked. */
@@ -724,6 +790,12 @@ internal fun dropIntoRow(
                 return null
             }
         }
+        is ListEntry.AddRow -> {
+            if (!target.canAdd) return "Up to $MAX_AUTO_ROWS rows"
+            val newRow = AutoRow(TileSize.LARGE, 5)
+            viewModel.setAutoLayout(layout.copy(rows = layout.rows + newRow))
+            placements[field.id] = Placement(layout.rows.size, middleOutOrder(newRow.width).first())
+        }
         is ListEntry.Divider -> return null
     }
     if (own == null) viewModel.setFieldEnabled(field.id, true)
@@ -756,6 +828,7 @@ internal fun configEntries(visible: List<FieldDefinition>, autoLayout: AutoLayou
                 }
                 overflow.addAll(extra)
             }
+            add(ListEntry.AddRow(autoLayout.rows.size < MAX_AUTO_ROWS))
             // Parked: picked, but in no row (or not fitting theirs).
             val remaining = (shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == null } + overflow).sorted()
             val remainingFolded = "row:null" in folded
@@ -782,6 +855,7 @@ internal fun dropHint(entries: List<ListEntry>, field: FieldDefinition, target: 
         target >= boundary -> if (ownRow != null) "Back to All fields" else ""
         entry is ListEntry.Field && entry.field.id == field.id -> ""
         entry is ListEntry.EmptySlot -> "Slot ${entry.slot + 1}"
+        entry is ListEntry.AddRow -> if (entry.canAdd) "New row" else "Up to $MAX_AUTO_ROWS rows"
         entry is ListEntry.Field && entry.placement?.row != null -> "Swap"
         entry is ListEntry.Field -> if (ownRow?.row != null) "Swap" else "Park"
         entry is ListEntry.Header && entry.row != null -> "Add to this row"
@@ -833,6 +907,8 @@ private fun AutoRowHeader(
     onToggle: () -> Unit,
     onHandlePositioned: (x: Float, width: Int) -> Unit,
     onChange: (AutoRow) -> Unit,
+    /** Set for an empty row: removes it. */
+    onRemove: (() -> Unit)? = null,
 ) {
     val typography = androidx.compose.material3.MaterialTheme.typography
     Column(
@@ -885,6 +961,7 @@ private fun AutoRowHeader(
                     )
                 }
                 Box(Modifier.weight(1f))
+                onRemove?.let { SmallAction("Remove", onClick = it) }
                 TextButton(onClick = { onChange(row.copy(width = row.width - 1)) }, enabled = row.width > minWidth) { Text("\u2212") }
                 Text("${row.width}", style = typography.labelLarge)
                 // No upper limit: gauge rows wrap on the car screen; text rows stay on one line.
@@ -942,6 +1019,25 @@ internal fun ToggleRow(label: String, checked: Boolean, trailing: (@Composable (
         trailing?.invoke()
         androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+/** A settings line: [label] on the left, compact actions on the right. */
+@Composable
+internal fun SettingRow(label: String, actions: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
+        Text(label, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        actions()
+    }
+}
+
+/** The one button style used in Settings: a short verb as a compact text button. */
+@Composable
+internal fun SmallAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+    ) { Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelLarge) }
 }
 
 @Composable

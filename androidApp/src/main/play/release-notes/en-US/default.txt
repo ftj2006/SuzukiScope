@@ -1,4 +1,4 @@
-- Parked gauges: only gauges in a row are shown and polled; picked fields wait in Parked (not shown)
-- Remaining gauges moved to Parked gauges; the eye button is replaced by + (park) and x (step back)
-- Drag fields between rows, Parked and All fields; dropping a new field on a gauge parks the old one
-- Fresh installs start with the default gauges in rows
+- Settings and Logs and tools merged into one tidier Settings card; Engine ECU tools fold away
+- All settings actions use the same compact buttons; version shown with Update and What's new
+- Search box simplified; list instructions moved behind an info button
+- Add row under the last row (drop a gauge on it to start a row); empty rows can be removed

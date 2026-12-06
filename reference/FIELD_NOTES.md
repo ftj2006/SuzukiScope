@@ -54,7 +54,7 @@ Findings from testing SuzukiScope on a real car, adapters and an Android Auto he
 - **Floating buttons:** they always sit bottom-right over the grid and can't be moved. Since 1.5.48 only the useful one is shown:
   - **Connect** while disconnected or reconnecting;
   - **Record** while connected or recording.
-- **Layout:** set in the Config tab under Settings → Android Auto rows. Each configured row has a size (X-Large/Large) and a width, and gauges are dragged into its numbered slots. A full row refuses more gauges. "Remaining rows" take any number and fill from the middle outwards, so the bottom-right tile under the buttons fills last.
+- **Layout:** set in Configure fields: rows are added with "+ Add row" under the last row (or by dropping a gauge on it) and removed from an empty row's header. Each row has a size (X-Large/Large/Text) and a width, and gauges are dragged into its slots; dropping on a full row's header widens it. Only gauges in a row are shown; others wait in Parked gauges (not shown). (Before 1.6.46 a "Remaining rows" section showed every other enabled gauge, filled from the middle outwards.)
 - **Redraws:** the screen redraws when readings, peaks, stale state, gauge setup or layout change. It must also watch the field list, otherwise removing a gauge doesn't redraw while values are steady.
 
 ## Logs and support

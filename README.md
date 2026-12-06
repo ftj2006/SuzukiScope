@@ -35,7 +35,7 @@ the full breakdown of what's different and why.
 - **Android Auto**: the dashboard as pre-rendered tiles, plus an Actions screen (Connect, Record,
   Clear codes)
 - Wi-Fi and Bluetooth ELM327 connection with automatic reconnect, and connection logs that can be shared
-  from Configure fields → Logs and tools
+  from Configure fields → Settings
 
 ## Project structure
 
@@ -110,4 +110,4 @@ iCarsoft Wi-Fi ELM327, and an Android Auto head unit
 (see [reference/FIELD_NOTES.md](reference/FIELD_NOTES.md)). K-Line vehicles and other modules
 are still traced from decompiled sources and simulator-tested only — see the "What's still
 unverified" section of `SUZUKI_PROTOCOL_CUSTOMIZATIONS.md`, and share the connection log
-(Configure fields → Logs and tools → View connection logs → Share) if anything doesn't behave as expected.
+(Configure fields → Settings → Save connection logs → View → Share) if anything doesn't behave as expected.

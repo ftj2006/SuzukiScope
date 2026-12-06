@@ -139,4 +139,26 @@ class ConfigLayoutTest {
         dropIntoRow(list, vm.registry.get("engine.rpm")!!, allFields, vm.autoLayout.value, vm)
         assertEquals(false, placementOf(vm, "engine.rpm").first)
     }
+
+    @Test
+    fun droppingOnAddRowStartsANewRowWithTheGauge() {
+        val vm = model()
+        val list = entries(vm)
+        val add = list.indexOfFirst { it is ListEntry.AddRow }
+        val boost = vm.registry.get("engine.boost_pressure")!!
+        assertEquals("New row", dropHint(list, boost, add, showRows = true))
+        dropIntoRow(list, boost, add, vm.autoLayout.value, vm)
+        assertEquals(3, vm.autoLayout.value.rows.size)
+        assertEquals(Triple(true, 2, 2), placementOf(vm, "engine.boost_pressure"))
+    }
+
+    @Test
+    fun removingARowMovesLaterRowsUp() {
+        val vm = model()
+        vm.stepFieldOff("engine.oil_temp")
+        vm.stepFieldOff("engine.water_temp")
+        vm.removeAutoRow(0)
+        assertEquals(1, vm.autoLayout.value.rows.size)
+        assertEquals(Triple(true, 0, 0), placementOf(vm, "engine.rpm"))
+    }
 }

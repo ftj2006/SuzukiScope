@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.47-alpha (112)
+- Settings and Logs and tools merged into one tidier Settings card; Engine ECU tools fold away
+- All settings actions use the same compact buttons; version shown with Update and What's new
+- Search box simplified; list instructions moved behind an info button
+- Add row under the last row (drop a gauge on it to start a row); empty rows can be removed
+
 ## 1.6.46-alpha (111)
 - Parked gauges: only gauges in a row are shown and polled; picked fields wait in Parked (not shown)
 - Remaining gauges moved to Parked gauges; the eye button is replaced by + (park) and x (step back)

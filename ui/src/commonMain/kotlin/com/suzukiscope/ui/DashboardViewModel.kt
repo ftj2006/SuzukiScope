@@ -793,6 +793,22 @@ class DashboardViewModel(
         setAutoLayout(layout.copy(rows = layout.rows.toMutableList().apply { add(to, removeAt(from)) }))
     }
 
+    /** Removes the row at [index]; gauges in later rows move up with their row (any left in it are parked). */
+    fun removeAutoRow(index: Int) {
+        val layout = _autoLayout.value
+        if (index !in layout.rows.indices) return
+        for (field in registry.fields) {
+            val row = field.autoRow ?: continue
+            when {
+                row == index -> registry.setAutoPlacement(field.id, null, null)
+                row > index && row in layout.rows.indices -> registry.setAutoPlacement(field.id, row - 1, field.autoSlot)
+            }
+        }
+        _fields.value = registry.fields
+        persist()
+        setAutoLayout(layout.copy(rows = layout.rows.filterIndexed { i, _ -> i != index }))
+    }
+
     fun arrangeDashboard(order: List<String>, placements: Map<String, com.suzukiscope.core.layout.Placement>) {
         for (id in order) placements[id]?.let { registry.setAutoPlacement(id, it.row, it.slot) }
         registry.reorder(order)

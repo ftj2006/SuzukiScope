@@ -41,6 +41,8 @@ fun AppScreen(
     onShareLogs: (() -> Unit)? = null,
     onCheckForUpdates: (() -> Unit)? = null,
     onShowChangelog: (() -> Unit)? = null,
+    /** "1.6.46 (111)", shown in Configure fields → Settings. */
+    appVersion: String? = null,
     fullScreenGraphFieldId: String? = null,
     onOpenFullScreenGraph: (String) -> Unit = {},
     onCloseFullScreenGraph: () -> Unit = {},
@@ -148,6 +150,7 @@ fun AppScreen(
                     onShareLogs = onShareLogs,
                     onCheckForUpdates = onCheckForUpdates,
                     onShowChangelog = onShowChangelog,
+                    appVersion = appVersion,
                 )
                 else -> DtcScreen(
                     dtcViewModel,
