@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.36-alpha (101)
+- Boost gauge now matches a real analogue dial: fixed clock positions and a numbered scale all the way around
+- Narrow info rows on the phone now show as plain text, matching Android Auto
+- Fixed gauges that cross zero (lateral G, boost relative) showing half-filled blue when stopped
+- Removed a duplicate fuel-trim line in the Vehicle/VIN details
+
 ## 1.6.35-alpha (100)
 - Fixed test/simulated data silently flowing in the background while the app showed Disconnected
 - Moved the Output tests button to its own row instead of scrolling off-screen
