@@ -183,7 +183,7 @@ fun DashboardScreen(
                     Gauge(
                         label = viewModel.gaugeLabel(field, heldAge),
                         unit = field.unit,
-                        value = values[field.id] ?: field.gaugeMin,
+                        value = values[field.id] ?: field.restValue,
                         min = field.gaugeMin,
                         max = field.gaugeMax,
                         startAngleDeg = field.gaugeStartAngleDeg,
@@ -246,9 +246,6 @@ private fun VehicleRow(
                 Text("VIN unavailable", style = style)
             }
             summary.engineStarts?.let { Text("Engine starts: %,d".format(it), style = style) }
-            if (summary.learnedTrims.isNotEmpty()) {
-                Text("Possible fuel-learning values: " + summary.learnedTrims.joinToString(" / ") { "%+.1f%%".format(it) }, style = style)
-            }
             Text(
                 "Latest stored fault: " + (summary.latestFault?.let { f ->
                     f.code + (f.odometerKm?.let { " at %,d km".format(it) } ?: "")

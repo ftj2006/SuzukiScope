@@ -420,7 +420,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     private fun shownValue(field: com.suzukiscope.core.field.FieldDefinition, raw: Double?): Double {
         if (raw == null) {
             shownValues.remove(field.id)
-            return field.gaugeMin
+            return field.restValue
         }
         val previous = shownValues[field.id]
         val band = (field.gaugeMax - field.gaugeMin) * JITTER_FRACTION
