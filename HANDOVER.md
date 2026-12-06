@@ -7,13 +7,15 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
-- Latest release: **1.6.44-alpha (109)** on the Google Play **internal** track (6 Dec 2026). The Play API
-  (read-only service-account check) showed 1.6.42-alpha (107) as `completed` on the internal track the same day.
-  See CHANGELOG.md for the history.
-- Next release, **1.6.45-alpha (110)**, is built locally but not published: Diagnostics tab (full scan of every
-  module with descriptions, scan history and shareable report, per-module clear), power-balance test, Config
-  list rework (collapsible rows, draggable row groups, swap on drop, auto-scroll), graph scales, Material icons,
-  Back/rotation fixes, tag search.
+- Latest release: **1.6.45-alpha (110)** on the Google Play **internal** track (6 Dec 2026, commit f542421, tag
+  `v1.6.45-alpha-build110`): Diagnostics tab (full scan with descriptions, scan history, shareable report,
+  per-module clear), power-balance test, Config list rework, graph scales, Material icons, Back/rotation fixes,
+  tag search. See CHANGELOG.md for the history.
+- Unreleased on `main`: **Parked gauges**. Only gauges in a row are shown and polled. Picked fields with no row
+  sit in "Parked gauges · not shown" (this replaced "Remaining gauges", so anything there moved to Parked).
+  The rest are under "All fields". + parks a field and × steps it back (row → Parked → All fields), and dragging
+  moves fields between all three. The eye button is gone. Fresh installs get default rows for the default
+  gauges (`FieldRegistry.DEFAULT_PLACEMENTS`).
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics**. Output tests (engine
   actuator tests and the power-balance test) open from Diagnostics → Engine. Android Auto has the dashboard
   plus an Actions screen (Connect, Record, Clear codes) behind the single "…" button.
@@ -108,7 +110,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - Which clutch bit (byte 133 bit 5 or bit 7) is which contact.
 
 **App checks:**
-- 1.6.43–1.6.45 UI changes have only been compile- and unit-tested; check them on the phone and in the car.
+- 1.6.43–1.6.45 UI changes and Parked gauges have only been compile- and unit-tested; check them on the phone and in the car.
 - Play visibility: Paul didn't see 107/108 on the phone at first although the Play API showed them released;
   recheck on the device.
 

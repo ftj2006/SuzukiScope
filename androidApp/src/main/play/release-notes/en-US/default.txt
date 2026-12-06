@@ -1,5 +1,4 @@
-- Diagnostics tab: scan all modules, code descriptions, per-module clear, scan history and share
-- Output tests grouped with live RPM/coolant; injector power-balance test (warm engine)
-- Configure fields: collapsible, draggable rows, smoother drag and swap, tag search
-- Graphs gain scales and limit lines; chips and AA text tiles coloured by limits
-- Fixes: Back on Output tests, tab kept on rotation, Material icons, Wi-Fi wording
+- Parked gauges: only gauges in a row are shown and polled; picked fields wait in Parked (not shown)
+- Remaining gauges moved to Parked gauges; the eye button is replaced by + (park) and x (step back)
+- Drag fields between rows, Parked and All fields; dropping a new field on a gauge parks the old one
+- Fresh installs start with the default gauges in rows

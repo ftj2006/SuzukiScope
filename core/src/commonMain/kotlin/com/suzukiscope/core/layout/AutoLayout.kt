@@ -13,8 +13,9 @@ enum class TileSize { EXTRA_LARGE, LARGE, TEXT }
 data class AutoRow(val size: TileSize, val width: Int)
 
 /**
- * Android Auto dashboard rows: fields assigned to a configured row (see FieldDefinition.autoRow)
- * go there; all others flow into as many [remaining] rows as they need.
+ * Dashboard rows (phone and Android Auto): only enabled fields assigned to a configured row (see
+ * FieldDefinition.autoRow) are shown and polled; enabled fields without a row are "parked".
+ * [remaining] is kept only so older saved layouts still load; nothing is drawn with it now.
  */
 @Serializable
 data class AutoLayoutConfig(
@@ -78,6 +79,20 @@ fun AutoLayoutConfig.arrange(placements: List<Placement>): List<ArrangedRow> {
         result.add(ArrangedRow(remaining.size, (0 until width).map { slot -> used.indexOf(slot).takeIf { it >= 0 }?.let { chunk[it] } }))
     }
     return result
+}
+
+/**
+ * The enabled [fields] that are on the dashboard, in their given order: those holding a slot in a
+ * configured row. Enabled fields with no row (or that don't fit their row) are parked: not shown or polled.
+ */
+fun AutoLayoutConfig.shownFields(fields: List<com.suzukiscope.core.field.FieldDefinition>): List<com.suzukiscope.core.field.FieldDefinition> {
+    val enabled = fields.filter { it.enabled }
+    val shown = HashSet<Int>()
+    rows.indices.forEach { row ->
+        val members = enabled.indices.filter { rowOf(enabled[it].autoRow) == row }.map { it to enabled[it].autoSlot }
+        shown.addAll(slotsForRow(row, members).first.filterNotNull())
+    }
+    return enabled.filterIndexed { index, _ -> index in shown }
 }
 
 /** Slot indices from the middle outwards, left before right (4 -> 1, 2, 0, 3). */

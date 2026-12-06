@@ -474,7 +474,20 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     recordEnabled = true,
                     searchTerms = listOf("g force", "longitudinal acceleration", "abs", "esp"),
                 ),
-            ),
+            ).map { field -> DEFAULT_PLACEMENTS[field.id]?.let { (row, slot) -> field.copy(autoRow = row, autoSlot = slot) } ?: field },
+        )
+
+        // Rows for the default gauges on a fresh install (default layout: a text row above two Large rows);
+        // only gauges in a row are shown, so without these a new install would start with an empty dashboard.
+        private val DEFAULT_PLACEMENTS: Map<String, Pair<Int, Int>> = mapOf(
+            "engine.oil_temp" to (0 to 1),
+            "engine.water_temp" to (0 to 2),
+            "engine.throttle" to (0 to 3),
+            ESTIMATED_LATERAL_G_ID to (0 to 4),
+            "engine.boost_pressure" to (1 to 1),
+            "engine.rpm" to (1 to 2),
+            "engine.speed" to (1 to 3),
+            GForceFieldIds.METER to (2 to 2),
         )
     }
 }

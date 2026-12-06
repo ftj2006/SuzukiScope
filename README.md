@@ -18,7 +18,9 @@ the full breakdown of what's different and why.
   boost and the tachometer, amber/red zones from each field's warning and critical limits), with
   per-drive Peak badges, grey gauges when data stops, text chips for compact values, a graphs view with
   scales and limit lines, and a full-screen mode
-- **Configure fields**: the 588-field catalogue (all off until you enable one), searchable by name,
+- **Configure fields**: rows (shown and polled), **Parked gauges** (picked, not shown) and **All fields**
+  (the 588-field catalogue, all off until picked). + parks a field and × steps it back (row → Parked → All
+  fields); drag moves fields between the three. Searchable by name,
   read tag (ENG1, BCM1...) or module; per-field short name, scale, warning/critical limits, update rate
   and recording; tags show which fields share a read (amber = slower updates)
 - **Android Auto layout**: rows of X-Large, Large or Text tiles, set up in Configure fields by dragging

@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.46-alpha (111)
+- Parked gauges: only gauges in a row are shown and polled; picked fields wait in Parked (not shown)
+- Remaining gauges moved to Parked gauges; the eye button is replaced by + (park) and x (step back)
+- Drag fields between rows, Parked and All fields; dropping a new field on a gauge parks the old one
+- Fresh installs start with the default gauges in rows
+
 ## 1.6.45-alpha (110)
 - Diagnostics tab: scan all modules, code descriptions, per-module clear, scan history and share
 - Output tests grouped with live RPM/coolant; injector power-balance test (warm engine)

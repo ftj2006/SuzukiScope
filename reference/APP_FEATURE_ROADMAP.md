@@ -55,7 +55,7 @@ androidApp/.../auto. The probe CLI is in tools/probe. Current state and pending 
 
 ## Order of operations
 1. Car runs at warm idle: `probe cutrev`, then `probe outputs`; settle the injector warm threshold.
-2. Check 1.6.45 on the phone and car: Config drag/fold, Diagnostics scan and per-module clear (BCM first),
+2. Check 1.6.45 (and Parked gauges, once released) on the phone and car: Config drag/fold/park, Diagnostics scan and per-module clear (BCM first),
    power balance.
 3. Launch / rev-hold read-only prototype once the clutch bits and `cutrev` are known.
 4. EVAP purge/vent logging to catch the after-drive pumping noise (read-only).

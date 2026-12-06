@@ -9,6 +9,7 @@ import com.suzukiscope.core.ecu.VehicleProfileStore
 import com.suzukiscope.core.gforce.GEnvelope
 import com.suzukiscope.core.gforce.GForceFieldIds
 import com.suzukiscope.core.gforce.GPoint
+import com.suzukiscope.core.layout.shownFields
 import com.suzukiscope.core.log.LiveDataRecorder
 import com.suzukiscope.core.log.Reading
 import com.suzukiscope.core.session.Elm327LiveDataSource
@@ -130,10 +131,14 @@ class DashboardViewModel(
         intervalMs = if (source is Elm327LiveDataSource) 20 else 40,
     )
 
+    /** The fields on the dashboard: enabled and holding a slot in a row. Parked fields aren't shown or polled. */
+    fun dashboardFields(): List<FieldDefinition> = _autoLayout.value.shownFields(fields.value)
+
     private fun polledFields(): List<FieldDefinition> {
-        val gMeterShown = fields.value.any { it.id == GForceFieldIds.METER && it.enabled }
+        val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
+        val gMeterShown = GForceFieldIds.METER in shownIds
         return fields.value.filterNot { it.isGForceMeter }.filter {
-            it.enabled || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
+            it.id in shownIds || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
                 || (gMeterShown && it.id == GForceFieldIds.LATERAL)
         }
     }
@@ -165,7 +170,7 @@ class DashboardViewModel(
     private suspend fun trackStaleFields() {
         while (true) {
             val now = currentTimeMillis()
-            val stale = fields.value.filter { it.enabled && !it.isGForceMeter }.filter { field ->
+            val stale = dashboardFields().filter { !it.isGForceMeter }.filter { field ->
                 // A field set to update slowly isn't stale just because its next read isn't due yet.
                 now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > maxOf(STALE_MS, field.updateEveryMs * 5 / 2)
             }.map { it.id }.toSet()
@@ -481,8 +486,9 @@ class DashboardViewModel(
 
     fun lastHardwareReadingTimeMs(): Long = lastHardwareReadingAtMs
     fun isDiagnosticsInProgress(): Boolean = diagnosticsInProgress
-    fun hasPollableFields(): Boolean = fields.value.any {
-        (it.enabled || (_isLogging.value && it.recordEnabled)) && source.canPoll(it)
+    fun hasPollableFields(): Boolean {
+        val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
+        return fields.value.any { (it.id in shownIds || (_isLogging.value && it.recordEnabled)) && source.canPoll(it) }
     }
 
     /** True once the adapter link itself has failed, so reconnecting needn't wait for the stall timeout. */
@@ -747,10 +753,21 @@ class DashboardViewModel(
 
     fun setFieldEnabled(id: String, enabled: Boolean) {
         registry.setEnabled(id, enabled)
-        // Newly shown and hidden fields both belong to the remaining rows.
+        // Newly picked fields start parked; fields sent back to All fields lose their row.
         registry.setAutoPlacement(id, null, null)
         _fields.value = registry.fields
         persist()
+    }
+
+    /** The Configure-fields "×": a gauge in a row goes to Parked; a parked one goes back to All fields. */
+    fun stepFieldOff(id: String) {
+        if (dashboardFields().any { it.id == id }) {
+            registry.setAutoPlacement(id, null, null)
+            _fields.value = registry.fields
+            persist()
+        } else {
+            setFieldEnabled(id, false)
+        }
     }
 
     fun setAutoLayout(config: com.suzukiscope.core.layout.AutoLayoutConfig) {

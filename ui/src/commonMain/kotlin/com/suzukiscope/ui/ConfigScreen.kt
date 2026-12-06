@@ -22,15 +22,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.suzukiscope.core.layout.shownFields
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.ToggleOn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,12 +96,14 @@ fun ConfigScreen(
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
     var moduleInfo by remember { mutableStateOf<String?>(null) }
     val tags = remember(fields) { tableTags(fields) }
-    // How many enabled fields use each table, so a field on an already-used table is shown as free to add.
-    val tagUse = remember(fields, tags) { fields.filter { it.enabled }.mapNotNull { tags[it.id]?.tag }.groupingBy { it }.eachCount() }
+    val autoLayout by viewModel.autoLayout.collectAsState()
+    // The gauges in a row: the only ones shown and polled (parked ones aren't).
+    val shownIds = remember(fields, autoLayout) { autoLayout.shownFields(fields).mapTo(HashSet()) { it.id } }
+    // How many dashboard fields use each table, so a field on an already-read table is shown as free to add.
+    val tagUse = remember(fields, tags, shownIds) { fields.filter { it.id in shownIds }.mapNotNull { tags[it.id]?.tag }.groupingBy { it }.eachCount() }
     var debugLogOpen by remember { mutableStateOf(false) }
     var showNoDataFields by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val vehicleProtocol by viewModel.vehicleProtocol.collectAsState()
-    val autoLayout by viewModel.autoLayout.collectAsState()
     var settingsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var diagnosticsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val busFields = fields.filter { it.busProtocol == vehicleProtocol }
@@ -112,7 +115,7 @@ fun ConfigScreen(
             fieldModuleName(it).contains(query, ignoreCase = true) ||
             it.shortName?.contains(query, ignoreCase = true) == true
     })
-        // Selected fields always stay listed, even if a field test once marked them "no data".
+        // Picked fields (in a row or parked) always stay listed, even if a field test once marked them "no data".
         .filter { it.enabled || showNoDataFields || !it.verifiedNoData }
     val visible = filtered.sortedByDescending { it.enabled }
     val debugLogsEnabled by viewModel.debugLogsEnabled.collectAsState()
@@ -165,7 +168,7 @@ fun ConfigScreen(
     var handleRange by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
     // Dashboard fields are grouped under their Android Auto row headers; row layout is hidden during search.
     val showRows = filter.isBlank()
-    // Each section (a row, the remaining rows, the hidden fields) folds away; kept between launches.
+    // Each section (a row, Parked gauges, All fields) folds away; kept between launches.
     val collapsed by viewModel.configFolds.collectAsState()
     fun setCollapsed(key: String, folded: Boolean) {
         viewModel.setConfigFolds(if (folded) collapsed + key else collapsed - key)
@@ -211,7 +214,7 @@ fun ConfigScreen(
             androidx.compose.runtime.withFrameNanos { }
         }
     }
-    // Holding a dragged gauge over a folded row (or the folded remaining rows) for a moment unfolds it;
+    // Holding a dragged gauge over a folded row (or folded Parked gauges) for a moment unfolds it;
     // it stays open afterwards so you can see where the gauge landed.
     val hoverKey = dropTarget?.let { entries.getOrNull(it) }?.takeIf { it is ListEntry.Header && it.collapsed }?.key
     androidx.compose.runtime.LaunchedEffect(hoverKey, draggingId) {
@@ -248,7 +251,7 @@ fun ConfigScreen(
         val from = fullEntries.indexOfFirst { it is ListEntry.Field && it.field.id == id }
         val fullTarget = entries.getOrNull(target)?.key?.let { key -> fullEntries.indexOfFirst { it.key == key } } ?: -1
         if (from < 0 || fullTarget < 0) return
-        if (showRows && field.enabled) {
+        if (showRows) {
             dragMessage = dropIntoRow(fullEntries, field, fullTarget, autoLayout, viewModel)
         } else {
             viewModel.moveField(field.id, fullTarget - from)
@@ -269,7 +272,7 @@ fun ConfigScreen(
                     val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y >= it.offset && down.position.y < it.offset + it.size }
                         ?: return@awaitEachGesture
                     val entry = entries.firstOrNull { it.key == hit.key }
-                    // Gauges and configured rows can be dragged; the remaining rows and the hidden-fields heading can't.
+                    // Gauges and configured rows can be dragged; the Parked and All fields headings can't.
                     if (entry !is ListEntry.Field && !(entry is ListEntry.Header && entry.row != null)) return@awaitEachGesture
                     val onHandle = (if (entry is ListEntry.Header) rowHandleRange else handleRange)?.let { down.position.x in it } == true
                     // The handle drags straight away; anywhere else on the row needs a long press first.
@@ -325,7 +328,7 @@ fun ConfigScreen(
                 enabled = autoLayout.rows.size < MAX_AUTO_ROWS,
             ) { Text("+") }
         }
-        if ((autoLayout.rows + autoLayout.remaining).count { it.size == TileSize.EXTRA_LARGE } >= 2) {
+        if (autoLayout.rows.count { it.size == TileSize.EXTRA_LARGE } >= 2) {
             Text(
                 "Two or more X-Large rows may need a swipe to see on smaller car screens.",
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
@@ -390,7 +393,7 @@ fun ConfigScreen(
         OutlinedTextField(
             value = filter,
             onValueChange = { filter = it },
-            label = { Text("Search name, tag or module (${visible.size} listed, ${busFields.count { it.enabled }} selected)") },
+            label = { Text("Search name, tag or module (${visible.size} listed, ${busFields.count { it.id in shownIds }} on the dashboard)") },
             trailingIcon = if (filter.isEmpty()) null else {
                 {
                     IconButton(onClick = { filter = "" }) {
@@ -404,7 +407,8 @@ fun ConfigScreen(
         }
         item {
             Text(
-                "Drag \u2261 (or long-press a field) to move it; drop it on another gauge to swap the two. " +
+                "Only gauges in a row are shown. + parks a field ready to use; \u00D7 steps it back (row \u2192 Parked \u2192 All fields). " +
+                    "Drag \u2261 (or long-press) to move it between rows, Parked and All fields; drop on another gauge to swap. " +
                     "The tag on each field (ENG1, BCM1...) is the read it comes from. Same tag = same read; more different tags = slower updates.",
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
@@ -464,7 +468,7 @@ fun ConfigScreen(
                     ) {
                         Text(if (entry.collapsed) "\u25B8" else "\u25BE", modifier = Modifier.width(28.dp), textAlign = TextAlign.Center)
                         Text(
-                            "Not on the dashboard (${entry.count})",
+                            "All fields (${entry.count})",
                             style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -481,15 +485,21 @@ fun ConfigScreen(
                 ) {
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(end = 4.dp)) {
+                            // + parks a field from All fields; \u00D7 steps it back: row -> Parked -> All fields.
+                            val inRow = field.id in shownIds
                             IconButton(
-                                onClick = { viewModel.setFieldEnabled(field.id, !field.enabled) },
+                                onClick = { if (field.enabled) viewModel.stepFieldOff(field.id) else viewModel.setFieldEnabled(field.id, true) },
                                 modifier = Modifier.size(32.dp),
                             ) {
                                 Icon(
-                                    imageVector = if (field.enabled) Icons.Filled.Visibility else Icons.Outlined.VisibilityOff,
-                                    contentDescription = if (field.enabled) "Hide ${field.label} from dashboard" else "Show ${field.label} on dashboard",
-                                    tint = if (field.enabled) androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                    else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                    imageVector = if (field.enabled) Icons.Filled.Close else Icons.Filled.Add,
+                                    contentDescription = when {
+                                        inRow -> "Park ${field.label} (take it off the dashboard)"
+                                        field.enabled -> "Send ${field.label} back to All fields"
+                                        else -> "Park ${field.label}, ready to drag into a row"
+                                    },
+                                    tint = if (field.enabled) androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                    else androidx.compose.material3.MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -551,7 +561,7 @@ fun ConfigScreen(
                     // Table tag: a small outlined pill (not an icon). Same tag = same read; amber = an extra read per cycle.
                     val table = tags[field.id]
                     // Free to add when it's the main engine table or another enabled field already reads the same table.
-                    val sharedByOthers = table != null && (tagUse[table.tag] ?: 0) - (if (field.enabled) 1 else 0) > 0
+                    val sharedByOthers = table != null && (tagUse[table.tag] ?: 0) - (if (field.id in shownIds) 1 else 0) > 0
                     val extraRead = table != null && !table.isMainTable && !sharedByOthers
                     val tagColor = if (extraRead) androidx.compose.ui.graphics.Color(0xFFFFB300)
                     else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
@@ -646,21 +656,22 @@ fun ConfigScreen(
 private const val MAX_AUTO_ROWS = 4
 
 internal sealed class ListEntry(val key: String) {
-    /** Android Auto row header; [row] null = the remaining rows. */
-    /** Android Auto row header; [row] null = the remaining rows. [members] are the gauges in it, for the collapsed summary. */
+    /** Row header; [row] null = Parked gauges. [members] are the gauges in it, for the collapsed summary. */
     class Header(val row: Int?, val members: List<FieldDefinition>, val collapsed: Boolean) : ListEntry("row:$row")
     class EmptySlot(val row: Int, val slot: Int) : ListEntry("slot:$row:$slot")
-    /** Heading over the fields not on the dashboard. */
+    /** The "All fields" heading over the fields not picked (neither in a row nor parked). */
     class Divider(val count: Int, val collapsed: Boolean) : ListEntry("divider")
-    /** [placement] is null for fields not on the dashboard, or when rows aren't shown. */
+    /** [placement] is null for fields in All fields, or when rows aren't shown; row null = parked. */
     class Field(val field: FieldDefinition, val placement: Placement?) : ListEntry(field.id)
 }
 
 /**
- * Drops a dashboard field onto the entry at [dropIndex] in the grouped list: onto an empty slot it takes that
- * slot, onto a gauge in a configured row the two swap places, onto a row header it takes that
- * row's first free slot, and in the remaining rows it just moves. Returns an explanation if the
- * drop isn't possible.
+ * Drops [field] onto the entry at [dropIndex] in the grouped list, which decides where it lives:
+ * - onto an empty slot it takes that slot; onto a row header it takes that row's first free slot (a full row widens);
+ * - onto a gauge in a row the two swap (a gauge dragged up from All fields sends the one it replaces to Parked);
+ * - onto Parked gauges (header or a parked gauge) it's parked, or swaps with that gauge if it came from a row;
+ * - anywhere in All fields it goes back there.
+ * Fields from All fields are picked on the way in. Returns an explanation if the drop isn't possible.
  */
 internal fun dropIntoRow(
     entries: List<ListEntry>,
@@ -671,28 +682,34 @@ internal fun dropIntoRow(
 ): String? {
     val from = entries.indexOfFirst { it is ListEntry.Field && it.field.id == field.id }
     if (from < 0) return null
-    val shift = dropIndex - from
     val boundary = entries.indexOfFirst { it is ListEntry.Divider }.let { if (it < 0) entries.size else it }
-    val targetIndex = dropIndex.coerceIn(0, boundary - 1)
-    val dashboard = entries.take(boundary).filterIsInstance<ListEntry.Field>()
-    val placements = dashboard.associate { it.field.id to (it.placement ?: Placement(null, null)) }.toMutableMap()
-    val own = placements.getValue(field.id)
-    when (val target = entries[targetIndex]) {
+    val picked = entries.take(boundary).filterIsInstance<ListEntry.Field>()
+    val placements = picked.associate { it.field.id to (it.placement ?: Placement(null, null)) }.toMutableMap()
+    // null = the field is in All fields.
+    val own: Placement? = placements[field.id]
+    if (dropIndex >= boundary) {
+        if (own != null) viewModel.setFieldEnabled(field.id, false)
+        return null
+    }
+    val parked = Placement(null, null)
+    when (val target = entries[dropIndex]) {
         is ListEntry.EmptySlot -> placements[field.id] = Placement(target.row, target.slot)
         is ListEntry.Field -> {
             val theirs = placements.getValue(target.field.id)
-            if (theirs.row != null) {
-                placements[field.id] = theirs
-                placements[target.field.id] = own
-            } else {
-                placements[field.id] = Placement(null, null)
+            when {
+                target.field.id == field.id -> return null
+                theirs.row != null || own?.row != null -> {
+                    placements[field.id] = theirs
+                    placements[target.field.id] = own ?: parked
+                }
+                else -> placements[field.id] = parked
             }
         }
         is ListEntry.Header -> {
             val row = target.row
             if (row == null) {
-                placements[field.id] = Placement(null, null)
-            } else if (own.row != row) {
+                placements[field.id] = parked
+            } else if (own?.row != row) {
                 val taken = placements.filterKeys { it != field.id }.values.filter { it.row == row }.mapNotNull { it.slot }.toSet()
                 val width = layout.rows[row].width
                 val free = middleOutOrder(width).firstOrNull { it !in taken }
@@ -703,21 +720,26 @@ internal fun dropIntoRow(
                     viewModel.setAutoLayout(layout.copy(rows = layout.rows.mapIndexed { i, r -> if (i == row) r.copy(width = width + 1) else r }))
                     placements[field.id] = Placement(row, width)
                 }
+            } else {
+                return null
             }
         }
-        is ListEntry.Divider -> Unit
+        is ListEntry.Divider -> return null
     }
-    // Order matters for the remaining rows (and the phone dashboard): put the field where it was dropped.
-    val order = dashboard.map { it.field.id }.filter { it != field.id }.toMutableList()
-    val insertAt = entries.take(targetIndex + if (shift > 0) 1 else 0).count { it is ListEntry.Field && it.field.id != field.id && it.field.id in placements }
+    if (own == null) viewModel.setFieldEnabled(field.id, true)
+    // Order matters for the phone dashboard: put the field where it was dropped.
+    val order = picked.map { it.field.id }.filter { it != field.id }.toMutableList()
+    val shift = dropIndex - from
+    val insertAt = entries.take(dropIndex + if (shift > 0 && own != null) 1 else 0)
+        .count { it is ListEntry.Field && it.field.id != field.id && it.field.id in placements }
     order.add(insertAt.coerceIn(0, order.size), field.id)
     viewModel.arrangeDashboard(order, placements)
     return null
 }
 
 /**
- * The Configure-fields list: with [showRows], each Android Auto row's header and its slots (gauges or empty),
- * then the remaining gauges, then the fields not on the dashboard; folded sections ([folded] keys) show only
+ * The Configure-fields list: with [showRows], each row's header and its slots (gauges or empty), then
+ * Parked gauges (picked but not shown, including any that don't fit their row), then All fields; folded sections ([folded] keys) show only
  * their header. Without [showRows] (while searching) just the matching fields.
  */
 internal fun configEntries(visible: List<FieldDefinition>, autoLayout: AutoLayoutConfig, folded: Set<String>, showRows: Boolean): List<ListEntry> = if (showRows) {
@@ -734,6 +756,7 @@ internal fun configEntries(visible: List<FieldDefinition>, autoLayout: AutoLayou
                 }
                 overflow.addAll(extra)
             }
+            // Parked: picked, but in no row (or not fitting theirs).
             val remaining = (shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == null } + overflow).sorted()
             val remainingFolded = "row:null" in folded
             add(ListEntry.Header(null, remaining.map { shown[it] }, remainingFolded))
@@ -752,22 +775,24 @@ internal fun configEntries(visible: List<FieldDefinition>, autoLayout: AutoLayou
 /** What dropping the dragged field on [target] would do, shown on the floating row while dragging. */
 internal fun dropHint(entries: List<ListEntry>, field: FieldDefinition, target: Int?, showRows: Boolean): String {
     val entry = target?.let(entries::getOrNull) ?: return ""
-    if (!showRows || !field.enabled) return "Move here"
+    if (!showRows) return "Move here"
     val boundary = entries.indexOfFirst { it is ListEntry.Divider }.let { if (it < 0) entries.size else it }
+    val ownRow = entries.take(boundary).filterIsInstance<ListEntry.Field>().firstOrNull { it.field.id == field.id }?.placement
     return when {
-        target >= boundary -> "End of dashboard"
+        target >= boundary -> if (ownRow != null) "Back to All fields" else ""
+        entry is ListEntry.Field && entry.field.id == field.id -> ""
         entry is ListEntry.EmptySlot -> "Slot ${entry.slot + 1}"
         entry is ListEntry.Field && entry.placement?.row != null -> "Swap"
-        entry is ListEntry.Field -> "Move here"
+        entry is ListEntry.Field -> if (ownRow?.row != null) "Swap" else "Park"
         entry is ListEntry.Header && entry.row != null -> "Add to this row"
-        entry is ListEntry.Header -> "Remaining gauges"
+        entry is ListEntry.Header -> "Park"
         else -> ""
     }
 }
 
 /** "Large gauges", "X-Large gauges", "Text row": what a row holds, instead of a row number. */
 private fun rowTitle(row: AutoRow, isRemaining: Boolean): String = when {
-    isRemaining -> "Remaining gauges"
+    isRemaining -> "Parked gauges"
     row.size == TileSize.TEXT -> "Text row"
     row.size == TileSize.LARGE -> "Large gauges"
     else -> "X-Large gauges"
@@ -794,8 +819,8 @@ private fun RowPreview(row: AutoRow, used: Int) {
 }
 
 /**
- * Header for one Android Auto row (or the remaining rows): what kind of row it is, a picture of its slots,
- * and, unfolded, its tile size and width. Tapping it folds the row; the handle drags the whole row.
+ * Header for one row (or Parked gauges): what kind of row it is, a picture of its slots,
+ * and, unfolded, its tile size and width (rows only). Tapping it folds the row; the handle drags the whole row.
  */
 @Composable
 private fun AutoRowHeader(
@@ -835,7 +860,7 @@ private fun AutoRowHeader(
                 Text(
                     when {
                         collapsed && members.isNotEmpty() -> members.joinToString(", ") { compactLabel(it) }
-                        isRemaining -> "${members.size} gauge(s), ${row.width} across, as many rows as needed"
+                        isRemaining -> "Not shown \u00B7 ${members.size} gauge(s) ready to drag into a row"
                         else -> "${members.size} of ${row.width} slots used"
                     },
                     style = typography.labelSmall,
@@ -844,9 +869,9 @@ private fun AutoRowHeader(
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Box(Modifier.padding(horizontal = 8.dp)) { RowPreview(row, if (isRemaining) minOf(members.size, row.width) else members.size) }
+            if (!isRemaining) Box(Modifier.padding(horizontal = 8.dp)) { RowPreview(row, members.size) }
         }
-        if (!collapsed) {
+        if (!collapsed && !isRemaining) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

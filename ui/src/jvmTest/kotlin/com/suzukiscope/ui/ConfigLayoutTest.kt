@@ -4,6 +4,7 @@ import com.suzukiscope.core.field.FieldRegistry
 import com.suzukiscope.core.layout.AutoLayoutConfig
 import com.suzukiscope.core.layout.AutoRow
 import com.suzukiscope.core.layout.TileSize
+import com.suzukiscope.core.layout.shownFields
 import com.suzukiscope.core.session.SimulatedLiveDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,9 +15,10 @@ import kotlin.test.assertTrue
 class ConfigLayoutTest {
     private val layout = AutoLayoutConfig(rows = listOf(AutoRow(TileSize.LARGE, 3), AutoRow(TileSize.LARGE, 3)), remaining = AutoRow(TileSize.EXTRA_LARGE, 4))
 
-    /** Oil and Water in row 1 (slots 0, 1), RPM in row 2 slot 0, the rest of the enabled defaults remaining. */
+    /** Oil and Water in row 1 (slots 0, 1), RPM in row 2 slot 0, the rest of the enabled defaults parked. */
     private fun model(): DashboardViewModel {
         val registry = FieldRegistry.withExampleDefaults()
+        registry.fields.forEach { registry.setAutoPlacement(it.id, null, null) }
         registry.setAutoPlacement("engine.oil_temp", 0, 0)
         registry.setAutoPlacement("engine.water_temp", 0, 1)
         registry.setAutoPlacement("engine.rpm", 1, 0)
@@ -79,5 +81,62 @@ class ConfigLayoutTest {
         vm.moveAutoRow(0, 1)
         assertEquals(1, vm.registry.get("engine.oil_temp")!!.autoRow)
         assertEquals(0, vm.registry.get("engine.rpm")!!.autoRow)
+    }
+
+    private fun placementOf(vm: DashboardViewModel, id: String) = vm.registry.get(id)!!.let { Triple(it.enabled, it.autoRow, it.autoSlot) }
+
+    @Test
+    fun onlyGaugesInARowAreOnTheDashboard() {
+        val vm = model()
+        assertEquals(setOf("engine.oil_temp", "engine.water_temp", "engine.rpm"), vm.dashboardFields().map { it.id }.toSet())
+        // Parked gauges (enabled, no row) are listed under the Parked header, not shown.
+        val parkedHeader = entries(vm).first { it is ListEntry.Header && it.row == null } as ListEntry.Header
+        assertTrue(parkedHeader.members.any { it.id == "engine.boost_pressure" })
+        assertTrue(vm.dashboardFields().none { it.id == "engine.boost_pressure" })
+    }
+
+    @Test
+    fun freshInstallDefaultsAreAllInRows() {
+        val registry = FieldRegistry.withExampleDefaults()
+        val enabled = registry.fields.filter { it.enabled }.map { it.id }
+        assertEquals(enabled, AutoLayoutConfig().shownFields(registry.fields).map { it.id })
+    }
+
+    @Test
+    fun crossStepsBackFromRowToParkedToAllFields() {
+        val vm = model()
+        vm.stepFieldOff("engine.rpm")
+        assertEquals(Triple(true, null, null), placementOf(vm, "engine.rpm"))
+        vm.stepFieldOff("engine.rpm")
+        assertEquals(false, placementOf(vm, "engine.rpm").first)
+    }
+
+    @Test
+    fun draggingFromAllFieldsOntoARowGaugeParksTheOneItReplaces() {
+        val vm = model()
+        val list = entries(vm)
+        val gear = vm.registry.get("engine.gear")!!
+        assertEquals(false, gear.enabled)
+        val oilIndex = list.indexOfFirst { it.key == "engine.oil_temp" }
+        assertEquals("Swap", dropHint(list, gear, oilIndex, showRows = true))
+        dropIntoRow(list, gear, oilIndex, vm.autoLayout.value, vm)
+        assertEquals(Triple(true, 0, 0), placementOf(vm, "engine.gear"))
+        assertEquals(Triple(true, null, null), placementOf(vm, "engine.oil_temp"))
+    }
+
+    @Test
+    fun droppingOnParkedOrAllFieldsMovesItThere() {
+        val vm = model()
+        var list = entries(vm)
+        val rpm = vm.registry.get("engine.rpm")!!
+        val parkedHeader = list.indexOfFirst { it.key == "row:null" }
+        assertEquals("Park", dropHint(list, rpm, parkedHeader, showRows = true))
+        dropIntoRow(list, rpm, parkedHeader, vm.autoLayout.value, vm)
+        assertEquals(Triple(true, null, null), placementOf(vm, "engine.rpm"))
+        list = entries(vm)
+        val allFields = list.indexOfFirst { it is ListEntry.Divider } + 1
+        assertEquals("Back to All fields", dropHint(list, vm.registry.get("engine.rpm")!!, allFields, showRows = true))
+        dropIntoRow(list, vm.registry.get("engine.rpm")!!, allFields, vm.autoLayout.value, vm)
+        assertEquals(false, placementOf(vm, "engine.rpm").first)
     }
 }

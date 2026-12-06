@@ -188,7 +188,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun buildTemplate(): Template {
-        val fields = AppState.dashboardViewModel.fields.value.filter { it.enabled }
+        // Only gauges in a row are on the dashboard; parked ones aren't shown.
+        val fields = AppState.dashboardViewModel.dashboardFields()
         if (graphFieldId != null && fields.none { it.id == graphFieldId }) {
             graphFieldId = null
             graphBackCallback.isEnabled = false

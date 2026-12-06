@@ -1,5 +1,6 @@
 package com.suzukiscope.ui
 
+import com.suzukiscope.core.layout.shownFields
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -144,7 +145,8 @@ fun DashboardScreen(
                 viewModel::setVehicleFriendlyName,
             )
         }
-        val enabledFields = fields.filter { it.enabled }
+        // Only gauges in a row are on the dashboard; parked ones aren't shown.
+        val enabledFields = autoLayout.shownFields(fields)
         if (showGraphs) {
             val history by viewModel.history.collectAsState()
             LazyColumn(Modifier.fillMaxSize()) {

@@ -75,4 +75,20 @@ class AutoLayoutTest {
         assertEquals(listOf(1, 2, 0), moveRowMapping(3, from = 2, to = 0))
         assertEquals(listOf(0, 1, 2), moveRowMapping(3, from = 1, to = 1))
     }
+
+    @Test
+    fun onlyEnabledFieldsHoldingARowSlotAreShown() {
+        val base = com.suzukiscope.core.field.FieldRegistry.withExampleDefaults().fields.first()
+        fun field(id: String, row: Int?, slot: Int? = null, enabled: Boolean = true) =
+            base.copy(id = id, autoRow = row, autoSlot = slot, enabled = enabled)
+        val narrow = AutoLayoutConfig(rows = listOf(AutoRow(TileSize.LARGE, 1)))
+        val fields = listOf(
+            field("inRow", 0, 0),
+            field("parked", null),
+            field("off", 0, enabled = false),
+            field("doesNotFit", 0),
+            field("rowGone", 3),
+        )
+        assertEquals(listOf("inRow"), narrow.shownFields(fields).map { it.id })
+    }
 }
