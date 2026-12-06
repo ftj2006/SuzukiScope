@@ -2,6 +2,11 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.40-alpha (105)
+- Phone: with test data chosen, Connect just stops and starts the test data
+- Graph button now shows a chart icon
+- Vehicle section no longer lists engine starts and the latest stored fault
+
 ## 1.6.39-alpha (104)
 - Android Auto: the text row is now a slim title line above the gauge row below it
 - Saved short names now show on the phone gauges too
