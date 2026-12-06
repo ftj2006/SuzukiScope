@@ -747,7 +747,21 @@ object AppState {
             (config.lockedSsid?.let { " on '$it'" } ?: "")
     }
 
-    suspend fun toggleConnection() {
+    /**
+     * The connect button. With test data chosen, the phone ([fallbackToHardware] false) just stops and
+     * starts the test data; Android Auto has no device picker, so its button falls back to the last real
+     * adapter instead.
+     */
+    suspend fun toggleConnection(fallbackToHardware: Boolean = true) {
+        if (!fallbackToHardware && simulatedDataSelected && !dashboardViewModel.isUsingHardwareSource() && !isConnecting()) {
+            if (dashboardViewModel.isTestDataActive()) {
+                dashboardViewModel.stopTestData()
+                _connectionStatus.value = "Test data stopped"
+            } else {
+                useSimulated()
+            }
+            return
+        }
         if (isConnecting()) {
             cancelConnect()
             return

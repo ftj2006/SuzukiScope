@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
                         connectionBar = {
                             ConnectionBar(
                                 status = connectionStatus,
-                                onToggleConnection = { AppState.launchAction { AppState.toggleConnection() } },
+                                onToggleConnection = { AppState.launchAction { AppState.toggleConnection(fallbackToHardware = false) } },
                                 onViewLogs = { connectionLogsOpen = true },
                                 onSelectWifi = {
                                     AppState.selectWifi()

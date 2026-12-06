@@ -26,7 +26,8 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -82,7 +83,7 @@ fun DashboardScreen(
             ) {
             IconButton(onClick = { showGraphs = !showGraphs }) {
                 Icon(
-                    if (showGraphs) Icons.Outlined.Dashboard else Icons.Outlined.History,
+                    if (showGraphs) Icons.Outlined.Speed else Icons.AutoMirrored.Outlined.ShowChart,
                     contentDescription = if (showGraphs) "Show gauges" else "Show graphs",
                 )
             }
@@ -253,13 +254,6 @@ private fun VehicleRow(
             } else {
                 Text("VIN unavailable", style = style)
             }
-            summary.engineStarts?.let { Text("Engine starts: %,d".format(it), style = style) }
-            Text(
-                "Latest stored fault: " + (summary.latestFault?.let { f ->
-                    f.code + (f.odometerKm?.let { " at %,d km".format(it) } ?: "")
-                } ?: "none"),
-                style = style,
-            )
         }
     }
     if (nameDialogOpen) {
