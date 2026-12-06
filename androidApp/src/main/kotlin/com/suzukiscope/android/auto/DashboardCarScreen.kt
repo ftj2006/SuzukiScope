@@ -301,21 +301,31 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 // Rows and tile sizes come from the Config tab; each row is its own section, padded to its full width.
                 val builder = SectionedItemTemplate.Builder()
                     .setScrollStatePersistenceStrategy(SectionedItemTemplate.SCROLL_STATE_PRESERVE_INDEX)
+                // Without chips, a text row is the small title line of the gauge row below it: one full-width
+                // line with every entry ("Fuel: 40% · Speed: 0 km/h · …"), the thinnest text the host draws.
+                var pendingTitle: String? = null
                 for (row in autoLayout.arrange(fields.map { Placement(it.autoRow, it.autoSlot) })) {
                     if (row.size == TileSize.TEXT) {
-                        // Chips where the host supports them, otherwise one text line.
+                        pendingTitle?.let { builder.addSection(textLineSection(it)) }
+                        pendingTitle = null
                         val rowFields = row.slots.filterNotNull().map { fields[it] }
-                        builder.addSection(textChipSection(rowFields, values) ?: textPillSection(rowFields, values))
+                        val chips = textChipSection(rowFields, values)
+                        if (chips != null) builder.addSection(chips) else pendingTitle = textLine(rowFields, values)
                         continue
                     }
+                    val title = pendingTitle
+                    pendingTitle = null
                     builder.addSection(
                         GridSection.Builder()
+                            .apply { if (title != null) setTitle(title) }
                             .setItemSize(row.size.gridItemSize())
-                            .setItemImageShape(if (row.size == TileSize.TEXT) GridSection.ITEM_IMAGE_SHAPE_UNSET else GridSection.ITEM_IMAGE_SHAPE_CIRCLE)
+                            .setItemImageShape(GridSection.ITEM_IMAGE_SHAPE_CIRCLE)
                             .setItems(row.slots.map { slot -> if (slot == null) blankItem() else gaugeItems[slot] })
                             .build(),
                     )
                 }
+                // A text row with no gauge row below it keeps its own line.
+                pendingTitle?.let { builder.addSection(textLineSection(it)) }
                 fabs.forEach { builder.addAction(it) }
                 return builder.build()
             }
@@ -351,7 +361,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             .build()
     }
 
-    // Set once chips fail to build on this head unit; the text row then uses drawn pill tiles.
+    // Set once chips fail to build on this head unit; the text row then uses a title line.
     private var textChipsFailed = false
 
     private fun textEntries(
@@ -362,42 +372,19 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         field to com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
     }
 
-    /**
-     * The text row on hosts without chips: each entry drawn as a pill in a small tile, with no host
-     * caption, so the row is a strip of tiles rather than a host text line. Tap one for its graph.
-     */
-    private fun textPillSection(
-        rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
-        values: Map<String, Double>,
-    ): androidx.car.app.model.Section<*> =
-        GridSection.Builder()
-            .setItemSize(GridSection.ITEM_SIZE_SMALL)
-            .setItemImageShape(GridSection.ITEM_IMAGE_SHAPE_UNSET)
-            .setItems(
-                rowFields.map { field ->
-                    GridItem.Builder()
-                        .setImage(
-                            GaugeIcon.textPill(
-                                com.suzukiscope.ui.compactLabel(field),
-                                com.suzukiscope.ui.chipValue(
-                                    field.unit,
-                                    values[field.id],
-                                    field.decimals,
-                                    available = field.derivedMetric == null || field.id in values,
-                                ),
-                            ),
-                            GridItem.IMAGE_TYPE_LARGE,
-                        )
-                        .setOnClickListener { showGraph(if (graphFieldId == field.id) null else field.id) }
-                        .build()
-                },
-            )
+    /** "Fuel: 40% · Speed: 0 km/h · …" for hosts without chips. */
+    private fun textLine(rowFields: List<com.suzukiscope.core.field.FieldDefinition>, values: Map<String, Double>): String =
+        textEntries(rowFields, values).joinToString("  \u00B7  ") { it.second }
+
+    private fun textLineSection(text: String): androidx.car.app.model.Section<*> =
+        androidx.car.app.model.RowSection.Builder()
+            .addItem(androidx.car.app.model.Row.Builder().setTitle(text).build())
             .build()
 
     /**
      * The text row as one chip per field ("Gear: 5"), sized by the host to their text. Chips need Car API 9
      * and are experimental in this car-app version; returns null on older hosts or if a chip fails to build,
-     * and the row is then drawn as pill tiles instead.
+     * and the row then becomes the title line of the gauge row below.
      */
     @androidx.annotation.OptIn(androidx.car.app.annotations.ExperimentalCarApi::class)
     private fun textChipSection(
@@ -418,7 +405,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 .build()
         } catch (e: Exception) {
             textChipsFailed = true
-            com.suzukiscope.android.AutoCrashLog.append("Android Auto text-row chips failed; using drawn pills", e)
+            com.suzukiscope.android.AutoCrashLog.append("Android Auto text-row chips failed; using a title line", e)
             null
         }
     }

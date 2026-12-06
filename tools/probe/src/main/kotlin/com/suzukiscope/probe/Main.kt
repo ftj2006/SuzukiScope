@@ -20,6 +20,10 @@ Table reads go through core's ReadOnlyServices (21, 22, 1A). Commands marked WRI
 
 First start the Windows bridge (see tools/probe/README.md), then in WSL:
 
+  probe check
+      Run this first: confirms the bridge, the adapter and the car answer (adapter id, battery
+      voltage, VIN). Exits non-zero if any of them is missing.
+
   probe ident [--modules BCM,IPC,...]
       Read each module's identification (1A 80-9F).
 
@@ -48,7 +52,7 @@ First start the Windows bridge (see tools/probe/README.md), then in WSL:
       injtest.csv; skips any attempt while the car is moving. --session requests 10 <xx> before each attempt.
       --every retries until accepted (e.g. from a cold start); q + Enter or probe-out/stop ends it.
 
-  probe sessions [--modules IPC]
+  probe sessions [--modules IPC] [--from F2]
       Tries every diagnostic session 10 01-10 FF except programming (02, 85) and, in each accepted one, the bare
       write-type services (3B, 30, 2E, 31) and a seed request. Nothing is written. Defaults to the cluster (IPC).
 
@@ -84,7 +88,7 @@ fun main(args: Array<String>) {
         return
     }
     val plan = try {
-        if (options.command in setOf("sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
+        if (options.command in setOf("sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
     } catch (e: IllegalArgumentException) {
         System.err.println("probe: ${e.message}")
         exitProcess(2)
@@ -121,6 +125,17 @@ fun main(args: Array<String>) {
             println("Connected. VIN: ${source.vin ?: "not read (is the ignition on?)"}")
             val reader = LiveModuleReader(source)
             when (options.command) {
+                "check" -> {
+                    val adapter = source.client.sendCommand("ATI", 2000).replace("\r", " ").replace(">", "").trim()
+                    val volts = source.client.sendCommand("ATRV", 2000).replace("\r", " ").replace(">", "").trim()
+                    println("Adapter: $adapter")
+                    println("Battery: $volts")
+                    if (source.vin == null) {
+                        println("Car: no VIN reply. Is the ignition on?")
+                        throw IOException("the car did not answer")
+                    }
+                    println("Car: answering. Ready for the other commands.")
+                }
                 "locktest" -> lockTest(source, runDir)
                 "enginetest" -> engineTest(source, runDir)
                 "services" -> services(source, options.modules, runDir)
@@ -135,7 +150,7 @@ fun main(args: Array<String>) {
                         stop = stop,
                     )
                 }
-                "sessions" -> sessions(source, options.modules, runDir)
+                "sessions" -> sessions(source, options.modules, runDir, from = options.fromSession)
                 "ident" -> identify(source, options.modules, runDir)
                 "sweep" -> Sweep(reader, options.out, runDir).run(options.modules)
                 "watch" -> runWatch(reader, plan, options, runDir)

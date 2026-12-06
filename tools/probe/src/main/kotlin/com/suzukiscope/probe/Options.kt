@@ -21,9 +21,11 @@ data class Options(
     val cylinders: List<Int> = listOf(1),
     val session: String? = null,
     val everySeconds: Int? = null,
+    /** sessions: first sub-function to try, e.g. F2 to resume after a session the module couldn't leave. */
+    val fromSession: Int = 0x01,
 ) {
     companion object {
-        private val COMMANDS = setOf("ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "help")
+        private val COMMANDS = setOf("ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "help")
 
         fun parse(args: List<String>): Options {
             val command = args.firstOrNull() ?: return Options("help")
@@ -53,6 +55,8 @@ data class Options(
                             require(sub !in SKIPPED_SESSIONS) { "--session $it is a programming session; not allowed" }
                         }
                     })
+                    "--from" -> options = options.copy(fromSession = value(arg).toIntOrNull(16)?.takeIf { it in 0x01..0xFF }
+                        ?: throw IllegalArgumentException("--from takes a hex session, e.g. F2"))
                     "--every" -> options = options.copy(everySeconds = number(arg, value(arg), 5..3_600))
                     else -> throw IllegalArgumentException("unknown option '$arg'")
                 }
@@ -62,7 +66,7 @@ data class Options(
                 options = options.copy(modules = parseModules("IPC"))
             }
             if (options.modules.isEmpty()) {
-                require(command == "sweep" || command == "ident" || command == "locktest" || command == "enginetest" || command == "services" || command == "keytest" || command == "enginescan" || command == "injtest" || command == "listen" || command == "help") { "$command needs --modules, e.g. --modules BCM" }
+                require(command == "sweep" || command == "ident" || command == "locktest" || command == "enginetest" || command == "services" || command == "keytest" || command == "enginescan" || command == "injtest" || command == "listen" || command == "check" || command == "help") { "$command needs --modules, e.g. --modules BCM" }
                 options = options.copy(modules = KnownModules.ALL)
             }
             return options

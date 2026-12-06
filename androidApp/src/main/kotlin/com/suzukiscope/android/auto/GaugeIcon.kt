@@ -240,50 +240,6 @@ object GaugeIcon {
     }
 
     /**
-     * One text-row entry drawn as a pill filling a small grid tile: short name above, value below,
-     * so the row needs no host caption under the tile. [valueText] already carries its unit.
-     */
-    fun textPill(label: String, valueText: String): CarIcon {
-        val size = 256
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val top = size * 0.16f
-        val bottom = size * 0.84f
-        canvas.drawRoundRect(
-            RectF(size * 0.02f, top, size * 0.98f, bottom),
-            size * 0.2f, size * 0.2f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255) },
-        )
-        val maxWidth = size * 0.88f
-        fun fitted(paint: Paint, text: String): Paint {
-            val width = paint.measureText(text)
-            if (width > maxWidth) paint.textSize *= maxWidth / width
-            return paint
-        }
-        val labelPaint = fitted(
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(230, 220, 220, 220)
-                textAlign = Paint.Align.CENTER
-                textSize = size * 0.17f
-            },
-            label,
-        )
-        val valuePaint = fitted(
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                fontFeatureSettings = "tnum"
-                textSize = size * 0.24f
-            },
-            valueText,
-        )
-        canvas.drawText(label, size / 2f, size * 0.42f, labelPaint)
-        canvas.drawText(valueText, size / 2f, size * 0.72f, valuePaint)
-        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
-    }
-
-    /**
      * One text size per gauge, sized for the widest number it can show (its scale ends, with sign),
      * so the value doesn't jump between sizes as it gains or loses a digit or a minus sign.
      */

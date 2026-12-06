@@ -17,7 +17,7 @@ WSL can't open Windows COM ports, so a small PowerShell bridge relays the port t
 1. **JDK 21 in WSL**: `sudo apt install openjdk-21-jdk-headless`.
 2. **Pair the vLinker with Windows**: ignition on, Windows Settings > Bluetooth & devices > Add device.
    Then find its COM port: Settings > Bluetooth & devices > More Bluetooth settings > COM Ports,
-   the **Outgoing** port for the vLinker. (COM4 is the Galaxy Buds.)
+   the **Outgoing** port for the vLinker (COM4 on this laptop; COM3 is an incoming port, not the adapter).
 
 ## Each session
 
@@ -25,22 +25,33 @@ WSL can't open Windows COM ports, so a small PowerShell bridge relays the port t
 2. In one WSL terminal, from the repo root, start the bridge (it runs Windows PowerShell via interop):
 
    ```bash
-   tools/probe/bridge.sh COM5
+   tools/probe/bridge.sh
    ```
 
-   Leave it running; Ctrl+C stops it. The phone app must not be connected to the adapter at the same
-   time. To list Windows COM ports: `powershell.exe -NoProfile -Command "[System.IO.Ports.SerialPort]::GetPortNames()"`.
-3. In a second WSL terminal, from the repo root: `tools/probe/probe.sh <command>` (builds on first use).
+   It first prints which COM port it found for the paired vLinker (`Adapter: vLinker FD-Android (...) on COM4.`),
+   then `COM4 open.` and `Listening on 127.0.0.1:35000`. Check the port is the vLinker before going on; pass
+   it explicitly (`bridge.sh COM4`) to override. Leave it running; Ctrl+C stops it. The phone app must not be
+   connected to the adapter at the same time.
+3. **Confirm the connection before anything else**, in a second WSL terminal from the repo root:
+
+   ```bash
+   tools/probe/probe.sh check
+   ```
+
+   It must print the adapter id, the battery voltage and `Car: answering`. If it says the bridge can't be
+   reached or there's no VIN, fix that first (wrong port, adapter asleep, ignition off).
+4. Then `tools/probe/probe.sh <command>` (builds on first use).
 
 ## Commands
 
 | Command | What it does |
 |---|---|
+| `check` | Run first: confirms the bridge, the adapter (`ATI`, `ATRV`) and the car (VIN) all answer. Exits non-zero otherwise. |
 | `ident [--modules BCM,IPC]` | Reads `1A 80`-`1A 9F` (part and software numbers) into `ident.txt`. |
 | `listen [--seconds 300] [--filter 300/700]` | Passive capture of every CAN frame the adapter sees (silent monitor, nothing sent to modules) into `bus.log`; `touch probe-out/stop` ends it. Over Bluetooth the full bus overflows the adapter, so the capture restarts itself after 1.5 s of silence (`RESTART` lines); `--filter ID/MASK` keeps only matching IDs. |
 | `locktest` | **Writes to the car:** sends SZ Viewer's all-door-lock command to the BCM once, then releases it. Park first, key on you. |
 | `services [--modules BCM,IPC,7E0]` | Which diagnostic services each module accepts: bare service bytes (no data), seed requests (no keys), non-programming sessions including `10 01`/`10 03`. Writes nothing. |
-| `sessions [--modules IPC]` | Tries every session `10 01`-`10 FF` except programming (`02`, `85`); inside each accepted one, sends bare `3B`, `30`, `2E`, `31` and a seed request. Writes nothing. Stops if the module stops answering afterwards (cycle the ignition). |
+| `sessions [--modules IPC] [--from F2]` | Tries every session `10 01`-`10 FF` (or from `--from`) except programming (`02`, `85`); inside each accepted one, sends bare `3B`, `30`, `2E`, `31` and a seed request. Writes nothing. Stops if the module stops answering afterwards, or won't leave a session (cycle the ignition, then resume with `--from`). |
 | `injtest [--cyl 1[,2,3,4]] [--session none\|03\|92] [--every 30 --seconds 1800]` | **Writes to the engine ECU:** Disable Injector (`30 0B 07 <mask> <mask> 00 00`), held 1 s if accepted, always released. Reads `21 00` before each attempt and logs RPM, coolant, oil temp, speed, load, throttle, battery, brake/clutch bits with the reply to `injtest.csv`. Never sends while the car is moving. `--every` retries until accepted; `q` + Enter or `touch probe-out/stop` ends it. Pass `--seconds` with `--every` (default limit 120 s). |
 | `sweep [--modules BCM,IPC]` | Tries `21 00` to `21 FF` on each module (default: all five known modules), saves the answering tables to `probe-out/tables-<id>.txt` and dumps each table once. Run this first. |
 | `watch --modules BCM,IPC [--seconds 300] [--tables 00,08]` | Reads the tables in a loop into `watch.csv`. Type what you're doing + Enter to drop a marker; `q` + Enter, or `touch probe-out/stop`, ends the run early (`--seconds` is the upper limit). The report lists every byte that changed (busy = counters, sensors, flashing lamps) and which bytes changed within 3 s of each marker. |
@@ -78,6 +89,12 @@ charger, phone app disconnected. Injector cut sends no fuel, so it's safe for th
 4. Warm, held at about 1,500 rpm: `injtest` again.
 5. Once accepted: `injtest --cyl 1,2,3,4` for a power-balance pass (listen for an even stumble per cylinder).
 
+Steps 1 and a full session sweep done 6 Dec 2026 (ignition on, engine off): the ECU accepts **no** session
+sub-function at all (`10 01`-`10 FF` except `02`/`85` all `7F 10 12`), offers only seed level `27 01`,
+answers `30` bare with `12` (usable, wrong format) in the default session and `3B`/`34` with `80`. So
+`--session 03/92` can't help; the remaining variables are engine state (step 2 cold start through warm-up,
+step 4 at 1,500 rpm) and the exact `30 0B` parameter bytes.
+
 ## Oil-service reminder (instrument cluster 0x274)
 
 The cluster's `3B` (write by local id) replies `7F 3B 80`: it exists but not in the default session. It
@@ -89,4 +106,11 @@ also offers a `27 01` seed. Ignition on, engine off.
    cluster itself (owner's manual), or across days. Candidate already seen: `21 01` offset 2 and `21 02`
    offset 14 both went `99` -> `97` between 4 and 5 Dec (more likely fuel level; unconfirmed).
 3. Any real write (even writing back unchanged bytes) needs Paul's go-ahead for that exact command first.
+
+Result of step 1 (6 Dec 2026, ignition on, engine off): the cluster accepts only sessions `F1` and `F2`
+(after a "response pending"); every other sub-function from `01` to `FF` (except the skipped `02`/`85`)
+is refused as unsupported. In both `3B` stays `7F 3B 80`, `30` changes from `12` to `80`, `2E`/`31` are
+unsupported and `27 01` still returns a seed. The cluster won't leave `F1`/`F2` on `10 81`/`10 01`; it
+drops back to default on its own about 20 s after the last request (no ignition cycle needed). So no
+non-programming session opens `3B`; reading the reminder (step 2) is the next useful step.
 

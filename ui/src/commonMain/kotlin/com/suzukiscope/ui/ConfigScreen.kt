@@ -658,12 +658,12 @@ private fun FieldSettingsDialog(
                         value = shortNameText,
                         onValueChange = { shortNameText = it.take(16) },
                         label = { Text("Short name") },
-                        placeholder = { Text(chipLabel(field.label)) },
+                        placeholder = { Text("Default: ${chipLabel(field.label)}") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Used on text chips and Android Auto gauges. Leave blank for \"${chipLabel(field.label)}\".",
+                        "Replaces the full name on gauges, text chips and Android Auto. Leave blank for \"${chipLabel(field.label)}\".",
                         style = typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )

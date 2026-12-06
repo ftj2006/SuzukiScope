@@ -195,4 +195,12 @@ class ProbeTest {
         val (sent, _) = injtestRun(speed = 12, disableReply = "700B07")
         assertEquals(listOf("2100"), sent)
     }
+
+    @Test
+    fun responsePendingIsSkippedForTheRealAnswer() {
+        kotlin.test.assertEquals("POSITIVE", bareMeaning("7F1078 50F1"))
+        kotlin.test.assertEquals("POSITIVE", bareMeaning("7F107850F1"))
+        kotlin.test.assertEquals("NRC 12 service usable here (wrong format only)", bareMeaning("7F3B78 7F3B12"))
+        kotlin.test.assertEquals("no reply", bareMeaning("7F1078"))
+    }
 }

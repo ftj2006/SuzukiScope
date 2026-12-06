@@ -261,10 +261,11 @@ class DashboardViewModel(
             // Boost gauge keeps its title in vacuum; the dial itself shows vacuum (blue, left of the 0 mark).
             field.id == "engine.power_reduction" && heldAgeSeconds != null -> if (compact) "Held ${heldAgeSeconds}s" else "${field.label} (held ${heldAgeSeconds}s)"
             field.decode.gearRatios != null -> {
-                val name = if (compact) field.shortName?.takeIf { it.isNotBlank() } ?: field.label else field.label
+                val name = field.shortName?.takeIf { it.isNotBlank() } ?: field.label
                 _transmission.value?.let { "$name ${it.tag}" } ?: name
             }
-            compact && !field.shortName.isNullOrBlank() -> field.shortName!!
+            // The user's short name replaces the full label everywhere it's set.
+            !field.shortName.isNullOrBlank() -> field.shortName!!
             else -> field.label
         }
     // Without a VIN nothing is learned or compared, so another car's reference is never applied.
