@@ -142,6 +142,9 @@ def preflight() -> dict[str, object]:
         fail("Uncommitted version changes are not a prepared release; inspect them manually")
 
     status = git("status", "--short", "--untracked-files=all")
+    next_name, next_code = (current_name, current_code) if pending else next_version(current_name, current_code)
+    if git("tag", "--list", release_tag(next_name, next_code)):
+        fail(f"Tag {release_tag(next_name, next_code)} already exists")
     if pending and not NOTES_FILE.read_text(encoding="utf-8").strip():
         fail("Prepared release has empty Play release notes")
 
@@ -154,6 +157,25 @@ def preflight() -> dict[str, object]:
         "java_env": java_env,
         "gradle_proxy_args": gradle_proxy_args,
     }
+
+
+def release_tag(name: str, code: int) -> str:
+    """Git tag for a release, e.g. v1.6.45-alpha-build110 (same pattern as the earlier v1.5.29-build13 tags)."""
+    return f"v{name}-build{code}"
+
+
+def commit_and_tag(name: str, code: int, push: bool) -> str:
+    """Commits everything in the working tree as the release, tags it, and pushes main and the tag."""
+    tag = release_tag(name, code)
+    notes = NOTES_FILE.read_text(encoding="utf-8").strip()
+    git("add", "-A")
+    git("commit", "-q", "-m", f"Release {name} ({code}) to internal track", "-m", notes)
+    commit = git("rev-parse", "--short", "HEAD")
+    git("tag", "-a", tag, "-m", f"{name} ({code}) on the Play internal track")
+    if push:
+        git("push", "-q", "origin", "main")
+        git("push", "-q", "origin", tag)
+    return commit
 
 
 def collect_notes() -> list[str]:
@@ -208,6 +230,12 @@ def main() -> int:
     parser.add_argument(
         "--dry-run", action="store_true", help="run read-only preflight and show the release plan"
     )
+    parser.add_argument(
+        "--no-commit", action="store_true", help="leave the release uncommitted (no commit, tag or push)"
+    )
+    parser.add_argument(
+        "--no-push", action="store_true", help="commit and tag locally but don't push"
+    )
     args = parser.parse_args()
 
     info = preflight()
@@ -228,7 +256,14 @@ def main() -> int:
         print(status)
     else:
         print("Working tree is clean.")
-    print("Gradle tasks: :core:jvmTest, then :androidApp:publishReleaseBundle")
+    print("Gradle tasks: :core:jvmTest :ui:jvmTest, then :androidApp:publishReleaseBundle")
+    if args.no_commit:
+        print("Afterwards: nothing committed (--no-commit).")
+    else:
+        print(
+            f"Afterwards: commit everything, tag {release_tag(release_name, release_code)}"
+            + (" (not pushed)." if args.no_push else ", push main and the tag.")
+        )
     if info["gradle_proxy_args"]:
         print("Gradle HTTPS requests will use the configured HTTPS_PROXY.")
 
@@ -244,7 +279,7 @@ def main() -> int:
     else:
         print("\n".join(bullets))
     confirmation = f"PUBLISH {release_name} ({release_code})"
-    print("\nThis runs core tests and uploads to Google Play internal track.")
+    print("\nThis runs the core and UI tests, uploads to the Google Play internal track, then commits and tags.")
     print("Type exactly to continue: " + confirmation)
     try:
         answer = input("> ").strip()
@@ -259,7 +294,7 @@ def main() -> int:
     assert isinstance(env, dict)
     assert isinstance(proxy_args, list)
     run_gradle(
-        [":core:jvmTest", "--no-daemon", "--offline", "--console=plain"],
+        [":core:jvmTest", ":ui:jvmTest", "--no-daemon", "--offline", "--console=plain"],
         env,
         proxy_args,
     )
@@ -275,7 +310,18 @@ def main() -> int:
     if not bundles:
         fail("Gradle reported success, but no release bundle was found")
     print(f"Published {release_name} ({release_code}) to the internal track.")
-    print("Release metadata remains uncommitted; commit and push main after verifying the Play upload.")
+    if args.no_commit:
+        print("Release metadata remains uncommitted; commit and push main after verifying the Play upload.")
+        return 0
+    try:
+        commit = commit_and_tag(release_name, release_code, push=not args.no_push)
+    except ReleaseError as error:
+        # The upload already succeeded; only the git step needs finishing by hand.
+        print(f"Published, but the git step failed: {error}", file=sys.stderr)
+        print(f"Commit, tag {release_tag(release_name, release_code)} and push by hand.", file=sys.stderr)
+        return 1
+    pushed = "" if args.no_push else " and pushed"
+    print(f"Committed {commit}, tagged {release_tag(release_name, release_code)}{pushed}.")
     return 0
 
 

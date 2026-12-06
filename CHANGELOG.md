@@ -2,6 +2,13 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.45-alpha (110)
+- Diagnostics tab: scan all modules, code descriptions, per-module clear, scan history and share
+- Output tests grouped with live RPM/coolant; injector power-balance test (warm engine)
+- Configure fields: collapsible, draggable rows, smoother drag and swap, tag search
+- Graphs gain scales and limit lines; chips and AA text tiles coloured by limits
+- Fixes: Back on Output tests, tab kept on rotation, Material icons, Wi-Fi wording
+
 ## 1.6.44-alpha (109)
 - Phone gauges match the Android Auto tiles: field name inside the dial above the value, Peak circle on every dial
 

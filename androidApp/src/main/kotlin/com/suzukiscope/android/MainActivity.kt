@@ -189,6 +189,19 @@ class MainActivity : ComponentActivity() {
                         onCloseFullScreenGraph = { fullScreenGraphFieldId = null },
                         gaugesFullScreen = gaugesFullScreen,
                         onGaugesFullScreenChange = { gaugesFullScreen = it },
+                        backHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
+                        formatTime = { ms ->
+                            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
+                        },
+                        nowMs = { System.currentTimeMillis() },
+                        onShareText = { text ->
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "SuzukiScope fault scan")
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            startActivity(Intent.createChooser(send, "Share fault scan"))
+                        },
                         onLandscapeGraphChange = { landscape ->
                             if (landscape) {
                                 if (!landscapeGraphActive) orientationBeforeGraph = requestedOrientation

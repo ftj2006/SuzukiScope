@@ -136,7 +136,8 @@ a module reporting several DTCs is a multi-frame response just like the live-dat
 **Per-module, not global**: confirmed from the decompiled `DTCView`/`DTCSupport`/
 `ConnectedHelper` classes — clearing DTCs only ever targets whichever module/tab is
 currently selected (via that module's specific address), never a system-wide clear. This
-app's DTC screen matches that (module picker + scan, no "clear all").
+app matches that: the Diagnostics tab can scan every module in one go, but clears one module at
+a time (`14 FF 00` to that module's address), with no "clear all".
 
 ## 7. Transport defaults (not protocol per se, but Suzuki-app-specific)
 

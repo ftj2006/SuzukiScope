@@ -14,26 +14,32 @@ the full breakdown of what's different and why.
 
 ## Features
 
-- Configurable live-data gauges (Dashboard tab) — enable/disable, drag-to-reorder, set gauge
-  maximum + caution/warning thresholds per field, independent "display" vs "record" toggles
-- Gauge scales learnt from the vehicle across drives (they only ever widen the built-in
-  scale), session Peak markers, and grey gauges when their data stops updating
-- Wi-Fi and Bluetooth SPP ELM327 connection with automatic reconnect, and a connection log
-  (with phone Wi-Fi events and PERF timing) that can be shared from Config → Settings → bug icon
-- CSV export of logged sessions
-- DTC read (per module, with human-readable descriptions) — no "clear all", matches the
-  original app's per-module behaviour
-- Android Auto dashboard with configurable rows: each row X-Large or Large with its own
-  width, gauges dragged into row slots in the Config tab; Connect/Record buttons only shown
-  when useful
-- A full 588-field catalogue extracted from the original app's decompiled sources, loadable
-  in-app for advanced/exploratory use beyond the verified default gauge set
+- **Dashboard**: live gauges for the fields you pick, styled like analogue dials (numbered faces for
+  boost and the tachometer, amber/red zones from each field's warning and critical limits), with
+  per-drive Peak badges, grey gauges when data stops, text chips for compact values, a graphs view with
+  scales and limit lines, and a full-screen mode
+- **Configure fields**: the 588-field catalogue (all off until you enable one), searchable by name,
+  read tag (ENG1, BCM1...) or module; per-field short name, scale, warning/critical limits, update rate
+  and recording; tags show which fields share a read (amber = slower updates)
+- **Android Auto layout**: rows of X-Large, Large or Text tiles, set up in Configure fields by dragging
+  gauges into slots (drop on a gauge to swap) or whole rows into a new order; sections fold away
+- **Recording**: per-field recording to CSV, with a list to share or delete several files at once
+- **Diagnostics**: one-tap scan of every module that answers, with Suzuki descriptions for ~1,450 codes,
+  plain-English status, "new since the last scan", a scan history and a shareable text report;
+  per-module clear (one module at a time, as the factory tool does); the engine's stored fault history
+  with odometer readings
+- **Output tests** (engine): actuator tests (MI lamp, fans, fuel pumps, valves, VVT, injector cuts) behind
+  confirmations and engine-state checks, plus a cylinder power-balance test
+- **Android Auto**: the dashboard as pre-rendered tiles, plus an Actions screen (Connect, Record,
+  Clear codes)
+- Wi-Fi and Bluetooth ELM327 connection with automatic reconnect, and connection logs that can be shared
+  from Configure fields → Logs and tools
 
 ## Project structure
 
 - `core/` — protocol layer (KWP2000/CAN framing, ELM327 AT-command client, field
   request/decode definitions, DTC session, live-data polling) — plain Kotlin, JVM target
-- `ui/` — shared Compose Multiplatform UI (Dashboard/Config/DTC screens, gauges), consumed by
+- `ui/` — shared Compose Multiplatform UI (Dashboard/Configure fields/Diagnostics screens, gauges), consumed by
   both the phone app and Android Auto
 - `androidApp/` — the Android app itself (phone UI + Android Auto Car App Service),
   labelled/packaged as **SuzukiScope**
@@ -77,8 +83,8 @@ the full breakdown of what's different and why.
   that produced the field/DTC catalogue and reference doc from the CFR-decompiled sources.
 - [reference/original-release/](reference/original-release/) — the original vendor
   `sz-viewer.exe`/APK artifacts these were reverse-engineered from.
-- [reference/emulator-screenshots/](reference/emulator-screenshots/) — verification
-  screenshots from the Android emulator, taken throughout development.
+- [reference/emulator-screenshots/](reference/emulator-screenshots/) — emulator screenshots from
+  early development; they show the old UI.
 
 ## Building
 
@@ -89,13 +95,17 @@ the full breakdown of what's different and why.
 Requires `ANDROID_HOME` set and the Android SDK installed. Output APK:
 `androidApp/build/outputs/apk/debug/SuzukiScope-<version>-debug.apk`.
 
-Releases are built and published locally to the Play internal track (no CI); the steps are
-in [.github/copilot-instructions.md](.github/copilot-instructions.md).
+Tests: `./gradlew :core:jvmTest :ui:jvmTest`.
+
+Releases are built and published locally to the Play internal track (no CI) with
+`scripts/release_internal.py`, which also commits and tags each release; the steps are in
+[.github/copilot-instructions.md](.github/copilot-instructions.md).
 
 ## Status
 
-Field-tested on a CAN Suzuki with an iCarsoft Wi-Fi ELM327 and an Android Auto head unit
+Field-tested on a CAN Suzuki (2020 Swift Sport) with a Vgate vLinker FD+ (Bluetooth) and earlier an
+iCarsoft Wi-Fi ELM327, and an Android Auto head unit
 (see [reference/FIELD_NOTES.md](reference/FIELD_NOTES.md)). K-Line vehicles and other modules
 are still traced from decompiled sources and simulator-tested only — see the "What's still
 unverified" section of `SUZUKI_PROTOCOL_CUSTOMIZATIONS.md`, and share the connection log
-(Config → Settings → bug icon → Share) if anything doesn't behave as expected.
+(Configure fields → Logs and tools → View connection logs → Share) if anything doesn't behave as expected.

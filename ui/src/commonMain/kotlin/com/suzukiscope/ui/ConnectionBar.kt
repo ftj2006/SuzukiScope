@@ -10,6 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Power
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,7 +82,18 @@ fun ConnectionBar(
             Box(contentAlignment = Alignment.Center) {
                 FilledIconButton(onClick = onToggleConnection) {
                     // While connecting, the button cancels.
-                    Text(if (isBusy && indicator != null) "\u2715" else if (isConnected) "\u23F9" else "\uD83D\uDD0C")
+                    androidx.compose.material3.Icon(
+                        when {
+                            isBusy && indicator != null -> androidx.compose.material.icons.Icons.Filled.Close
+                            isConnected -> androidx.compose.material.icons.Icons.Filled.Stop
+                            else -> androidx.compose.material.icons.Icons.Filled.Power
+                        },
+                        contentDescription = when {
+                            isBusy && indicator != null -> "Cancel connecting"
+                            isConnected -> "Disconnect"
+                            else -> "Connect"
+                        },
+                    )
                 }
                 if (isBusy) {
                     CircularProgressIndicator(modifier = Modifier.size(40.dp), strokeWidth = 2.dp)
@@ -89,7 +103,7 @@ fun ConnectionBar(
                 androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Connection settings")
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("WiFi") }, onClick = { menuOpen = false; onSelectWifi() })
+                DropdownMenuItem(text = { Text("Wi-Fi") }, onClick = { menuOpen = false; onSelectWifi() })
                 DropdownMenuItem(text = { Text("Bluetooth") }, onClick = { menuOpen = false; onSelectBluetooth() })
                 if (showTestData) {
                     DropdownMenuItem(text = { Text("Test Data") }, onClick = { menuOpen = false; onUseSimulated() })
@@ -99,12 +113,12 @@ fun ConnectionBar(
                 }
                 if (onSaveWifiConfig != null) {
                     DropdownMenuItem(
-                        text = { Text("WiFi settings") },
+                        text = { Text("Wi-Fi settings") },
                         onClick = { menuOpen = false; wifiConfigOpen = true; onWifiConfigOpened() },
                     )
                 }
                 if (onOpenWifiSettings != null && onSaveWifiConfig == null) {
-                    DropdownMenuItem(text = { Text("WiFi settings") }, onClick = { menuOpen = false; onOpenWifiSettings() })
+                    DropdownMenuItem(text = { Text("Wi-Fi settings") }, onClick = { menuOpen = false; onOpenWifiSettings() })
                 }
                 if (onOpenBluetoothSettings != null) {
                     DropdownMenuItem(text = { Text("Bluetooth settings") }, onClick = { menuOpen = false; onOpenBluetoothSettings() })
@@ -176,7 +190,7 @@ fun ConnectionBar(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     if (onOpenWifiSettings != null) {
-                        TextButton(onClick = onOpenWifiSettings) { Text("Choose WiFi network") }
+                        TextButton(onClick = onOpenWifiSettings) { Text("Choose Wi-Fi network") }
                     }
                 }
             },

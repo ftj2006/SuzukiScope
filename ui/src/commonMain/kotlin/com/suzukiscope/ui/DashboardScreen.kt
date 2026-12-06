@@ -24,6 +24,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.drawText
 import androidx.compose.material.icons.outlined.Fullscreen
 
 /** Grid of gauges for all enabled fields, plus start/stop logging + export controls. */
@@ -108,11 +111,15 @@ fun DashboardScreen(
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text("\u23F9") // stop icon
+                    Icon(androidx.compose.material.icons.Icons.Filled.Stop, contentDescription = "Stop recording")
                 }
             } else {
                 IconButton(onClick = { viewModel.startLogging() }) {
-                    Text("\u23FA") // record icon
+                    Icon(
+                        androidx.compose.material.icons.Icons.Filled.FiberManualRecord,
+                        contentDescription = "Start recording",
+                        tint = Color(0xFFE53935),
+                    )
                 }
             }
             if (recordings != null) {
@@ -142,14 +149,35 @@ fun DashboardScreen(
             val history by viewModel.history.collectAsState()
             LazyColumn(Modifier.fillMaxSize()) {
                 columnItems(enabledFields, key = { it.id }) { field ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable { onOpenGraph(field.id) }) {
                         val unit = displayUnit(field.unit)
-                        Text(if (unit.isBlank()) field.label else "${field.label} ($unit)", style = MaterialTheme.typography.titleSmall)
+                        val current = values[field.id]
+                        val shown = field.derivedMetric == null || field.id in values
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (unit.isBlank()) field.label else "${field.label} ($unit)",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            // The latest reading, coloured by the field's limits like the dials.
+                            Text(
+                                chipValue(field.unit, current, field.decimals, shown),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                color = when (limitLevelOf(field, current, shown)) {
+                                    LimitLevel.CRITICAL -> Color(0xFFE53935)
+                                    LimitLevel.WARNING -> Color(0xFFFFB300)
+                                    null -> Color.Unspecified
+                                },
+                            )
+                        }
                         HistoryChart(
                             values = history[field.id].orEmpty(),
                             min = field.gaugeMin,
                             max = field.gaugeMax,
-                            modifier = Modifier.fillMaxWidth().height(64.dp).padding(top = 4.dp),
+                            decimals = field.decimals,
+                            warningThreshold = field.warningThreshold,
+                            criticalThreshold = field.criticalThreshold,
+                            modifier = Modifier.fillMaxWidth().height(80.dp).padding(top = 4.dp),
                         )
                     }
                 }
@@ -172,7 +200,8 @@ fun DashboardScreen(
                     item(key = "textChips", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                         TextChipRow(
                             textFields.map { field ->
-                                field.id to chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
+                                val shown = field.derivedMetric == null || field.id in values
+                                Triple(field.id, chipText(field, values[field.id], available = shown), limitLevelOf(field, values[field.id], shown))
                             },
                             onClick = onOpenGraph,
                         )
@@ -293,14 +322,14 @@ private fun VehicleRow(
 /** One line of compact chips ("Gear: 5"); scrolls sideways if it runs past the screen width. */
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun TextChipRow(chips: List<Pair<String, String>>, onClick: (String) -> Unit) {
+private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, onClick: (String) -> Unit) {
     // Wraps onto further lines rather than scrolling chips off the screen.
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        chips.forEach { (id, text) ->
+        chips.forEach { (id, text, level) ->
             androidx.compose.material3.Surface(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -310,6 +339,12 @@ private fun TextChipRow(chips: List<Pair<String, String>>, onClick: (String) -> 
                     text,
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                     maxLines = 1,
+                    // Amber and red from the field's own warning and critical limits, as on the dials.
+                    color = when (level) {
+                        LimitLevel.CRITICAL -> Color(0xFFE53935)
+                        LimitLevel.WARNING -> Color(0xFFFFB300)
+                        null -> Color.Unspecified
+                    },
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
@@ -317,16 +352,49 @@ private fun TextChipRow(chips: List<Pair<String, String>>, onClick: (String) -> 
     }
 }
 
+/** A field's recent readings with a labelled scale (max, middle, min), faint gridlines and its warning/critical lines. */
 @Composable
-private fun HistoryChart(values: List<Double>, min: Double, max: Double, modifier: Modifier = Modifier) {
+private fun HistoryChart(
+    values: List<Double>,
+    min: Double,
+    max: Double,
+    decimals: Int?,
+    warningThreshold: Double?,
+    criticalThreshold: Double?,
+    modifier: Modifier = Modifier,
+) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", color = Color(0xFFBDBDBD))
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    // Whole numbers drop their decimals on the scale (0, 50, 100), fractions keep theirs.
+    fun scaleText(v: Double) = if (kotlin.math.abs(v - Math.rint(v)) < 1e-6) Math.rint(v).toLong().toString() else formatValue(v, decimals ?: 1)
+    val marks = listOf(max, (min + max) / 2, min)
     Canvas(modifier) {
-        if (values.size < 2) return@Canvas
         val range = (max - min).takeIf { it > 0 } ?: 1.0
-        val stepX = size.width / (values.size - 1)
+        val layouts = marks.map { measurer.measure(scaleText(it), labelStyle) }
+        val gutter = layouts.maxOf { it.size.width } + 6.dp.toPx()
+        val top = layouts.first().size.height / 2f
+        val bottom = size.height - layouts.last().size.height / 2f
+        fun yFor(v: Double) = bottom - (((v - min) / range).coerceIn(0.0, 1.0) * (bottom - top)).toFloat()
+        marks.forEachIndexed { i, v ->
+            val y = yFor(v)
+            drawLine(gridColor, androidx.compose.ui.geometry.Offset(gutter, y), androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 1f)
+            val layout = layouts[i]
+            drawText(layout, topLeft = androidx.compose.ui.geometry.Offset(gutter - 6.dp.toPx() - layout.size.width, y - layout.size.height / 2f))
+        }
+        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+        warningThreshold?.takeIf { it in min..max }?.let {
+            drawLine(Color(0xFFFFB300).copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(gutter, yFor(it)), androidx.compose.ui.geometry.Offset(size.width, yFor(it)), strokeWidth = 2f, pathEffect = dash)
+        }
+        criticalThreshold?.takeIf { it in min..max }?.let {
+            drawLine(Color(0xFFE53935).copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(gutter, yFor(it)), androidx.compose.ui.geometry.Offset(size.width, yFor(it)), strokeWidth = 2f, pathEffect = dash)
+        }
+        if (values.size < 2) return@Canvas
+        val stepX = (size.width - gutter) / (values.size - 1)
         val path = Path()
         values.forEachIndexed { i, v ->
-            val x = i * stepX
-            val y = size.height - (((v - min) / range).coerceIn(0.0, 1.0) * size.height).toFloat()
+            val x = gutter + i * stepX
+            val y = yFor(v)
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path, color = Color(0xFF4FC3F7), style = Stroke(width = 4f))

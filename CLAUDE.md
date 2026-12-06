@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Modules:**
 - **core/** — JVM-only Kotlin library. Protocol layer: KWP2000/CAN framing, ELM327 AT-command client, field request/decode definitions (588-field catalogue), DTC session, live-data polling. No Android dependencies; testable offline.
-- **ui/** — Shared Compose Multiplatform UI (Dashboard/Config/DTC screens, gauges). Used by both phone app and Android Auto.
+- **ui/** — Shared Compose Multiplatform UI (Dashboard, Configure fields and Diagnostics screens, Output tests, gauges). Used by both phone app and Android Auto.
 - **androidApp/** — Android app itself (phone UI + Android Auto Car App Service), packaged as **SuzukiScope**. Handles: Android permissions, Bluetooth/Wi-Fi connections, background services, Android Auto integration.
 
 **Key architectural facts:**
@@ -24,16 +24,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Build and test
-./gradlew :core:jvmTest :androidApp:compileDebugKotlin --no-daemon --offline --console=plain
+./gradlew :core:jvmTest :ui:jvmTest :androidApp:compileDebugKotlin --no-daemon --offline --console=plain
 ./gradlew :core:jvmTest                      # Run core tests (VIN-gating covered by odometerRefreshReadsOnlyTable34AfterVinIsAvailable)
+./gradlew :ui:jvmTest                        # UI logic tests (dial ticks, tags, Config list/drag); no screen tests
 ./gradlew :androidApp:assembleDebug          # Build debug APK (outputs to androidApp/build/outputs/apk/debug/)
 
 # Release (read .github/copilot-instructions.md for full details)
 python3 scripts/release_internal.py --dry-run # Preflight check only
-python3 scripts/release_internal.py           # Full release (bumps version, runs tests, uploads to internal track after confirmation)
+python3 scripts/release_internal.py           # Full release (bumps version, runs tests, uploads to internal track after confirmation, commits, tags, pushes)
 ```
 
-The release script updates `CHANGELOG.md` and Play notes, runs core tests, then publishes. Test failure stops before Play is contacted. After successful upload, manually commit and push.
+The release script updates `CHANGELOG.md` and Play notes, runs the core and UI tests, then publishes. Test failure stops before Play is contacted. After a successful upload it commits, tags `v<name>-build<code>` and pushes (`--no-push` / `--no-commit` to hold back).
 
 ## Working Agreements with Paul
 

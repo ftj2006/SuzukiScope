@@ -77,6 +77,14 @@ fun chipValue(unit: String, value: Double?, decimals: Int?, available: Boolean =
     }
 }
 
+/** Which limit a field's reading is past, or null: the same warning/critical rule the dials use to colour their value. */
+fun limitLevelOf(field: com.suzukiscope.core.field.FieldDefinition, value: Double?, available: Boolean = true): LimitLevel? = when {
+    value == null || !available -> null
+    field.criticalThreshold != null && value >= field.criticalThreshold!! -> LimitLevel.CRITICAL
+    field.warningThreshold != null && value >= field.warningThreshold!! -> LimitLevel.WARNING
+    else -> null
+}
+
 fun chipText(field: com.suzukiscope.core.field.FieldDefinition, value: Double?, available: Boolean = true): String =
     chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true)
 

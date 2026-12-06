@@ -83,3 +83,9 @@ fun AutoLayoutConfig.arrange(placements: List<Placement>): List<ArrangedRow> {
 /** Slot indices from the middle outwards, left before right (4 -> 1, 2, 0, 3). */
 fun middleOutOrder(columns: Int): List<Int> =
     (0 until columns).sortedWith(compareBy({ abs(2 * it - (columns - 1)) }, { it }))
+
+/** Where each of [count] rows ends up when the row at [from] is moved to [to]: element i is row i's new index. */
+fun moveRowMapping(count: Int, from: Int, to: Int): List<Int> {
+    val order = (0 until count).toMutableList().apply { add(to, removeAt(from)) }
+    return (0 until count).map { order.indexOf(it) }
+}

@@ -91,6 +91,16 @@ class DashboardViewModel(
     private val _testDataEnabled = MutableStateFlow(false)
     val testDataEnabled: StateFlow<Boolean> = _testDataEnabled.asStateFlow()
     var testDataSettingSink: ((Boolean) -> Unit)? = null
+
+    /** Folded sections on the Configure fields screen, as their list keys; on first use only the hidden-fields list is folded. */
+    private val _configFolds = MutableStateFlow(setOf("divider"))
+    val configFolds: StateFlow<Set<String>> = _configFolds.asStateFlow()
+    var configFoldsSink: ((Set<String>) -> Unit)? = null
+    fun setConfigFolds(folds: Set<String>) {
+        if (folds == _configFolds.value) return
+        _configFolds.value = folds
+        configFoldsSink?.invoke(folds)
+    }
     private val _rawRepliesEnabled = MutableStateFlow(false)
     val rawRepliesEnabled: StateFlow<Boolean> = _rawRepliesEnabled.asStateFlow()
     var rawRepliesSettingSink: ((Boolean) -> Unit)? = null
@@ -262,12 +272,11 @@ class DashboardViewModel(
             // Boost gauge keeps its title in vacuum; the dial itself shows vacuum (blue, left of the 0 mark).
             field.id == "engine.power_reduction" && heldAgeSeconds != null -> if (compact) "Held ${heldAgeSeconds}s" else "${field.label} (held ${heldAgeSeconds}s)"
             field.decode.gearRatios != null -> {
-                val name = field.shortName?.takeIf { it.isNotBlank() } ?: field.label
+                val name = compactLabel(field)
                 _transmission.value?.let { "$name ${it.tag}" } ?: name
             }
-            // The user's short name replaces the full label everywhere it's set.
-            !field.shortName.isNullOrBlank() -> field.shortName!!
-            else -> field.label
+            // The user's short name replaces the full label everywhere it's set; otherwise the default short name.
+            else -> compactLabel(field)
         }
     // Without a VIN nothing is learned or compared, so another car's reference is never applied.
     private val unidentifiedDetector = com.suzukiscope.core.session.PowerLimitDetector()
@@ -753,6 +762,20 @@ class DashboardViewModel(
      * Applies a drag in the dashboard field list: [order] is the enabled fields in their new
      * order, [placements] each one's Android Auto row and slot (null row = remaining rows).
      */
+    /** Moves an Android Auto row (with the gauges placed in it) from position [from] to [to]. */
+    fun moveAutoRow(from: Int, to: Int) {
+        val layout = _autoLayout.value
+        if (from !in layout.rows.indices || to !in layout.rows.indices || from == to) return
+        val mapping = com.suzukiscope.core.layout.moveRowMapping(layout.rows.size, from, to)
+        for (field in registry.fields) {
+            val row = field.autoRow ?: continue
+            if (row in layout.rows.indices) registry.setAutoPlacement(field.id, mapping[row], field.autoSlot)
+        }
+        _fields.value = registry.fields
+        persist()
+        setAutoLayout(layout.copy(rows = layout.rows.toMutableList().apply { add(to, removeAt(from)) }))
+    }
+
     fun arrangeDashboard(order: List<String>, placements: Map<String, com.suzukiscope.core.layout.Placement>) {
         for (id in order) placements[id]?.let { registry.setAutoPlacement(id, it.row, it.slot) }
         registry.reorder(order)

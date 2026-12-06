@@ -285,6 +285,17 @@ object AppState {
     }
 
     /** Loads the debug-logs and test-data settings (off unless the user turned them on) and saves every change. */
+    /** Restores which Configure-fields sections are folded (one key per line) and saves every change. */
+    fun initConfigFolds(file: File) {
+        if (file.exists()) {
+            runCatching { file.readLines().map(String::trim).filter(String::isNotEmpty).toSet() }
+                .onSuccess { dashboardViewModel.setConfigFolds(it) }
+        }
+        dashboardViewModel.configFoldsSink = { folds ->
+            runCatching { file.parentFile?.mkdirs(); file.writeText(folds.joinToString("\n")) }
+        }
+    }
+
     fun initDebugLogs(file: File, testDataFile: File, rawRepliesFile: File) {
         dashboardViewModel.debugLogsSettingSink = { enabled ->
             AutoCrashLog.setEnabled(enabled)
@@ -336,6 +347,17 @@ object AppState {
         if (wifiConfigFile != null) return
         wifiConfigFile = file
         _wifiConfig.value = WifiConfig.load(file)
+    }
+
+    /** Restores earlier whole-car fault scans and saves the list after each new scan. */
+    fun initScanHistory(file: File) {
+        if (file.exists()) {
+            runCatching { com.suzukiscope.core.dtc.DtcScanReport.listFromJson(file.readText()) }
+                .onSuccess { dtcViewModel.loadScanHistory(it) }
+        }
+        dtcViewModel.scanHistorySink = { reports ->
+            runCatching { file.parentFile?.mkdirs(); file.writeText(com.suzukiscope.core.dtc.DtcScanReport.listToJson(reports)) }
+        }
     }
 
     /** Loads previously-persisted unresponsive DTC module keys, if any. */
@@ -700,7 +722,7 @@ object AppState {
         if (config.lockedSsid != null) return
         val ssid = currentSsid() ?: return
         setWifiConfig(config.host, config.port, ssid)
-        notify("Locked to Wi-Fi '$ssid' \u2014 change under Wifi settings")
+        notify("Locked to Wi-Fi '$ssid' \u2014 change under Wi-Fi settings")
     }
 
     // --- Auto-reconnect ---
@@ -927,9 +949,9 @@ object AppState {
                         val previous = lastWifiSsid
                         lastWifiSsid = ssid
                         _connectionStatus.value = if (previous == null) {
-                            "Connected: WiFi $ssid"
+                            "Connected: Wi-Fi $ssid"
                         } else {
-                            "WiFi network changed: $previous -> $ssid"
+                            "Wi-Fi network changed: $previous -> $ssid"
                         }
                         if (previous != null) {
                             notify("Wi-Fi network changed: $previous \u2192 $ssid")
@@ -937,8 +959,8 @@ object AppState {
                         }
                     }
                     val unavailable = ssidUnavailableReason()
-                    if (ssid == null && unavailable != null && _connectionStatus.value.startsWith("Connected: WiFi")) {
-                        _connectionStatus.value = "Connected: WiFi ($unavailable)"
+                    if (ssid == null && unavailable != null && _connectionStatus.value.startsWith("Connected: Wi-Fi")) {
+                        _connectionStatus.value = "Connected: Wi-Fi ($unavailable)"
                     }
                 } else if (selectedTransport is WifiTransport && !locked.isNullOrBlank() && ssid != null && ssid != lastWarnedWrongSsid) {
                     // Not connected yet — let the driver know up front they're on the wrong
@@ -961,6 +983,6 @@ object AppState {
     private fun connectionStatusFor(transport: Transport): String {
         if (!transport.name.startsWith("wifi://")) return "Connected: ${transport.name}"
         val ssid = currentSsid()
-        return if (ssid != null) "Connected: WiFi $ssid" else "Connected: WiFi" + (ssidUnavailableReason()?.let { " ($it)" } ?: "")
+        return if (ssid != null) "Connected: Wi-Fi $ssid" else "Connected: Wi-Fi" + (ssidUnavailableReason()?.let { " ($it)" } ?: "")
     }
 }

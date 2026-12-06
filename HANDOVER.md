@@ -1,18 +1,29 @@
 # SuzukiScope handover
 
-State on 2026-12-04, written for continuing development on a new laptop; environment notes updated 2026-12-06 for WSL. It collects everything
+State on 2026-12-04, written for continuing development on a new laptop; environment notes updated 2026-12-06 for WSL; current state and open work refreshed 2026-12-06. It collects everything
 that previously lived only on the old machine (local notes, setup, secrets locations, open work).
 Release process details are in [.github/copilot-instructions.md](.github/copilot-instructions.md);
 history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
-- Latest release: **1.6.36-alpha (101)** on the Google Play **internal** track (see CHANGELOG.md for 96–101).
-- Version 95 adds the last-successful-interface Android Auto reconnect behaviour and test-data icon.
-- Version 95 reconnect UX: startup offers Retry / Stay disconnected; staying disconnected persists that choice. AA Connect uses the last successful hardware interface when test data is active; its icon shows `T` while test data is polling. The last Bluetooth address is retained separately and preselected in the picker.
+- Latest release: **1.6.44-alpha (109)** on the Google Play **internal** track (6 Dec 2026). The Play API
+  (read-only service-account check) showed 1.6.42-alpha (107) as `completed` on the internal track the same day.
+  See CHANGELOG.md for the history.
+- Next release, **1.6.45-alpha (110)**, is built locally but not published: Diagnostics tab (full scan of every
+  module with descriptions, scan history and shareable report, per-module clear), power-balance test, Config
+  list rework (collapsible rows, draggable row groups, swap on drop, auto-scroll), graph scales, Material icons,
+  Back/rotation fixes, tag search.
+- App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics**. Output tests (engine
+  actuator tests and the power-balance test) open from Diagnostics → Engine. Android Auto has the dashboard
+  plus an Actions screen (Connect, Record, Clear codes) behind the single "…" button.
 - Branch `main` is the only branch. Private repo: no Jira,
-  commit and push directly to `main`, Conventional Commit messages, UK English.
-- Core tests: run `./gradlew :core:jvmTest`; the VIN-gated `21 34` reader is covered by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`.
+  commit and push directly to `main`, Conventional Commit messages, UK English. The release script commits,
+  tags (`v<name>-build<code>`) and pushes each release itself.
+- Tests: `./gradlew :core:jvmTest :ui:jvmTest`. Core covers the protocol, decoders and layout (the VIN-gated
+  `21 34` reader by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`); `ui` covers presentation logic
+  (dial ticks, tags, limit colours, output groups, the Config list and drag/drop). Nothing exercises the
+  screens themselves: check UI changes on a phone before relying on them.
 
 ## New laptop setup
 
@@ -47,15 +58,17 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 ## Everyday commands
 
 ```bash
-./gradlew :core:jvmTest :androidApp:compileDebugKotlin --no-daemon --offline --console=plain
+./gradlew :core:jvmTest :ui:jvmTest :androidApp:compileDebugKotlin --no-daemon --offline --console=plain
 ./gradlew :androidApp:assembleDebug
 python3 scripts/release_internal.py --dry-run   # read-only release preflight
-python3 scripts/release_internal.py             # prompts for notes, tests, builds, uploads after typed confirmation
+python3 scripts/release_internal.py             # prompts for notes, tests, builds, uploads after typed confirmation, then commits, tags and pushes
 ```
 
 The release script bumps the patch version and code, updates `CHANGELOG.md` and the Play notes,
-runs core tests, then publishes. A test failure stops before Play is contacted; rerun to retry the
-same prepared version. It does not commit; commit and push after a successful upload.
+runs the core and UI tests, then publishes. A test failure stops before Play is contacted; rerun to retry the
+same prepared version. After a successful upload it commits everything as `Release <name> (<code>) to internal
+track`, tags `v<name>-build<code>` and pushes `main` and the tag (`--no-push` keeps it local, `--no-commit`
+skips the git step). The first `:ui:jvmTest` on a new machine needs one online Gradle run to fetch test libraries.
 Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-tasks`.
 
 ## Working agreements with Paul
@@ -84,6 +97,22 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   `HOST_COLUMNS = 5` is a deliberate assumption for the single target head unit.
 
 ## Open work and next steps
+
+**Car runs waiting (engine warm, 80 °C+ coolant, idling, parked, handbrake on; confirm each write with Paul):**
+- `probe cutrev` (hold an injector cut while applying throttle), then `probe outputs` (VVT 4/10/16/24°, OCV
+  on/off, fixed ignition advance; also settles the byte-48 cam scale). Start `tools/probe/bridge.sh`, then
+  `probe.sh check`. Runbook: tools/probe/README.md, "Engine outputs at warm idle".
+- The exact coolant threshold for injector cuts (accepted at 82 °C, refused up to 64 °C); the app greys them
+  below 80 °C until it's known.
+- First per-module clear from the app (the BCM holds one code), and the in-app power-balance test.
+- Which clutch bit (byte 133 bit 5 or bit 7) is which contact.
+
+**App checks:**
+- 1.6.43–1.6.45 UI changes have only been compile- and unit-tested; check them on the phone and in the car.
+- Play visibility: Paul didn't see 107/108 on the phone at first although the Play API showed them released;
+  recheck on the device.
+
+**Earlier notes (some may be done; verify before acting):**
 
 1. **G-meter** now uses the two ABS sensors only: `Lateral G` (byte 20) and `Longitudinal G` (byte 13),
    checked against the 2026-12-04 drive (yaw x speed r = 0.90; speed slope r = 0.87). The speed-based
@@ -116,8 +145,8 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - On successful CAN connect, `1A 90` reads VIN, then `21 34` refreshes just the odometer before the
   connection is declared ready; failure is non-fatal. The full ECU snapshot remains a manual action.
 - Android Auto gauge units now render as a separate smaller line; RPM is suppressed when the gauge
-  label already says RPM. History graph units appear once. Config's unit/module/warning columns are
-  equal-width; tapping a module glyph explains the module; engine uses a mechanical gear glyph.
+  label already says RPM. History graph units appear once. Config shows each field's read as a tag
+  (ENG1, ENG2, BCM1...); amber means it adds a read to every cycle; tapping it explains the read.
 - The relative-boost tile changes its label to `Vacuum` below 0 bar. This does not change the stored
   field name or CSV column.
 
@@ -128,5 +157,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - DTC: KWP read `18 00 <group>` for groups 0000/4000/8000/C000/FF00/FFFF, clear `14 <group>`;
   UDS read `19 02 FF`, clear `14 FF FF FF`. Engine clear `14 FF 00` worked (`7F 14 78` then `54 FF 00`);
   NRC 22 on clear means the engine must be stopped.
-- Active tests exist in SZ Viewer (`30 <id> 07 <mask> <state> 00 00`, release `30 <id> 00`); not built.
+- Active tests (`30 <id> 07 <mask> <state> 00 00`, release `30 <id> 00`) are built: Diagnostics → Engine →
+  Output tests. Injector cuts (`30 0B`) need a warm engine; everything else answered cold.
+- Other modules clear with the same `14 FF 00`, sent to the selected module only (as SZ Viewer does).
 - Reply timing on the iCar Wi-Fi: ~112 ms + 0.41 ms/byte (`21 00` ~200 ms); keep `ATST10`.

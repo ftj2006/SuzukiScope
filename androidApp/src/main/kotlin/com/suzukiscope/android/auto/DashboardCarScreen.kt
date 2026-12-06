@@ -222,6 +222,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                             values[field.id],
                             field.decimals,
                             available = field.derivedMetric == null || field.id in values,
+                            warningThreshold = field.warningThreshold,
+                            criticalThreshold = field.criticalThreshold,
                         )
                     } else if (graphFieldId == field.id) {
                         GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
@@ -398,8 +400,18 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             androidx.car.app.model.ChipSection.Builder()
                 .setItems(
                     textEntries(rowFields, values).map { (field, text) ->
+                        // Tinted from the field's limits where the host honours text colour spans.
+                        val level = com.suzukiscope.ui.limitLevelOf(field, values[field.id], field.derivedMetric == null || field.id in values)
+                        val title = android.text.SpannableString(text)
+                        when (level) {
+                            com.suzukiscope.ui.LimitLevel.CRITICAL -> androidx.car.app.model.CarColor.RED
+                            com.suzukiscope.ui.LimitLevel.WARNING -> androidx.car.app.model.CarColor.YELLOW
+                            null -> null
+                        }?.let {
+                            title.setSpan(androidx.car.app.model.ForegroundCarColorSpan.create(it), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+                        }
                         androidx.car.app.model.Chip.Builder()
-                            .setTitle(text)
+                            .setTitle(title)
                             .setOnClickListener { showGraph(if (graphFieldId == field.id) null else field.id) }
                             .build()
                     },
@@ -485,7 +497,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         val base = when {
             indicator.phase == com.suzukiscope.ui.ConnectionPhase.CONNECTING -> "Connecting\u2026"
             indicator.phase == com.suzukiscope.ui.ConnectionPhase.CONNECTED && indicator.kind == com.suzukiscope.ui.ConnectionKind.BLUETOOTH -> indicator.label.take(20)
-            status.startsWith("Connected: WiFi") -> "Wi-Fi"
+            status.startsWith("Connected: Wi-Fi") -> "Wi-Fi"
             status.startsWith("Connected:") -> "Connected"
             status.startsWith("Waiting for Wi-Fi") -> "Waiting for Wi-Fi"
             status.contains("Connecting", ignoreCase = true) || status.contains("initialising", ignoreCase = true) -> "Connecting\u2026"

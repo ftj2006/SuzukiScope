@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -48,8 +48,17 @@ fun AppScreen(
     /** Dashboard gauges only, without tabs or controls; the activity also hides the system bars. */
     gaugesFullScreen: Boolean = false,
     onGaugesFullScreenChange: (Boolean) -> Unit = {},
+    /** The platform's system Back handling (Android's BackHandler), so Back closes in-app screens instead of leaving the app. */
+    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> },
+    /** Formats a time for display ("6 Dec 2026 19:40") and gives the current time, for fault scans. */
+    formatTime: (Long) -> String = { it.toString() },
+    nowMs: () -> Long = { 0L },
+    /** Shares plain text (a fault scan report) through the platform's share sheet. */
+    onShareText: ((String) -> Unit)? = null,
 ) {
-    var tab by remember { mutableStateOf(0) }
+    val vehicleVin by dashboardViewModel.vehicleVin.collectAsState()
+    // Saveable, so rotating the phone (which recreates the activity) keeps the open tab.
+    var tab by rememberSaveable { mutableStateOf(0) }
     var showOutputs by rememberSaveable { mutableStateOf(false) }
     val fields by dashboardViewModel.fields.collectAsState()
     val ecuTables by dashboardViewModel.ecuTables.collectAsState()
@@ -68,11 +77,14 @@ fun AppScreen(
         if (tab == 1) dashboardViewModel.loadFullCatalog(FieldCatalogLoader.loadFullCatalog())
     }
 
+    backHandler(showOutputs) { showOutputs = false }
+
     if (showOutputs) {
         OutputControlsScreen(
             dtcViewModel = dtcViewModel,
             engineRunning = engineRunning,
             coolantC = liveValues["engine.water_temp"],
+            rpm = rpm,
             onClose = { showOutputs = false },
             modifier = modifier.fillMaxSize(),
         )
@@ -117,7 +129,7 @@ fun AppScreen(
             Tab(
                 selected = tab == 2,
                 onClick = { tab = 2 },
-                icon = { Icon(Icons.Outlined.Warning, contentDescription = "Diagnostic trouble codes") },
+                icon = { Icon(Icons.Outlined.Build, contentDescription = "Diagnostics") },
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -143,6 +155,11 @@ fun AppScreen(
                     Modifier.fillMaxSize(),
                     faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(ecuTables),
                     onOpenOutputs = { showOutputs = true },
+                    vin = vehicleVin,
+                    odometerKm = com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables).odometerKm,
+                    formatTime = formatTime,
+                    nowMs = nowMs,
+                    onShareText = onShareText,
                 )
             }
         }

@@ -1,43 +1,39 @@
-# SuzukiScope app roadmap & continuity (from 2026-12-05 session)
+# SuzukiScope app roadmap
 
-Written as a handoff. The app is a Compose-Multiplatform app with 4 tabs: **AA = Dashboard dials**
-(ui/DashboardScreen.kt), History, Configure fields, DTC/diagnostics (ui/DtcScreen.kt). Connect lives in
-ui/ConnectionBar.kt; record button in DashboardScreen. Probe CLI is in tools/probe.
-
-## State at handoff
-- Probe tool + discovery findings committed on branch **feat/probe-module-discovery** (2 commits; `main`
-  untouched — `git checkout main && git merge --ff-only feat/probe-module-discovery` to advance it).
-- G-meter true-longitudinal change is the first commit on that branch (release via the normal build).
-- Findings: reference/BODY_MODULE_FIELD_FINDINGS.md, reference/BCM_CONFIG_BYTE_MAP.md.
+Started as a handoff on 2026-12-05; refreshed 2026-12-06. The app has three tabs: **Dashboard**
+(ui/DashboardScreen.kt), **Configure fields** (ui/ConfigScreen.kt) and **Diagnostics** (ui/DtcScreen.kt,
+with Output tests in ui/OutputControlsScreen.kt). Connect lives in ui/ConnectionBar.kt. Android Auto is
+androidApp/.../auto. The probe CLI is in tools/probe. Current state and pending car runs are in
+[HANDOVER.md](../HANDOVER.md).
 
 ## Key technical facts
 - Engine output control works end to end: `30 <id> 07 <mask> <state> 00 00`, release `30 <id> 00`, ECU 7E0.
-  MI lamp id 06 (tested OK). Injector disable id **0B**, masks #1=80 #2=40 #3=20 #4=10 — returns `7F 30 22`
-  (conditions not correct) with engine OFF; needs the **engine running** (cylinder power-balance test).
+  MI lamp id 06. Injector disable id **0B**, masks #1=80 #2=40 #3=20 #4=10: refused (`7F 30 22`) until the
+  engine is **warm** (accepted at 82 °C coolant, refused up to 64 °C); revs and sessions don't matter.
+  All four cuts accepted; laptop power balance gave dips of 115/114/129/128 rpm (balanced).
 - BCM/IPC writes (`3B`) sit behind one security level `27 01/02` (random 16-bit seed, lock-out after 2 wrong
-  keys). No key, none published → body/cluster **coding is blocked**. The cluster oil-service reset is behind
-  the SAME gate, so likely blocked too.
-- Clutch/brake signals: **brake switch confirmed** (`engine.can.00.brake_switch_p133b1`; parking brake
-  `bcm.can.08...p48b1`). **Clutch switch confirmed 6 Dec 2026** (probe `pedals`): `engine.can.00` byte133 bit5 (pressed) and bit7 (sets 0.3-0.6 s
-  later, "fully in"?). Handbrake: `bcm.can.08.parking_brake_switch_p48b1`, bit SET = handbrake on (0x1A), clear = down (0x18). Catalogue labels still say
-  Unconfirmed until updated deliberately.
+  keys). No key, none published, so body/cluster **coding is blocked**; the IPC has no path to the service
+  reminder (only sessions F1/F2, `3B` refused in both).
+- Pedal and brake switches (engine `21 00` byte 133): brake bit 1; clutch bit 5 (pressed) and bit 7 (sets
+  0.3–0.6 s later); labels are confirmed in the catalogue, but which clutch bit is which contact is open.
+  Handbrake: `bcm.can.08.parking_brake_switch_p48b1`, bit set = on.
 
-## Feature decisions (all AA-screen unless noted)
-1. **Expandable action button** — a dot that fans out to Connect / Record / Clear Codes (state-aware).
-   Replaces the single multi-function control. Backbone for the rest.
-2. **Output functions screen** — state-gated list of engine outputs (greyed unless car state allows, e.g.
-   injector-cut needs engine running), reply code shown. OPEN: Paul earlier said outputs could live in the
-   diagnostics tab (rarely used); latest word is AA-screen. Decide placement when building — default: reachable
-   from the AA expandable button, full list in diagnostics.
-3. **Clear codes / fuel-trim reset** — service 04 clear-DTC (resets trims/readiness as a side effect).
-   Available in diagnostics AND one-tap on AA via the expandable button.
-4. **Info text row above the dials** — replicate the existing dial-row section as a text-only row; hide it
-   when empty. Start with 2-3 learned values (fuel trim %, idle learn).
-5. **Launch / rev-hold (experimental)** — needs clutch switch confirmed. Use clutch+brake+throttle+RPM with
-   injector-disable and/or a rev-limit output. Prototype read-only (detect the gesture) before any actuation;
-   OBD timing is coarse and fuel-cut stresses the drivetrain.
+## Feature decisions and status
+1. **Action button on Android Auto** — DONE as a single "…" button opening an Actions screen (Connect,
+   Record, Clear codes); the host allows only two floating buttons.
+2. **Output functions screen** — DONE: Diagnostics → Engine → Output tests, grouped, with live RPM/coolant,
+   engine-running and warm-engine gates, and a power-balance test.
+3. **Clear codes** — DONE: engine clear (Suzuki 14, then UDS, then OBD 04) from Diagnostics and the AA Actions
+   screen; per-module clear (`14 FF 00`) from Diagnostics. First non-engine clear on the car still to do.
+4. **Info text row** — DONE as Text rows on Android Auto and text chips on the phone (they colour at the
+   field's limits).
+5. **Launch / rev-hold (experimental)** — OPEN. Needs the clutch bits settled and `probe cutrev` (does a cut
+   hold under throttle?). Prototype read-only (detect the gesture) before any actuation; fuel cut stresses the
+   drivetrain.
+6. **Recording viewer** (summary per field, then a time graph) — parked by Paul (6 Dec).
+7. **Freeze frame** — research: unknown whether this ECU supports it; needs a probe run.
 
-## OBD capability ideas (after Paul's review)
+## Other ideas (after Paul's review)
 - **Boost/wastegate** — NOT a separate feature (Paul's call). Both fields exist but ship DISABLED:
   `engine.can.00.boost_pressure_p147` (result) and `engine.can.00.wastegate_valve_p47` (ECM command). The
   shipped catalogue is all-disabled by design (FieldCatalogLoaderTest enforces it; user enables fields via the
@@ -58,13 +54,9 @@ ui/ConnectionBar.kt; record button in DashboardScreen. Probe CLI is in tools/pro
 - "What changed" snapshot — a normal export covers it; no dealer visits. DROPPED.
 
 ## Order of operations
-1. Expandable action button on the AA screen (Connect / Record / Clear Codes).
-2. Clear-codes / fuel-trim reset action (wired into #1 and diagnostics).
-3. Output functions screen (state-gated engine outputs).
-4. Info text row above the dials (hide when empty).
-5. Next car session (battery charged): confirm clutch switch; run injector power-balance
-   (see [[suzukiscope-live-injector-cut-todo]]).
-6. Enable boost_pressure_p147 + wastegate_valve_p47 fields (review in History; no standalone feature).
-7. EVAP purge/vent logging to catch the after-drive pumping noise (read-only).
-8. Service-light reset via the probe — discover the reset command, then test on the car when battery healthy.
+1. Car runs at warm idle: `probe cutrev`, then `probe outputs`; settle the injector warm threshold.
+2. Check 1.6.45 on the phone and car: Config drag/fold, Diagnostics scan and per-module clear (BCM first),
+   power balance.
+3. Launch / rev-hold read-only prototype once the clutch bits and `cutrev` are known.
+4. EVAP purge/vent logging to catch the after-drive pumping noise (read-only).
 (Possible/someday: freeze-frame + per-cylinder once a hard fault exists; EVAP active leak test if needed.)

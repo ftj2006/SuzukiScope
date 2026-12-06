@@ -66,4 +66,13 @@ class AutoLayoutTest {
     fun roundTripsThroughJson() {
         assertEquals(config, AutoLayoutConfig.fromJson(config.toJson()))
     }
+
+    @Test
+    fun movingARowShiftsTheRowsBetween() {
+        // Row 0 moved to the end: rows 1 and 2 move up one.
+        assertEquals(listOf(2, 0, 1), moveRowMapping(3, from = 0, to = 2))
+        // Row 2 moved to the top: rows 0 and 1 move down one.
+        assertEquals(listOf(1, 2, 0), moveRowMapping(3, from = 2, to = 0))
+        assertEquals(listOf(0, 1, 2), moveRowMapping(3, from = 1, to = 1))
+    }
 }

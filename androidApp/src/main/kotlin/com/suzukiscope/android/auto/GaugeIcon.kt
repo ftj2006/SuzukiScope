@@ -274,7 +274,10 @@ object GaugeIcon {
      * [androidx.car.app.model.GridSection.ITEM_SIZE_SMALL] tiles, so a narrow info row doesn't take
      * up much vertical space.
      */
-    fun textTile(label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true): CarIcon {
+    fun textTile(
+        label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true,
+        warningThreshold: Double? = null, criticalThreshold: Double? = null,
+    ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val shownUnit = displayUnit(unit)
@@ -282,7 +285,8 @@ object GaugeIcon {
         val centerX = SIZE_PX / 2f
         val valueBaselineY = SIZE_PX * 0.58f
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            // Amber and red from the field's own limits, like the dial's value.
+            color = (if (value != null && available) alertColor(value, warningThreshold, criticalThreshold) else null) ?: Color.WHITE
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             fontFeatureSettings = "tnum"

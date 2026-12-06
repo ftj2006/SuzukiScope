@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -254,10 +256,24 @@ internal fun interpretOutputReply(reply: String?): String {
     val normalised = reply.filter { !it.isWhitespace() }.uppercase()
     return when {
         normalised.startsWith("70") -> "Accepted"
-        normalised.startsWith("7F3022") -> "Conditions not correct (an ECU precondition isn't met; engine running alone wasn't enough for the injector test)"
+        normalised.startsWith("7F3022") -> "Conditions not correct: the ECU refused it in the current state (injector cuts need a warm engine, about 80 \u00B0C coolant)"
         normalised.startsWith("7F30") -> "Rejected (code $reply)"
         else -> reply
     }
+}
+
+/** Section headings on the output screen, in order. */
+internal val OUTPUT_GROUPS = listOf("Lamp", "Cooling", "Fuel", "Air and boost", "Ignition and cams", "Injectors", "Other")
+
+/** Which heading an output sits under. */
+internal fun outputGroup(label: String): String = when {
+    label.startsWith("MI lamp") -> "Lamp"
+    label.startsWith("Radiator fan") -> "Cooling"
+    label.startsWith("Fuel pump") || label.startsWith("High pressure fuel") || label.startsWith("EVAP") -> "Fuel"
+    label.startsWith("Air bypass") || label.startsWith("Wastegate") -> "Air and boost"
+    label.startsWith("Fix ignition") || label.startsWith("OCV") || label.startsWith("VVT") -> "Ignition and cams"
+    label.startsWith("Disable injector") -> "Injectors"
+    else -> "Other"
 }
 
 /**
@@ -272,9 +288,33 @@ fun OutputControlsScreen(
     onClose: () -> Unit,
     /** Live coolant temperature, for outputs the ECU only accepts when warm. */
     coolantC: Double? = null,
+    /** Live engine speed, shown at the top so an output's effect can be watched. */
+    rpm: Double? = null,
     modifier: Modifier = Modifier,
 ) {
     val busy by dtcViewModel.outputBusy.collectAsState()
+    val balance by dtcViewModel.balance.collectAsState()
+    var confirmBalance by remember { mutableStateOf(false) }
+    if (confirmBalance) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmBalance = false },
+            title = { Text("Run the power-balance test?") },
+            text = {
+                Text(
+                    "Parked, handbrake on, engine warm and idling. Each injector is cut in turn for about a second " +
+                        "(two rounds, about 30 seconds) while rpm is measured; the engine will stumble briefly each time. " +
+                        "Every cut is released straight after, and the test stops if the car moves.\n\nContinue?",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBalance = false
+                    dtcViewModel.launch { runPowerBalance() }
+                }) { Text("Run test") }
+            },
+            dismissButton = { TextButton(onClick = { confirmBalance = false }) { Text("Cancel") } },
+        )
+    }
     val reply by dtcViewModel.outputReply.collectAsState()
     var pending by remember { mutableStateOf<OutputControl?>(null) }
     var pendingRanged by remember { mutableStateOf<Pair<RangedOutputControl, Int>?>(null) }
@@ -297,57 +337,90 @@ fun OutputControlsScreen(
             modifier = Modifier.padding(vertical = 6.dp),
         )
 
+        // Live engine state, so the effect of an output (an injector cut's rpm dip) can be watched here.
+        androidx.compose.material3.Surface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        ) {
+            Text(
+                "RPM ${rpm?.let { "%.0f".format(it) } ?: "\u2013"}   \u00B7   Coolant ${coolantC?.let { "%.0f \u00B0C".format(it) } ?: "\u2013"}",
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (output in ENGINE_OUTPUT_CONTROLS) {
-                val warmEnough = output.minCoolantC == null || (coolantC != null && coolantC >= output.minCoolantC)
-                val enabled = !busy && (!output.requiresEngineRunning || engineRunning) && warmEnough
-                Button(
-                    onClick = { pending = output },
-                    enabled = enabled,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(output.label)
-                }
-                if (output.requiresEngineRunning && !engineRunning) {
-                    Text(
-                        "Engine must be running",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                } else if (!warmEnough) {
-                    Text(
-                        "Engine must be warm: coolant about ${output.minCoolantC!!.toInt()} \u00B0C (now ${coolantC?.toInt()?.toString() ?: "unknown"} \u00B0C)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
+            for (group in OUTPUT_GROUPS) {
+                val buttons = ENGINE_OUTPUT_CONTROLS.filter { outputGroup(it.label) == group }
+                val sliders = RANGED_ENGINE_OUTPUT_CONTROLS.filter { outputGroup(it.label) == group }
+                if (buttons.isEmpty() && sliders.isEmpty()) continue
+                Text(group, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                if (group == "Injectors") {
+                    val warm = coolantC != null && coolantC >= INJECTOR_MIN_COOLANT_C
+                    PowerBalanceCard(
+                        state = balance,
+                        canRun = !busy && engineRunning && warm,
+                        blockedReason = when {
+                            !engineRunning -> "Engine must be running"
+                            !warm -> "Engine must be warm: coolant about ${INJECTOR_MIN_COOLANT_C.toInt()} \u00B0C (now ${coolantC?.toInt()?.toString() ?: "unknown"} \u00B0C)"
+                            else -> null
+                        },
+                        onRun = { confirmBalance = true },
+                        onStop = { dtcViewModel.stopPowerBalance() },
                     )
                 }
-            }
-            for (ranged in RANGED_ENGINE_OUTPUT_CONTROLS) {
-                val value = sliderValues[ranged.label] ?: ranged.min.toFloat()
-                val enabled = !busy && (!ranged.requiresEngineRunning || engineRunning)
-                Column(Modifier.fillMaxWidth()) {
-                    Text("${ranged.label}: ${value.toInt()}${ranged.unit}", style = MaterialTheme.typography.bodyMedium)
-                    Slider(
-                        value = value,
-                        onValueChange = { sliderValues[ranged.label] = it },
-                        valueRange = ranged.min.toFloat()..ranged.max.toFloat(),
-                        steps = (ranged.max - ranged.min - 1).coerceAtLeast(0),
-                        enabled = enabled,
-                    )
-                    OutlinedButton(
-                        onClick = { pendingRanged = ranged to value.toInt() },
+                for (output in buttons) {
+                    val warmEnough = output.minCoolantC == null || (coolantC != null && coolantC >= output.minCoolantC)
+                    val enabled = !busy && (!output.requiresEngineRunning || engineRunning) && warmEnough
+                    Button(
+                        onClick = { pending = output },
                         enabled = enabled,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Apply") }
-                    if (ranged.requiresEngineRunning && !engineRunning) {
+                    ) {
+                        Text(output.label)
+                    }
+                    if (output.requiresEngineRunning && !engineRunning) {
                         Text(
                             "Engine must be running",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                    } else if (!warmEnough) {
+                        Text(
+                            "Engine must be warm: coolant about ${output.minCoolantC!!.toInt()} \u00B0C (now ${coolantC?.toInt()?.toString() ?: "unknown"} \u00B0C)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                for (ranged in sliders) {
+                    val value = sliderValues[ranged.label] ?: ranged.min.toFloat()
+                    val enabled = !busy && (!ranged.requiresEngineRunning || engineRunning)
+                    Column(Modifier.fillMaxWidth()) {
+                        Text("${ranged.label}: ${value.toInt()}${ranged.unit}", style = MaterialTheme.typography.bodyMedium)
+                        Slider(
+                            value = value,
+                            onValueChange = { sliderValues[ranged.label] = it },
+                            valueRange = ranged.min.toFloat()..ranged.max.toFloat(),
+                            steps = (ranged.max - ranged.min - 1).coerceAtLeast(0),
+                            enabled = enabled,
+                        )
+                        OutlinedButton(
+                            onClick = { pendingRanged = ranged to value.toInt() },
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Apply") }
+                        if (ranged.requiresEngineRunning && !engineRunning) {
+                            Text(
+                                "Engine must be running",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
             }
@@ -404,5 +477,66 @@ fun OutputControlsScreen(
                 TextButton(onClick = { pendingRanged = null }) { Text("Cancel") }
             },
         )
+    }
+}
+
+/** Injector cuts (and so the power-balance test) are refused below about this coolant temperature. */
+internal const val INJECTOR_MIN_COOLANT_C = 80.0
+
+/** Power-balance test: run/stop, progress, and each cylinder's mean rpm dip as a bar. */
+@Composable
+private fun PowerBalanceCard(
+    state: DtcViewModel.BalanceState,
+    canRun: Boolean,
+    blockedReason: String?,
+    onRun: () -> Unit,
+    onStop: () -> Unit,
+) {
+    androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Power balance", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Cuts each injector briefly and measures how far rpm falls. A cylinder that adds less power drops rpm less.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+            )
+            if (state.running) {
+                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
+            } else {
+                Button(onClick = onRun, enabled = canRun, modifier = Modifier.fillMaxWidth()) { Text("Run power-balance test") }
+                if (blockedReason != null) {
+                    Text(blockedReason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            state.status?.let { Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp)) }
+            val means = com.suzukiscope.core.session.PowerBalance.meanDips(state.cuts)
+            if (means.isNotEmpty()) {
+                val largest = means.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+                for ((cylinder, dip) in means) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Text("#$cylinder", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.weight(1f).height(14.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
+                        ) {
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.fillMaxWidth((dip / largest).toFloat().coerceIn(0.02f, 1f)).height(14.dp)
+                                    .background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
+                            )
+                        }
+                        Text("%.0f rpm".format(dip), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (!state.running && means.size == 4) {
+                    val weak = com.suzukiscope.core.session.PowerBalance.weakCylinders(means)
+                    Text(
+                        if (weak.isEmpty()) "Balanced: no cylinder stands out."
+                        else "Cylinder ${weak.joinToString(" and ") { "#$it" }} dropped much less than the others: check its injector, coil, plug and compression. Run the test again to confirm.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
     }
 }

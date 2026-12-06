@@ -7,6 +7,7 @@ class SuzukiScopeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AutoCrashLog.init(this)
+        AppState.initConfigFolds(File(filesDir, "config-folds.txt"))
         AppState.initDebugLogs(File(filesDir, "debug-logs.txt"), File(filesDir, "test-data-option.txt"), File(filesDir, "raw-replies-option.txt"))
         AutoCrashLog.append("Application started")
         // Runs here (not just MainActivity.onCreate) because Android Auto can launch this
@@ -21,6 +22,7 @@ class SuzukiScopeApplication : Application() {
         AppState.initLastConnection(File(filesDir, "last-connection.txt"))
         AppState.initLastBluetoothDevice(File(filesDir, "last-bluetooth-device.txt"))
         AppState.initLastHardwareConnection(File(filesDir, "last-hardware-connection.txt"))
+        AppState.initScanHistory(File(filesDir, "dtc-scans.json"))
         AppState.initDtcModulesPersistence(File(filesDir, "dtc-unresponsive-modules.txt"))
         AppState.initAutoProbe(File(filesDir, "auto-probe-done.txt"))
         AppState.initAlerts(this)

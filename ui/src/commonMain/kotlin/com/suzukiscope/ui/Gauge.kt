@@ -253,7 +253,8 @@ fun Gauge(
                         .copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                     color = valueColor,
                 )
-                Text(displayUnit(unit).ifBlank { " " }, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Color(0xFFBEBEBE))
+                // The RPM title already says the unit, as on the Android Auto tile.
+                Text(displayUnit(unit).takeUnless { label.trim().equals("RPM", ignoreCase = true) && it == "rpm" }.orEmpty().ifBlank { " " }, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Color(0xFFBEBEBE))
             }
             if (peak != null) {
                 // A small round badge in the dial's empty gap (bottom centre, or bottom-right on the boost gauge),

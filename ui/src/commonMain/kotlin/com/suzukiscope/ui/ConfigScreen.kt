@@ -1,6 +1,13 @@
 package com.suzukiscope.ui
 
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -84,21 +91,26 @@ fun ConfigScreen(
     onShowChangelog: (() -> Unit)? = null,
 ) {
     val fields by viewModel.fields.collectAsState()
-    var filter by remember { mutableStateOf("") }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
     var moduleInfo by remember { mutableStateOf<String?>(null) }
     val tags = remember(fields) { tableTags(fields) }
     // How many enabled fields use each table, so a field on an already-used table is shown as free to add.
     val tagUse = remember(fields, tags) { fields.filter { it.enabled }.mapNotNull { tags[it.id]?.tag }.groupingBy { it }.eachCount() }
     var debugLogOpen by remember { mutableStateOf(false) }
-    var showNoDataFields by remember { mutableStateOf(false) }
+    var showNoDataFields by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val vehicleProtocol by viewModel.vehicleProtocol.collectAsState()
     val autoLayout by viewModel.autoLayout.collectAsState()
-    var settingsExpanded by remember { mutableStateOf(false) }
-    var diagnosticsExpanded by remember { mutableStateOf(false) }
+    var settingsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var diagnosticsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val busFields = fields.filter { it.busProtocol == vehicleProtocol }
     val filtered = (if (filter.isBlank()) busFields else busFields.filter {
-        it.label.contains(filter, ignoreCase = true) || it.searchTerms.any { term -> term.contains(filter, ignoreCase = true) }
+        val query = filter.trim()
+        // Also matches the read tag ("ENG2", or "ENG" for all engine reads), the module name and the short name.
+        it.label.contains(query, ignoreCase = true) || it.searchTerms.any { term -> term.contains(query, ignoreCase = true) } ||
+            (tags[it.id]?.tag ?: fieldModuleTag(it)).startsWith(query, ignoreCase = true) ||
+            fieldModuleName(it).contains(query, ignoreCase = true) ||
+            it.shortName?.contains(query, ignoreCase = true) == true
     })
         // Selected fields always stay listed, even if a field test once marked them "no data".
         .filter { it.enabled || showNoDataFields || !it.verifiedNoData }
@@ -141,36 +153,145 @@ fun ConfigScreen(
 
     val density = LocalDensity.current
     val rowHeightPx = with(density) { 48.dp.toPx() }
+    // Dragging is tracked on the list itself, not on the row, so the gesture survives the list scrolling
+    // under the finger (a dragged row that scrolls out of view would otherwise be disposed and drop the drag).
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var draggingId by remember { mutableStateOf<String?>(null) }
-    var dragOffsetY by remember { mutableStateOf(0f) }
+    var pointerY by remember { mutableStateOf(0f) }
+    var grabOffset by remember { mutableStateOf(0f) }
+    var draggedHeight by remember { mutableStateOf(0) }
     var dragMessage by remember { mutableStateOf<String?>(null) }
+    var listWindowX by remember { mutableStateOf(0f) }
+    var handleRange by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
     // Dashboard fields are grouped under their Android Auto row headers; row layout is hidden during search.
     val showRows = filter.isBlank()
-    val entries: List<ListEntry> = if (showRows) {
-        val shown = visible.filter { it.enabled }
-        buildList {
-            val overflow = ArrayList<Int>()
-            autoLayout.rows.indices.forEach { row ->
-                add(ListEntry.Header(row))
-                val members = shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == row }.map { it to shown[it].autoSlot }
-                val (slots, extra) = autoLayout.slotsForRow(row, members)
-                slots.forEachIndexed { slot, gauge ->
-                    add(if (gauge == null) ListEntry.EmptySlot(row, slot) else ListEntry.Field(shown[gauge], Placement(row, slot)))
-                }
-                overflow.addAll(extra)
+    // Each section (a row, the remaining rows, the hidden fields) folds away; kept between launches.
+    val collapsed by viewModel.configFolds.collectAsState()
+    fun setCollapsed(key: String, folded: Boolean) {
+        viewModel.setConfigFolds(if (folded) collapsed + key else collapsed - key)
+    }
+    fun buildEntries(folded: Set<String>): List<ListEntry> = configEntries(visible, autoLayout, folded, showRows)
+    // What's on screen, and the same list fully unfolded: drops are worked out on the full one so gauges in
+    // folded rows keep their places.
+    val entries = buildEntries(collapsed)
+    val fullEntries = buildEntries(emptySet())
+    var draggingRow by remember { mutableStateOf<Int?>(null) }
+    var rowHandleRange by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
+
+    // The entry under the middle of the dragged row: where it would land if dropped now.
+    // Read through updated state so live updates to the field list don't restart (and drop) a drag in progress.
+    val latestEntries by androidx.compose.runtime.rememberUpdatedState(entries)
+    val dropTarget by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val entries = latestEntries
+            val id = draggingId
+            val row = draggingRow
+            if (id == null && row == null) return@derivedStateOf null
+            val centre = pointerY - grabOffset + draggedHeight / 2f
+            val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { centre >= it.offset && centre < it.offset + it.size }
+                ?: return@derivedStateOf null
+            entries.indexOfFirst { it.key == hit.key }.takeIf {
+                it >= 0 && (id == null || (entries[it] as? ListEntry.Field)?.field?.id != id) &&
+                    (row == null || (entries[it] as? ListEntry.Header)?.row != row)
             }
-            add(ListEntry.Header(null))
-            (shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == null } + overflow).sorted()
-                .forEach { add(ListEntry.Field(shown[it], Placement(null, null))) }
-            val hidden = visible.filter { !it.enabled }
-            if (hidden.isNotEmpty()) add(ListEntry.Divider)
-            hidden.forEach { add(ListEntry.Field(it, null)) }
         }
-    } else {
-        visible.map { ListEntry.Field(it, null) }
+    }
+    // Near the top or bottom edge the list scrolls on its own, faster the closer the finger is to the edge.
+    androidx.compose.runtime.LaunchedEffect(draggingId, draggingRow) {
+        if (draggingId == null && draggingRow == null) return@LaunchedEffect
+        val edge = with(density) { 72.dp.toPx() }
+        while (draggingId != null || draggingRow != null) {
+            val height = listState.layoutInfo.viewportSize.height
+            val speed = when {
+                pointerY < edge -> -(edge - pointerY) / edge
+                pointerY > height - edge -> (pointerY - (height - edge)) / edge
+                else -> 0f
+            }.coerceIn(-1f, 1f)
+            if (speed != 0f) listState.scrollBy(speed * 28f)
+            androidx.compose.runtime.withFrameNanos { }
+        }
+    }
+    // Holding a dragged gauge over a folded row (or the folded remaining rows) for a moment unfolds it;
+    // it stays open afterwards so you can see where the gauge landed.
+    val hoverKey = dropTarget?.let { entries.getOrNull(it) }?.takeIf { it is ListEntry.Header && it.collapsed }?.key
+    androidx.compose.runtime.LaunchedEffect(hoverKey, draggingId) {
+        if (hoverKey == null || draggingId == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(600)
+        setCollapsed(hoverKey, false)
+    }
+    fun finishDrag() {
+        val id = draggingId
+        val movingRow = draggingRow
+        val target = dropTarget
+        draggingId = null
+        draggingRow = null
+        if (target == null) return
+        if (movingRow != null) {
+            // The row lands where the section under the finger starts; past the configured rows it goes last.
+            var dest = autoLayout.rows.lastIndex
+            for (i in target downTo 0) {
+                val e = entries[i]
+                if (e is ListEntry.Header) { dest = e.row ?: autoLayout.rows.lastIndex; break }
+                if (e is ListEntry.Divider) break
+            }
+            if (dest != movingRow) {
+                val mapping = com.suzukiscope.core.layout.moveRowMapping(autoLayout.rows.size, movingRow, dest)
+                // Folded rows stay folded after the move.
+                viewModel.setConfigFolds(collapsed.map { key ->
+                    key.removePrefix("row:").toIntOrNull()?.let { "row:${mapping.getOrElse(it) { it }}" } ?: key
+                }.toSet())
+                viewModel.moveAutoRow(movingRow, dest)
+            }
+            return
+        }
+        val field = fullEntries.filterIsInstance<ListEntry.Field>().firstOrNull { it.field.id == id }?.field ?: return
+        val from = fullEntries.indexOfFirst { it is ListEntry.Field && it.field.id == id }
+        val fullTarget = entries.getOrNull(target)?.key?.let { key -> fullEntries.indexOfFirst { it.key == key } } ?: -1
+        if (from < 0 || fullTarget < 0) return
+        if (showRows && field.enabled) {
+            dragMessage = dropIntoRow(fullEntries, field, fullTarget, autoLayout, viewModel)
+        } else {
+            viewModel.moveField(field.id, fullTarget - from)
+        }
     }
 
-    LazyColumn(modifier.fillMaxSize().padding(12.dp)) {
+    val latestFinishDrag by androidx.compose.runtime.rememberUpdatedState<() -> Unit> { finishDrag() }
+
+    Box(modifier.fillMaxSize()) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(12.dp)
+            .onGloballyPositioned { listWindowX = it.positionInWindow().x }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val entries = latestEntries
+                    // Initial pass, so a drag from the handle wins over the list's own scrolling.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y >= it.offset && down.position.y < it.offset + it.size }
+                        ?: return@awaitEachGesture
+                    val entry = entries.firstOrNull { it.key == hit.key }
+                    // Gauges and configured rows can be dragged; the remaining rows and the hidden-fields heading can't.
+                    if (entry !is ListEntry.Field && !(entry is ListEntry.Header && entry.row != null)) return@awaitEachGesture
+                    val onHandle = (if (entry is ListEntry.Header) rowHandleRange else handleRange)?.let { down.position.x in it } == true
+                    // The handle drags straight away; anywhere else on the row needs a long press first.
+                    val start = if (onHandle) down else awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    if (entry is ListEntry.Field) draggingId = entry.field.id
+                    if (entry is ListEntry.Header) draggingRow = entry.row
+                    draggedHeight = hit.size
+                    grabOffset = start.position.y - hit.offset
+                    pointerY = start.position.y
+                    dragMessage = null
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                        if (change == null || !change.pressed) break
+                        pointerY = change.position.y
+                        change.consume()
+                    }
+                    latestFinishDrag()
+                }
+            },
+        state = listState,
+    ) {
         item {
         SectionCard(
             icon = Icons.Outlined.Settings,
@@ -188,12 +309,19 @@ fun ConfigScreen(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Android Auto rows", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             TextButton(
-                onClick = { viewModel.setAutoLayout(autoLayout.copy(rows = autoLayout.rows.dropLast(1))) },
+                onClick = {
+                    viewModel.setConfigFolds(collapsed - "row:${autoLayout.rows.lastIndex}")
+                    viewModel.setAutoLayout(autoLayout.copy(rows = autoLayout.rows.dropLast(1)))
+                },
                 enabled = autoLayout.rows.isNotEmpty(),
             ) { Text("\u2212") }
             Text("${autoLayout.rows.size}")
             TextButton(
-                onClick = { viewModel.setAutoLayout(autoLayout.copy(rows = autoLayout.rows + AutoRow(TileSize.LARGE, 5))) },
+                onClick = {
+                    // A new row opens unfolded, ready to fill.
+                    viewModel.setConfigFolds(collapsed - "row:${autoLayout.rows.size}")
+                    viewModel.setAutoLayout(autoLayout.copy(rows = autoLayout.rows + AutoRow(TileSize.LARGE, 5)))
+                },
                 enabled = autoLayout.rows.size < MAX_AUTO_ROWS,
             ) { Text("+") }
         }
@@ -223,7 +351,7 @@ fun ConfigScreen(
         item {
         SectionCard(
             icon = Icons.Outlined.BugReport,
-            title = "Diagnostics",
+            title = "Logs and tools",
             summary = "Logs ${if (debugLogsEnabled) "on" else "off"} \u00B7 Test data ${if (testDataEnabled) "on" else "off"} \u00B7 ECU tools",
             expanded = diagnosticsExpanded,
             onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
@@ -262,7 +390,7 @@ fun ConfigScreen(
         OutlinedTextField(
             value = filter,
             onValueChange = { filter = it },
-            label = { Text("Search fields (${visible.size} listed, ${busFields.count { it.enabled }} selected)") },
+            label = { Text("Search name, tag or module (${visible.size} listed, ${busFields.count { it.enabled }} selected)") },
             trailingIcon = if (filter.isEmpty()) null else {
                 {
                     IconButton(onClick = { filter = "" }) {
@@ -276,7 +404,8 @@ fun ConfigScreen(
         }
         item {
             Text(
-                "The tag on each field (ENG1, BCM1...) is the read it comes from. Same tag = same read; more different tags = slower updates.",
+                "Drag \u2261 (or long-press a field) to move it; drop it on another gauge to swap the two. " +
+                    "The tag on each field (ENG1, BCM1...) is the read it comes from. Same tag = same read; more different tags = slower updates.",
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 4.dp),
@@ -288,15 +417,32 @@ fun ConfigScreen(
             }
         }
         items(entries, key = { it.key }) { entry ->
+            val isTarget = dropTarget != null && entries.getOrNull(dropTarget!!)?.key == entry.key
+            Box(
+                Modifier.fillMaxWidth().then(
+                    if (isTarget) Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                        .background(androidx.compose.material3.MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                        .border(2.dp, androidx.compose.material3.MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    else Modifier,
+                ),
+            ) {
                 when (entry) {
                     is ListEntry.Header -> {
-                        val placed = entries.filterIsInstance<ListEntry.Field>().filter { it.placement != null && it.placement.row == entry.row }
+                        val placed = fullEntries.filterIsInstance<ListEntry.Field>().filter { it.placement != null && it.placement.row == entry.row }
                         AutoRowHeader(
-                            title = entry.row?.let { "Row ${it + 1}" } ?: "Remaining rows",
                             row = entry.row?.let { autoLayout.rows[it] } ?: autoLayout.remaining,
-                            count = placed.size.takeIf { entry.row != null },
+                            isRemaining = entry.row == null,
+                            members = entry.members,
+                            collapsed = entry.collapsed,
                             // Only empty slots at the right-hand end can be removed.
                             minWidth = maxOf(1, (placed.maxOfOrNull { it.placement?.slot ?: 0 } ?: -1) + 1),
+                            fading = entry.row != null && entry.row == draggingRow,
+                            onToggle = { setCollapsed(entry.key, !entry.collapsed) },
+                            onHandlePositioned = { x, width ->
+                                val slack = with(density) { 8.dp.toPx() }
+                                rowHandleRange = (x - listWindowX - slack)..(x - listWindowX + width + slack)
+                            },
                             onChange = { changed ->
                                 viewModel.setAutoLayout(
                                     entry.row?.let { autoLayout.copy(rows = autoLayout.rows.toMutableList().also { list -> list[it] = changed }) }
@@ -311,11 +457,17 @@ fun ConfigScreen(
                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         modifier = Modifier.height(48.dp).padding(start = 104.dp, top = 14.dp),
                     )
-                    ListEntry.Divider -> Text(
-                        "Not on the dashboard",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.height(48.dp).padding(top = 16.dp),
-                    )
+                    is ListEntry.Divider -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp)
+                            .clickable { setCollapsed(entry.key, !entry.collapsed) },
+                    ) {
+                        Text(if (entry.collapsed) "\u25B8" else "\u25BE", modifier = Modifier.width(28.dp), textAlign = TextAlign.Center)
+                        Text(
+                            "Not on the dashboard (${entry.count})",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                        )
+                    }
                     is ListEntry.Field -> {
                 val field = entry.field
                 val isDragging = field.id == draggingId
@@ -324,8 +476,8 @@ fun ConfigScreen(
                     modifier = Modifier
                         .height(48.dp)
                         .padding(vertical = 2.dp)
-                        .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
-                        .zIndex(if (isDragging) 1f else 0f),
+                        // The row stays in place, faded, while a floating copy follows the finger.
+                        .graphicsLayer { alpha = if (isDragging) 0.3f else 1f },
                 ) {
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(end = 4.dp)) {
@@ -362,27 +514,12 @@ fun ConfigScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .width(28.dp)
-                            .pointerInput(field.id, entries, autoLayout) {
-                                detectDragGestures(
-                                    onDragStart = { draggingId = field.id; dragOffsetY = 0f; dragMessage = null },
-                                    onDragEnd = {
-                                        val shift = (dragOffsetY / rowHeightPx).let { if (it >= 0) kotlin.math.floor(it) else kotlin.math.ceil(it) }.toInt()
-                                        if (shift != 0) {
-                                            if (showRows && field.enabled) {
-                                                dragMessage = dropIntoRow(entries, field, shift, autoLayout, viewModel)
-                                            } else {
-                                                viewModel.moveField(field.id, shift)
-                                            }
-                                        }
-                                        draggingId = null
-                                        dragOffsetY = 0f
-                                    },
-                                    onDragCancel = { draggingId = null; dragOffsetY = 0f },
-                                ) { change, dragAmount ->
-                                    change.consume()
-                                    dragOffsetY += dragAmount.y
-                                }
-                            },
+                            // Dragging itself is handled by the list; it only needs to know where the handle is.
+                            .onGloballyPositioned { coords ->
+                                val x = coords.positionInWindow().x - listWindowX
+                                val slack = with(density) { 8.dp.toPx() }
+                                handleRange = (x - slack)..(x + coords.size.width + slack)
+                            }
                     )
                     Column(Modifier.weight(1f).padding(start = 4.dp, end = 4.dp)) {
                         Text(
@@ -454,7 +591,35 @@ fun ConfigScreen(
                     }
                 }
             }
+            }
         }
+        // The floating copy of the dragged row, with what dropping it here would do.
+        val draggedField = draggingId?.let { id -> entries.filterIsInstance<ListEntry.Field>().firstOrNull { it.field.id == id }?.field }
+        val draggedRowTitle = draggingRow?.let { autoLayout.rows.getOrNull(it) }?.let { rowTitle(it, false) }
+        if (draggedField != null || draggedRowTitle != null) {
+            Box(Modifier.fillMaxSize().padding(12.dp)) {
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                    shadowElevation = 8.dp,
+                    tonalElevation = 4.dp,
+                    modifier = Modifier
+                        .offset { androidx.compose.ui.unit.IntOffset(0, (pointerY - grabOffset).toInt()) }
+                        .fillMaxWidth()
+                        .height(with(density) { draggedHeight.toDp() }),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text("\u2261  ${draggedField?.label ?: draggedRowTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(
+                            if (draggedField != null) dropHint(entries, draggedField, dropTarget, showRows) else if (dropTarget != null) "Move row here" else "",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     if (debugLogOpen) {
         AlertDialog(
@@ -480,32 +645,35 @@ fun ConfigScreen(
 
 private const val MAX_AUTO_ROWS = 4
 
-private sealed class ListEntry(val key: String) {
+internal sealed class ListEntry(val key: String) {
     /** Android Auto row header; [row] null = the remaining rows. */
-    class Header(val row: Int?) : ListEntry("row:$row")
+    /** Android Auto row header; [row] null = the remaining rows. [members] are the gauges in it, for the collapsed summary. */
+    class Header(val row: Int?, val members: List<FieldDefinition>, val collapsed: Boolean) : ListEntry("row:$row")
     class EmptySlot(val row: Int, val slot: Int) : ListEntry("slot:$row:$slot")
-    object Divider : ListEntry("divider")
+    /** Heading over the fields not on the dashboard. */
+    class Divider(val count: Int, val collapsed: Boolean) : ListEntry("divider")
     /** [placement] is null for fields not on the dashboard, or when rows aren't shown. */
     class Field(val field: FieldDefinition, val placement: Placement?) : ListEntry(field.id)
 }
 
 /**
- * Drops a dashboard field [shift] places away in the grouped list: onto an empty slot it takes that
+ * Drops a dashboard field onto the entry at [dropIndex] in the grouped list: onto an empty slot it takes that
  * slot, onto a gauge in a configured row the two swap places, onto a row header it takes that
  * row's first free slot, and in the remaining rows it just moves. Returns an explanation if the
  * drop isn't possible.
  */
-private fun dropIntoRow(
+internal fun dropIntoRow(
     entries: List<ListEntry>,
     field: FieldDefinition,
-    shift: Int,
+    dropIndex: Int,
     layout: AutoLayoutConfig,
     viewModel: DashboardViewModel,
 ): String? {
     val from = entries.indexOfFirst { it is ListEntry.Field && it.field.id == field.id }
     if (from < 0) return null
+    val shift = dropIndex - from
     val boundary = entries.indexOfFirst { it is ListEntry.Divider }.let { if (it < 0) entries.size else it }
-    val targetIndex = (from + shift).coerceIn(0, boundary - 1)
+    val targetIndex = dropIndex.coerceIn(0, boundary - 1)
     val dashboard = entries.take(boundary).filterIsInstance<ListEntry.Field>()
     val placements = dashboard.associate { it.field.id to (it.placement ?: Placement(null, null)) }.toMutableMap()
     val own = placements.getValue(field.id)
@@ -537,7 +705,7 @@ private fun dropIntoRow(
                 }
             }
         }
-        ListEntry.Divider -> Unit
+        is ListEntry.Divider -> Unit
     }
     // Order matters for the remaining rows (and the phone dashboard): put the field where it was dropped.
     val order = dashboard.map { it.field.id }.filter { it != field.id }.toMutableList()
@@ -547,40 +715,157 @@ private fun dropIntoRow(
     return null
 }
 
-/** Header for one Android Auto row: tile size and how many gauges fit across it. */
-@Composable
-private fun AutoRowHeader(title: String, row: AutoRow, count: Int?, minWidth: Int, onChange: (AutoRow) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp),
-    ) {
-        Text(title, style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-        TextButton(onClick = {
-            val next = when (row.size) {
-                TileSize.EXTRA_LARGE -> TileSize.LARGE
-                TileSize.LARGE -> TileSize.TEXT
-                TileSize.TEXT -> TileSize.EXTRA_LARGE
+/**
+ * The Configure-fields list: with [showRows], each Android Auto row's header and its slots (gauges or empty),
+ * then the remaining gauges, then the fields not on the dashboard; folded sections ([folded] keys) show only
+ * their header. Without [showRows] (while searching) just the matching fields.
+ */
+internal fun configEntries(visible: List<FieldDefinition>, autoLayout: AutoLayoutConfig, folded: Set<String>, showRows: Boolean): List<ListEntry> = if (showRows) {
+        val shown = visible.filter { it.enabled }
+        buildList {
+            val overflow = ArrayList<Int>()
+            autoLayout.rows.indices.forEach { row ->
+                val members = shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == row }.map { it to shown[it].autoSlot }
+                val (slots, extra) = autoLayout.slotsForRow(row, members)
+                val isFolded = "row:$row" in folded
+                add(ListEntry.Header(row, slots.filterNotNull().map { shown[it] }, isFolded))
+                if (!isFolded) slots.forEachIndexed { slot, gauge ->
+                    add(if (gauge == null) ListEntry.EmptySlot(row, slot) else ListEntry.Field(shown[gauge], Placement(row, slot)))
+                }
+                overflow.addAll(extra)
             }
-            onChange(row.copy(size = next))
-        }) {
-            Text(
-                when (row.size) {
-                    TileSize.EXTRA_LARGE -> "X-Large \u21C4"
-                    TileSize.LARGE -> "Large \u21C4"
-                    TileSize.TEXT -> "Text \u21C4"
-                },
-            )
+            val remaining = (shown.indices.filter { autoLayout.rowOf(shown[it].autoRow) == null } + overflow).sorted()
+            val remainingFolded = "row:null" in folded
+            add(ListEntry.Header(null, remaining.map { shown[it] }, remainingFolded))
+            if (!remainingFolded) remaining.forEach { add(ListEntry.Field(shown[it], Placement(null, null))) }
+            val hidden = visible.filter { !it.enabled }
+            if (hidden.isNotEmpty()) {
+                val hiddenFolded = "divider" in folded
+                add(ListEntry.Divider(hidden.size, hiddenFolded))
+                if (!hiddenFolded) hidden.forEach { add(ListEntry.Field(it, null)) }
+            }
         }
-        Text("Width", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
-        TextButton(
-            onClick = { onChange(row.copy(width = row.width - 1)) },
-            enabled = row.width > minWidth,
-        ) { Text("\u2212") }
-        Text(count?.let { "$it/${row.width}" } ?: "${row.width}")
-        TextButton(
-            // No upper limit: gauge rows wrap on the car screen; text rows stay on one line.
-            onClick = { onChange(row.copy(width = row.width + 1)) },
-        ) { Text("+") }
+    } else {
+        visible.map { ListEntry.Field(it, null) }
+    }
+
+/** What dropping the dragged field on [target] would do, shown on the floating row while dragging. */
+internal fun dropHint(entries: List<ListEntry>, field: FieldDefinition, target: Int?, showRows: Boolean): String {
+    val entry = target?.let(entries::getOrNull) ?: return ""
+    if (!showRows || !field.enabled) return "Move here"
+    val boundary = entries.indexOfFirst { it is ListEntry.Divider }.let { if (it < 0) entries.size else it }
+    return when {
+        target >= boundary -> "End of dashboard"
+        entry is ListEntry.EmptySlot -> "Slot ${entry.slot + 1}"
+        entry is ListEntry.Field && entry.placement?.row != null -> "Swap"
+        entry is ListEntry.Field -> "Move here"
+        entry is ListEntry.Header && entry.row != null -> "Add to this row"
+        entry is ListEntry.Header -> "Remaining gauges"
+        else -> ""
+    }
+}
+
+/** "Large gauges", "X-Large gauges", "Text row": what a row holds, instead of a row number. */
+private fun rowTitle(row: AutoRow, isRemaining: Boolean): String = when {
+    isRemaining -> "Remaining gauges"
+    row.size == TileSize.TEXT -> "Text row"
+    row.size == TileSize.LARGE -> "Large gauges"
+    else -> "X-Large gauges"
+}
+
+/** A small picture of the row: one mark per slot, round for gauges (bigger for X-Large), flat for text; filled when used. */
+@Composable
+private fun RowPreview(row: AutoRow, used: Int) {
+    val shown = row.width.coerceAtMost(8)
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(shown) { i ->
+            val colour = if (i < used) androidx.compose.material3.MaterialTheme.colorScheme.primary
+            else androidx.compose.material3.MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+            val shape = if (row.size == TileSize.TEXT) androidx.compose.foundation.shape.RoundedCornerShape(2.dp) else androidx.compose.foundation.shape.CircleShape
+            val markSize = when (row.size) {
+                TileSize.EXTRA_LARGE -> Modifier.size(14.dp)
+                TileSize.LARGE -> Modifier.size(10.dp)
+                TileSize.TEXT -> Modifier.width(14.dp).height(6.dp)
+            }
+            Box(markSize.clip(shape).background(colour))
+        }
+        if (row.width > shown) Text("+${row.width - shown}", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+    }
+}
+
+/**
+ * Header for one Android Auto row (or the remaining rows): what kind of row it is, a picture of its slots,
+ * and, unfolded, its tile size and width. Tapping it folds the row; the handle drags the whole row.
+ */
+@Composable
+private fun AutoRowHeader(
+    row: AutoRow,
+    isRemaining: Boolean,
+    members: List<FieldDefinition>,
+    collapsed: Boolean,
+    minWidth: Int,
+    fading: Boolean,
+    onToggle: () -> Unit,
+    onHandlePositioned: (x: Float, width: Int) -> Unit,
+    onChange: (AutoRow) -> Unit,
+) {
+    val typography = androidx.compose.material3.MaterialTheme.typography
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .graphicsLayer { alpha = if (fading) 0.3f else 1f },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp),
+        ) {
+            if (!isRemaining) {
+                Text(
+                    "\u2261",
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(28.dp).onGloballyPositioned { onHandlePositioned(it.positionInWindow().x, it.size.width) },
+                )
+            } else {
+                Box(Modifier.width(28.dp))
+            }
+            Text(if (collapsed) "\u25B8" else "\u25BE", modifier = Modifier.width(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(rowTitle(row, isRemaining), style = typography.labelLarge)
+                Text(
+                    when {
+                        collapsed && members.isNotEmpty() -> members.joinToString(", ") { compactLabel(it) }
+                        isRemaining -> "${members.size} gauge(s), ${row.width} across, as many rows as needed"
+                        else -> "${members.size} of ${row.width} slots used"
+                    },
+                    style = typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Box(Modifier.padding(horizontal = 8.dp)) { RowPreview(row, if (isRemaining) minOf(members.size, row.width) else members.size) }
+        }
+        if (!collapsed) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 4.dp, bottom = 4.dp),
+            ) {
+                for ((size, name) in listOf(TileSize.EXTRA_LARGE to "X-Large", TileSize.LARGE to "Large", TileSize.TEXT to "Text")) {
+                    androidx.compose.material3.FilterChip(
+                        selected = row.size == size,
+                        onClick = { onChange(row.copy(size = size)) },
+                        label = { Text(name, style = typography.labelSmall) },
+                    )
+                }
+                Box(Modifier.weight(1f))
+                TextButton(onClick = { onChange(row.copy(width = row.width - 1)) }, enabled = row.width > minWidth) { Text("\u2212") }
+                Text("${row.width}", style = typography.labelLarge)
+                // No upper limit: gauge rows wrap on the car screen; text rows stay on one line.
+                TextButton(onClick = { onChange(row.copy(width = row.width + 1)) }) { Text("+") }
+            }
+        }
     }
 }
 
