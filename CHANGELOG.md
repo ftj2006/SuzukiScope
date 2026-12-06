@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.43-alpha (108)
+- Tachometer-style RPM dial (0-7 x1000) and amber/red zones on numbered dials from the warning and critical limits
+- Gauge titles and units fixed in place with the value centred; larger Boost value, smaller Peak text
+- Reference-style Boost dial, per-field update rate, injector outputs greyed until warm
+- Tap the version label to see the changelog
+
 ## 1.6.42-alpha (107)
 - Share icon on the gauge screen opens a Recordings list: tick one or several saved logs and share or delete them together
 

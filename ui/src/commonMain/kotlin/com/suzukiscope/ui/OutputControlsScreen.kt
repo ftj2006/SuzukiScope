@@ -67,6 +67,8 @@ data class OutputControl(
     val requiresEngineRunning: Boolean,
     val holdMs: Long,
     val warning: String,
+    /** The ECU refuses this output below this coolant temperature (injector cut: accepted at 82 C, refused up to 64 C). */
+    val minCoolantC: Double? = null,
 )
 
 /**
@@ -156,6 +158,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         requiresEngineRunning = true,
         holdMs = 1000L,
         warning = "This briefly stops fuel to injector #1 on a running engine.",
+        minCoolantC = 80.0,
     ),
     OutputControl(
         label = "Disable injector #2",
@@ -165,6 +168,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         requiresEngineRunning = true,
         holdMs = 1000L,
         warning = "This briefly stops fuel to injector #2 on a running engine.",
+        minCoolantC = 80.0,
     ),
     OutputControl(
         label = "Disable injector #3",
@@ -174,6 +178,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         requiresEngineRunning = true,
         holdMs = 1000L,
         warning = "This briefly stops fuel to injector #3 on a running engine.",
+        minCoolantC = 80.0,
     ),
     OutputControl(
         label = "Disable injector #4",
@@ -183,6 +188,7 @@ val ENGINE_OUTPUT_CONTROLS: List<OutputControl> = listOf(
         requiresEngineRunning = true,
         holdMs = 1000L,
         warning = "This briefly stops fuel to injector #4 on a running engine.",
+        minCoolantC = 80.0,
     ),
 )
 
@@ -264,6 +270,8 @@ fun OutputControlsScreen(
     dtcViewModel: DtcViewModel,
     engineRunning: Boolean,
     onClose: () -> Unit,
+    /** Live coolant temperature, for outputs the ECU only accepts when warm. */
+    coolantC: Double? = null,
     modifier: Modifier = Modifier,
 ) {
     val busy by dtcViewModel.outputBusy.collectAsState()
@@ -294,7 +302,8 @@ fun OutputControlsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (output in ENGINE_OUTPUT_CONTROLS) {
-                val enabled = !busy && (!output.requiresEngineRunning || engineRunning)
+                val warmEnough = output.minCoolantC == null || (coolantC != null && coolantC >= output.minCoolantC)
+                val enabled = !busy && (!output.requiresEngineRunning || engineRunning) && warmEnough
                 Button(
                     onClick = { pending = output },
                     enabled = enabled,
@@ -305,6 +314,12 @@ fun OutputControlsScreen(
                 if (output.requiresEngineRunning && !engineRunning) {
                     Text(
                         "Engine must be running",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (!warmEnough) {
+                    Text(
+                        "Engine must be warm: coolant about ${output.minCoolantC!!.toInt()} \u00B0C (now ${coolantC?.toInt()?.toString() ?: "unknown"} \u00B0C)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                     )

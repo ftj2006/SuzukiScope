@@ -39,10 +39,12 @@ class LiveDataSession(
     fun readings(): Flow<Reading> = flow {
         val failures = HashMap<String, Int>()
         val retryAt = HashMap<String, Long>()
+        val lastPolled = HashMap<String, Long>()
         while (true) {
             val now = currentTimeMillis()
             val due = fieldsProvider().filter {
-                source.canPoll(it) && now >= (retryAt[it.id] ?: 0L)
+                source.canPoll(it) && now >= (retryAt[it.id] ?: 0L) &&
+                    (it.updateEveryMs <= 0L || now - (lastPolled[it.id] ?: Long.MIN_VALUE / 2) >= it.updateEveryMs)
             }
             source.beginCycle(due)
             for (field in due) {
@@ -52,6 +54,7 @@ class LiveDataSession(
                     val value = source.poll(field)
                     failures.remove(field.id)
                     retryAt.remove(field.id)
+                    lastPolled[field.id] = now
                     emit(Reading(field.id, currentTimeMillis(), value))
                 } catch (e: CancellationException) {
                     throw e

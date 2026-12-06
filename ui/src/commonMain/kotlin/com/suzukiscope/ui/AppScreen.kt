@@ -72,6 +72,7 @@ fun AppScreen(
         OutputControlsScreen(
             dtcViewModel = dtcViewModel,
             engineRunning = engineRunning,
+            coolantC = liveValues["engine.water_temp"],
             onClose = { showOutputs = false },
             modifier = modifier.fillMaxSize(),
         )

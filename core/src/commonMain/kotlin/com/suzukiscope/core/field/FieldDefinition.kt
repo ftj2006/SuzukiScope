@@ -31,6 +31,10 @@ data class FieldDefinition(
     val gaugeMajorTickInterval: Double? = null,
     /** Unlabeled ticks between the numbered ones, at this spacing. Ignored unless [gaugeMajorTickInterval] is set. */
     val gaugeMinorTickInterval: Double? = null,
+    /** Numbered spacing on the below-zero side of a numbered dial (e.g. 0.2 bar of vacuum); null = same as [gaugeMajorTickInterval]. */
+    val gaugeVacuumMajorTickInterval: Double? = null,
+    /** Numbers on a numbered dial are the value divided by this (1000 prints a tachometer's 0-7 for 0-7000 rpm). */
+    val gaugeLabelDivisor: Double = 1.0,
     /** Shown as a gauge on the Dashboard. */
     val enabled: Boolean = true,
     /** Included in the CSV log/recorder when logging is running \u2014 independent of [enabled],
@@ -64,6 +68,8 @@ data class FieldDefinition(
     val derivedMetric: DerivedMetric? = null,
     /** User-chosen short name for tight spots (text chips, Android Auto gauges); null = derived from [label]. */
     val shortName: String? = null,
+    /** Minimum time between reads of this field; 0 = every polling cycle. Slow fields on their own table stop slowing the fast ones. */
+    val updateEveryMs: Long = 0L,
 ) {
     /** What the gauge shows before/without a real reading. A dial that sweeps both sides of zero
      * (e.g. lateral G) rests at 0, not [gaugeMin] — otherwise "no data yet" looks like a full

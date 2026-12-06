@@ -250,6 +250,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         field.gaugeMajorTickInterval,
                         field.gaugeMinorTickInterval,
                         available = field.derivedMetric == null || field.id in values,
+                        vacuumMajorTickInterval = field.gaugeVacuumMajorTickInterval,
+                        labelDivisor = field.gaugeLabelDivisor,
                     ),
                     GridItem.IMAGE_TYPE_LARGE,
                 )

@@ -117,8 +117,9 @@ fun ConfigScreen(
             field = field,
             onDismiss = { editingField = null },
             onResetLearned = { viewModel.resetLearnedRange(field.id); editingField = null },
-            onSave = { shortName, min, max, warning, critical, flashMiOnCritical ->
+            onSave = { shortName, min, max, warning, critical, flashMiOnCritical, updateEveryMs ->
                 viewModel.setShortName(field.id, shortName)
+                viewModel.setUpdateEveryMs(field.id, updateEveryMs)
                 min?.let { viewModel.setGaugeMin(field.id, it) }
                 max?.let { viewModel.setGaugeMax(field.id, it) }
                 viewModel.setThresholds(field.id, warning, critical)
@@ -651,7 +652,7 @@ private fun FieldSettingsDialog(
     field: FieldDefinition,
     onDismiss: () -> Unit,
     onResetLearned: () -> Unit,
-    onSave: (shortName: String?, min: Double?, max: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean) -> Unit,
+    onSave: (shortName: String?, min: Double?, max: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean, updateEveryMs: Long) -> Unit,
 ) {
     var shortNameText by remember(field.id) { mutableStateOf(field.shortName.orEmpty()) }
     var minText by remember(field.id) { mutableStateOf(field.gaugeMin.toString()) }
@@ -659,6 +660,7 @@ private fun FieldSettingsDialog(
     var warningText by remember(field.id) { mutableStateOf(field.warningThreshold?.toString() ?: "") }
     var criticalText by remember(field.id) { mutableStateOf(field.criticalThreshold?.toString() ?: "") }
     var flashMiOnCritical by remember(field.id) { mutableStateOf(field.flashMiOnCritical) }
+    var updateEveryMs by remember(field.id) { mutableStateOf(field.updateEveryMs) }
     val unit = displayUnit(field.unit)
     val isPercentage = unit == "%"
     val typography = androidx.compose.material3.MaterialTheme.typography
@@ -685,6 +687,7 @@ private fun FieldSettingsDialog(
                             warningText.toDoubleOrNull(),
                             criticalText.toDoubleOrNull(),
                             flashMiOnCritical && criticalText.toDoubleOrNull() != null,
+                            updateEveryMs,
                         )
                     }) { Text("Save") }
                 }
@@ -762,6 +765,23 @@ private fun FieldSettingsDialog(
                         )
                         Text("Flash check-engine lamp when critical (CAN engine ECU only)", style = typography.bodySmall)
                     }
+
+                    SubHeading("Update rate")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0L to "Every cycle", 2_000L to "2 s", 10_000L to "10 s", 60_000L to "60 s").forEach { (ms, label) ->
+                            androidx.compose.material3.FilterChip(
+                                selected = updateEveryMs == ms,
+                                onClick = { updateEveryMs = ms },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    Text(
+                        "Slower rates keep the fast gauges quick when this field is read from a table of its own (a tag other than ENG1). " +
+                            "Fields that share the main ENG1 read cost nothing either way.",
+                        style = typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
             }
         }

@@ -49,6 +49,10 @@ object GaugeIcon {
         /** Unlabeled ticks between the numbered ones, at this spacing. Ignored unless [majorTickInterval] is set. */
         minorTickInterval: Double? = null,
         available: Boolean = true,
+        /** Numbered spacing below zero on a numbered dial (vacuum); null = same as [majorTickInterval]. */
+        vacuumMajorTickInterval: Double? = null,
+        /** Numbers on a numbered dial are the value divided by this (1000 for a tachometer). */
+        labelDivisor: Double = 1.0,
     ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -70,6 +74,16 @@ object GaugeIcon {
             }
         }
         canvas.drawArc(rect, startAngleDeg, SWEEP_ANGLE, false, trackPaint)
+        if (majorTickInterval != null) {
+            // A numbered dial paints its amber and red zones on the track, wherever the limits are set.
+            val zonePaint = Paint(trackPaint).apply { strokeCap = Paint.Cap.BUTT }
+            fun zone(from: Double, zoneColor: Int) {
+                val a = ((from - min) / (max - min)).coerceIn(0.0, 1.0)
+                if (a < 1.0) canvas.drawArc(rect, (startAngleDeg + SWEEP_ANGLE * a).toFloat(), (SWEEP_ANGLE * (1.0 - a)).toFloat(), false, Paint(zonePaint).apply { color = zoneColor })
+            }
+            warningThreshold?.let { zone(it, WARNING_TRACK_COLOR) }
+            criticalThreshold?.let { zone(it, CRITICAL_TRACK_COLOR) }
+        }
 
         val fraction = ((value - min) / (max - min)).coerceIn(0.0, 1.0)
         val color = if (stale) STALE_COLOR else colorFor(value, warningThreshold, criticalThreshold)
@@ -122,9 +136,15 @@ object GaugeIcon {
             isFakeBoldText = true
             // Tabular digits so the number doesn't shift as individual digits change.
             fontFeatureSettings = "tnum"
-            textSize = stableValueTextSize(this, listOf(min, max), decimals, radius - stroke)
+            // A numbered dial keeps its value clear of the scale numbers drawn just inside the ring.
+            textSize = stableValueTextSize(this, listOf(min, max), decimals, if (majorTickInterval != null) radius - stroke * 1.3f - SIZE_PX * 0.03f else radius - stroke)
         }
+        // The value is centred on the dial whatever its font size (smaller on wide scales), growing up and down
+        // equally; the title above and the unit below sit at fixed heights, so they line up across dials.
         val valueBaselineY = centerY + textPaint.textSize * 0.35f
+        val unitBaselineY = centerY + SIZE_PX * 0.30f * 0.35f
+        // A numbered dial has its scale numbers just above, so its title stays tight to the value instead.
+        val titleBaselineY = if (majorTickInterval != null) valueBaselineY - textPaint.textSize else unitBaselineY - SIZE_PX * 0.30f
         canvas.drawText(text, centerX, valueBaselineY, textPaint)
 
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -132,7 +152,7 @@ object GaugeIcon {
             textAlign = Paint.Align.CENTER
             textSize = SIZE_PX * 0.10f
         }
-        canvas.drawText(shortLabel(label), centerX, valueBaselineY - textPaint.textSize - labelPaint.textSize * 0.2f, labelPaint)
+        canvas.drawText(shortLabel(label), centerX, titleBaselineY - labelPaint.textSize * 0.2f, labelPaint)
 
         val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = Color.argb(220, 190, 190, 190)
@@ -141,24 +161,29 @@ object GaugeIcon {
             fontFeatureSettings = "tnum"
         }
         if (shownUnit.isNotBlank()) {
-            canvas.drawText(shownUnit, centerX, valueBaselineY + smallPaint.textSize * 1.15f, smallPaint)
+            canvas.drawText(shownUnit, centerX, unitBaselineY + smallPaint.textSize * 1.15f, smallPaint)
         }
         if (peak != null) {
+            // A small round badge in the dial's empty gap, clear of the value and the scale numbers: the bottom
+            // centre on an ordinary dial, out in the corner on a boost-style one.
             val gap = com.suzukiscope.ui.gaugeGapAngleDeg(startAngleDeg, SWEEP_ANGLE)
-            if (gap == null) {
-                canvas.drawText("Peak ${formatValue(peak, decimals)}", centerX, valueBaselineY + smallPaint.textSize * 2.35f, smallPaint)
+            val badgePaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.07f; this.color = Color.WHITE }
+            val badgeR = badgePaint.textSize * 1.45f
+            val angle = Math.toRadians((gap ?: 90f).toDouble())
+            val r = radius + stroke / 2 - badgeR - SIZE_PX * 0.01f
+            val px = centerX + r * Math.cos(angle).toFloat()
+            // On an ordinary dial the ring sits just below the level of the min and max labels either side of it,
+            // low enough to clear the unit text above.
+            val py = if (gap == null) {
+                val endR = radius - stroke * 0.5f
+                val labelSize = SIZE_PX * 0.062f
+                centerY + endR * Math.sin(Math.toRadians(startAngleDeg.toDouble())).toFloat() + stroke * 0.5f + labelSize * 0.2f - labelSize * 0.35f + SIZE_PX * 0.03f
             } else {
-                // A small round badge out in the dial's empty gap, clear of the value and the scale numbers.
-                val badgePaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.075f; this.color = Color.WHITE }
-                val badgeR = badgePaint.textSize * 1.45f
-                val angle = Math.toRadians(gap.toDouble())
-                val r = radius + stroke / 2 - badgeR - SIZE_PX * 0.01f
-                val px = centerX + r * Math.cos(angle).toFloat()
-                val py = centerY + r * Math.sin(angle).toFloat()
-                canvas.drawCircle(px, py, badgeR, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.argb(60, 255, 255, 255) })
-                canvas.drawText("Peak", px, py - badgePaint.textSize * 0.12f, badgePaint)
-                canvas.drawText("%.1f".format(peak), px, py + badgePaint.textSize * 0.92f, badgePaint)
+                centerY + r * Math.sin(angle).toFloat()
             }
+            canvas.drawCircle(px, py, badgeR, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.argb(60, 255, 255, 255) })
+            canvas.drawText("Peak", px, py - badgePaint.textSize * 0.12f, badgePaint)
+            canvas.drawText(if (gap == null) formatValue(peak, decimals) else "%.1f".format(peak), px, py + badgePaint.textSize * 0.92f, badgePaint)
         }
 
         // Everything below sits just inside the arc; outside it the host's circular crop cuts it off.
@@ -166,60 +191,79 @@ object GaugeIcon {
 
         if (majorTickInterval != null) {
             val minorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = Color.argb(200, 190, 190, 190)
-                strokeWidth = stroke * 0.05f
+                this.color = Color.argb(210, 200, 200, 200)
+                strokeWidth = stroke * 0.06f
                 strokeCap = Paint.Cap.ROUND
             }
-            val majorPaint = Paint(minorPaint).apply { strokeWidth = stroke * 0.09f; this.color = Color.argb(230, 220, 220, 220) }
-            val scaleLabelPaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.06f }
-            val minorInner = radius - stroke * 0.55f
-            val minorOuter = radius - stroke * 0.15f
-            val majorInner = radius - stroke * 0.78f
+            val majorPaint = Paint(minorPaint).apply { strokeWidth = stroke * 0.13f; this.color = Color.WHITE }
+            val scaleLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.WHITE
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                textSize = SIZE_PX * 0.072f
+            }
+            val minorInner = radius - stroke * 0.60f
+            val minorOuter = radius - stroke * 0.12f
+            val majorInner = radius - stroke * 0.95f
             val majorOuter = radius - stroke * 0.05f
-            val labelRadius = radius - stroke * 1.55f
 
-            fun drawTick(angle: Double, inner: Float, outer: Float, paint: Paint) = canvas.drawLine(
-                centerX + inner * Math.cos(angle).toFloat(), centerY + inner * Math.sin(angle).toFloat(),
-                centerX + outer * Math.cos(angle).toFloat(), centerY + outer * Math.sin(angle).toFloat(),
-                paint,
-            )
-
-            if (minorTickInterval != null) {
-                var v = Math.ceil(min / minorTickInterval) * minorTickInterval
-                while (v <= max + 1e-6) {
-                    drawTick(angleFor(v), minorInner, minorOuter, minorPaint)
-                    v += minorTickInterval
+            for (mark in com.suzukiscope.ui.dialTicks(min, max, majorTickInterval, minorTickInterval, vacuumMajorTickInterval, labelDivisor)) {
+                val angle = angleFor(mark.value)
+                // The vacuum side is drawn smaller: shorter, thinner ticks and a smaller font.
+                val shrink = if (mark.vacuum) 0.75f else 1f
+                val inner = if (mark.major) radius - stroke * 0.95f * shrink else minorInner + (if (mark.vacuum) stroke * 0.12f else 0f)
+                val outer = if (mark.major) majorOuter else minorOuter
+                val paint = if (!mark.major) minorPaint else if (mark.vacuum) Paint(majorPaint).apply { strokeWidth = stroke * 0.13f * shrink } else majorPaint
+                canvas.drawLine(
+                    centerX + inner * Math.cos(angle).toFloat(), centerY + inner * Math.sin(angle).toFloat(),
+                    centerX + outer * Math.cos(angle).toFloat(), centerY + outer * Math.sin(angle).toFloat(),
+                    paint,
+                )
+                mark.label?.let { text ->
+                    val labelPaint = if (mark.vacuum) Paint(scaleLabelPaint).apply { textSize = scaleLabelPaint.textSize * 0.8f } else scaleLabelPaint
+                    // Sit just inside the tick: push the label's centre in by its own half-extent along the radius.
+                    val w = labelPaint.measureText(text)
+                    val h = labelPaint.textSize * 0.72f
+                    val extent = Math.abs(Math.cos(angle)).toFloat() * w / 2f + Math.abs(Math.sin(angle)).toFloat() * h / 2f
+                    val labelRadius = inner - 2.5f - extent
+                    canvas.drawText(
+                        text,
+                        centerX + labelRadius * Math.cos(angle).toFloat(),
+                        centerY + labelRadius * Math.sin(angle).toFloat() + h / 2f,
+                        labelPaint,
+                    )
                 }
             }
-            var v = Math.ceil(min / majorTickInterval) * majorTickInterval
-            while (v <= max + 1e-6) {
-                val angle = angleFor(v)
-                drawTick(angle, majorInner, majorOuter, majorPaint)
-                canvas.drawText(
-                    formatValue(v, decimals),
-                    centerX + labelRadius * Math.cos(angle).toFloat(),
-                    centerY + labelRadius * Math.sin(angle).toFloat() + scaleLabelPaint.textSize * 0.35f,
-                    scaleLabelPaint,
-                )
-                v += majorTickInterval
-            }
         } else {
-            val scalePaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.075f }
+            // Static and less important than the live numbers, so smaller.
+            val scalePaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.062f; this.color = Color.argb(200, 180, 180, 180) }
             val endRadius = radius - stroke * 0.5f
             val minAngle = angleFor(min)
             val maxAngle = angleFor(max)
-            canvas.drawText(
-                formatValue(min, decimals),
-                centerX + endRadius * Math.cos(minAngle).toFloat(),
-                centerY + endRadius * Math.sin(minAngle).toFloat() + scalePaint.textSize * 0.35f,
-                scalePaint,
-            )
-            canvas.drawText(
-                formatValue(max, decimals),
-                centerX + endRadius * Math.cos(maxAngle).toFloat(),
-                centerY + endRadius * Math.sin(maxAngle).toFloat() + scalePaint.textSize * 0.35f,
-                scalePaint,
-            )
+            // Whole numbers drop their decimals (0 and 30, 8 and 16), fractions keep theirs.
+            fun endLabel(v: Double) = if (Math.abs(v - Math.rint(v)) < 1e-6) Math.rint(v).toLong().toString() else formatValue(v, decimals)
+            val minText = endLabel(min)
+            val maxText = endLabel(max)
+            if (com.suzukiscope.ui.gaugeGapAngleDeg(startAngleDeg, SWEEP_ANGLE) == null) {
+                // Ordinary dial: both labels sit on one baseline just under the arc ends, tucked slightly inward so the
+                // peak tick at either end doesn't run through them; extra digits grow inward and the two mirror each other.
+                val baseline = centerY + endRadius * Math.sin(minAngle).toFloat() + stroke * 0.5f + scalePaint.textSize * 0.2f
+                canvas.drawText(minText, centerX + endRadius * Math.cos(minAngle).toFloat() + stroke * 0.2f, baseline, Paint(scalePaint).apply { textAlign = Paint.Align.LEFT })
+                canvas.drawText(maxText, centerX + endRadius * Math.cos(maxAngle).toFloat() - stroke * 0.2f, baseline, Paint(scalePaint).apply { textAlign = Paint.Align.RIGHT })
+            } else {
+                canvas.drawText(
+                    minText,
+                    centerX + endRadius * Math.cos(minAngle).toFloat(),
+                    centerY + endRadius * Math.sin(minAngle).toFloat() + scalePaint.textSize * 0.35f,
+                    scalePaint,
+                )
+                canvas.drawText(
+                    maxText,
+                    centerX + endRadius * Math.cos(maxAngle).toFloat(),
+                    centerY + endRadius * Math.sin(maxAngle).toFloat() + scalePaint.textSize * 0.35f,
+                    scalePaint,
+                )
+            }
         }
 
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()

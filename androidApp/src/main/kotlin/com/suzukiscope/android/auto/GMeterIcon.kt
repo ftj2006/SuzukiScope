@@ -79,9 +79,16 @@ object GMeterIcon {
             textSize = SIZE_PX * 0.085f
             fontFeatureSettings = "tnum"
         }
-        canvas.drawText("G-meter", centre, centre - radius * 0.62f, textPaint)
+        // A dark plate behind each caption so the rings and crosshair don't run through the text.
+        val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 24, 28, 40) }
+        fun caption(text: String, baseline: Float) {
+            val half = textPaint.measureText(text) / 2 + SIZE_PX * 0.02f
+            canvas.drawRoundRect(centre - half, baseline - textPaint.textSize * 0.95f, centre + half, baseline + textPaint.textSize * 0.3f, 8f, 8f, plate)
+            canvas.drawText(text, centre, baseline, textPaint)
+        }
+        caption("G-meter", centre - radius * 0.62f)
         val peak = envelope.maxOrNull()?.takeIf { it > 0 }
-        canvas.drawText("Max ${peak?.let { "%.2f".format(it) } ?: "--"} g", centre, centre + radius * 0.72f, textPaint)
+        caption("Max ${peak?.let { "%.2f".format(it) } ?: "--"} g", centre + radius * 0.66f)
 
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }

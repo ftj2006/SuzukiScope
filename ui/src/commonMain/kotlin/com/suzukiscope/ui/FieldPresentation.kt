@@ -94,3 +94,48 @@ fun gaugeGapAngleDeg(startAngleDeg: Float, sweepDeg: Float = 270f): Float? {
     return gap.takeIf { kotlin.math.abs(it - 90f) > 20f }
 }
 
+
+
+/** One mark on a numbered dial: thick and labelled (or thick and bare) when [major], otherwise a small tick. */
+data class DialTick(val value: Double, val major: Boolean, val label: String?) {
+    /** On the below-zero side, which is drawn smaller than the boost side. */
+    val vacuum: Boolean get() = value < -1e-9
+}
+
+/**
+ * The marks of a numbered boost-style dial, laid out like a real gauge: the boost side is numbered every [major]
+ * (0, 0.5, 1.0...), the vacuum side every [vacuumMajor] as plain magnitudes (0.2, 0.4...), with small ticks every
+ * [minor] in between. The end of the vacuum side is numbered too (1.0).
+ */
+fun dialTicks(min: Double, max: Double, major: Double, minor: Double?, vacuumMajor: Double?, labelDivisor: Double = 1.0): List<DialTick> {
+    val out = ArrayList<DialTick>()
+    var v = if (min < 0) 0.0 else kotlin.math.ceil(min / major - 1e-9) * major
+    while (v <= max + 1e-6) {
+        val shown = v / labelDivisor
+        val text = when {
+            kotlin.math.abs(v) < 1e-9 -> "0"
+            labelDivisor != 1.0 && kotlin.math.abs(shown - Math.rint(shown)) < 1e-6 -> Math.rint(shown).toLong().toString()
+            else -> "%.1f".format(shown)
+        }
+        out += DialTick(v, true, text)
+        v += major
+    }
+    if (min < 0) {
+        val step = vacuumMajor ?: major
+        var n = 1
+        while (-step * n >= min - 1e-6) {
+            val at = -step * n
+            out += DialTick(at, true, "%.1f".format(kotlin.math.abs(at)))
+            n++
+        }
+    }
+    if (minor != null && minor > 0) {
+        val majors = out.map { it.value }
+        var m = kotlin.math.ceil(min / minor - 1e-9) * minor
+        while (m <= max + 1e-6) {
+            if (majors.none { kotlin.math.abs(it - m) < 1e-6 }) out += DialTick(m, false, null)
+            m += minor
+        }
+    }
+    return out
+}

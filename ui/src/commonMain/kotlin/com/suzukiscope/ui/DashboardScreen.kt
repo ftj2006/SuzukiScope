@@ -208,6 +208,8 @@ fun DashboardScreen(
                         available = field.derivedMetric == null || field.id in values,
                         majorTickInterval = field.gaugeMajorTickInterval,
                         minorTickInterval = field.gaugeMinorTickInterval,
+                        vacuumMajorTickInterval = field.gaugeVacuumMajorTickInterval,
+                        labelDivisor = field.gaugeLabelDivisor,
                         shortPeak = { viewModel.markers.shortPeak(field.id) },
                         limitHit = { viewModel.markers.limitHit(field.id) },
                         modifier = Modifier.clickable { onOpenGraph(field.id) },

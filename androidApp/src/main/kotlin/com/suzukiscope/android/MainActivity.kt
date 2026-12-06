@@ -240,10 +240,14 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxSize().safeDrawingPadding().padding(end = 4.dp, bottom = 2.dp),
                         contentAlignment = androidx.compose.ui.Alignment.BottomEnd,
                     ) {
+                        // Tap the version to see what changed in each release.
                         Text(
                             "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                             style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                            modifier = androidx.compose.ui.Modifier
+                                .clickable(onClickLabel = "Show the changelog") { showChangelog() }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                         )
                     }
                 }

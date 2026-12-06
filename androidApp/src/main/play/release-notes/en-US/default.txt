@@ -1,1 +1,4 @@
-- Share icon on the gauge screen opens a Recordings list: tick one or several saved logs and share or delete them together
+- Tachometer-style RPM dial (0-7 x1000) and amber/red zones on numbered dials from the warning and critical limits
+- Gauge titles and units fixed in place with the value centred; larger Boost value, smaller Peak text
+- Reference-style Boost dial, per-field update rate, injector outputs greyed until warm
+- Tap the version label to see the changelog

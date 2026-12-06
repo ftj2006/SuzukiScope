@@ -74,6 +74,10 @@ fun Gauge(
     majorTickInterval: Double? = null,
     /** Unlabeled ticks between the numbered ones. Ignored unless [majorTickInterval] is set. */
     minorTickInterval: Double? = null,
+    /** Numbered spacing below zero on a numbered dial (vacuum); null = same as [majorTickInterval]. */
+    vacuumMajorTickInterval: Double? = null,
+    /** Numbers on a numbered dial are the value divided by this (1000 for a tachometer). */
+    labelDivisor: Double = 1.0,
     /** Queried every frame, so the short-term peak can fall and the halo expire between readings. */
     shortPeak: () -> Double? = { null },
     limitHit: () -> LimitLevel? = { null },
@@ -124,6 +128,17 @@ fun Gauge(
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
+
+                // A numbered dial paints its amber and red zones on the track, wherever the limits are set.
+                if (majorTickInterval != null) {
+                    fun zone(from: Double, color: Color) {
+                        val a = ((from - min) / (max - min)).coerceIn(0.0, 1.0).toFloat()
+                        if (a < 1f) drawArc(color = color, startAngle = startAngleDeg + SWEEP_ANGLE * a, sweepAngle = SWEEP_ANGLE * (1f - a),
+                            useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(width = stroke, cap = StrokeCap.Butt))
+                    }
+                    warningThreshold?.let { zone(it, WARNING_TRACK_COLOR) }
+                    criticalThreshold?.let { zone(it, CRITICAL_TRACK_COLOR) }
+                }
 
                 // A gauge whose range crosses zero (e.g. a boost gauge) reads like the real thing: the fill
                 // grows from the 0 mark — clockwise into boost, counter-clockwise into vacuum (a cool blue).
@@ -178,43 +193,37 @@ fun Gauge(
                 // just min/max text at the two arc ends.
                 if (majorTickInterval != null) {
                     fun angleFor(v: Double) = Math.toRadians((startAngleDeg + SWEEP_ANGLE * ((v - min) / (max - min))).toDouble())
-                    val minorInner = radius - stroke * 0.55f
-                    val minorOuter = radius - stroke * 0.15f
-                    val majorInner = radius - stroke * 0.78f
+                    val minorInner = radius - stroke * 0.60f
+                    val minorOuter = radius - stroke * 0.12f
+                    val majorInner = radius - stroke * 0.95f
                     val majorOuter = radius - stroke * 0.05f
-                    val labelRadius = radius - stroke * 1.9f
-                    val minorColor = Color(0xFFBDBDBD).copy(alpha = 0.5f)
-                    val majorColor = Color(0xFFE0E0E0)
-
-                    if (minorTickInterval != null) {
-                        var v = kotlin.math.ceil(min / minorTickInterval) * minorTickInterval
-                        while (v <= max + 1e-6) {
-                            val angle = angleFor(v)
-                            drawLine(
-                                color = minorColor,
-                                start = Offset(center.x + minorInner * cos(angle).toFloat(), center.y + minorInner * sin(angle).toFloat()),
-                                end = Offset(center.x + minorOuter * cos(angle).toFloat(), center.y + minorOuter * sin(angle).toFloat()),
-                                strokeWidth = stroke * 0.05f,
-                                cap = StrokeCap.Round,
-                            )
-                            v += minorTickInterval
-                        }
-                    }
-                    var v = kotlin.math.ceil(min / majorTickInterval) * majorTickInterval
-                    while (v <= max + 1e-6) {
-                        val angle = angleFor(v)
+                    val minorColor = Color(0xFFC8C8C8).copy(alpha = 0.82f)
+                    val majorColor = Color.White
+                    val labelStyle = scaleTextStyle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Color.White)
+                    for (mark in dialTicks(min, max, majorTickInterval, minorTickInterval, vacuumMajorTickInterval, labelDivisor)) {
+                        val angle = angleFor(mark.value)
+                        // The vacuum side is drawn smaller: shorter, thinner ticks and a smaller font.
+                        val shrink = if (mark.vacuum) 0.75f else 1f
+                        val inner = if (mark.major) radius - stroke * 0.95f * shrink else minorInner + (if (mark.vacuum) stroke * 0.12f else 0f)
+                        val outer = if (mark.major) majorOuter else minorOuter
                         drawLine(
-                            color = majorColor,
-                            start = Offset(center.x + majorInner * cos(angle).toFloat(), center.y + majorInner * sin(angle).toFloat()),
-                            end = Offset(center.x + majorOuter * cos(angle).toFloat(), center.y + majorOuter * sin(angle).toFloat()),
-                            strokeWidth = stroke * 0.09f,
+                            color = if (mark.major) majorColor else minorColor,
+                            start = Offset(center.x + inner * cos(angle).toFloat(), center.y + inner * sin(angle).toFloat()),
+                            end = Offset(center.x + outer * cos(angle).toFloat(), center.y + outer * sin(angle).toFloat()),
+                            strokeWidth = stroke * (if (mark.major) 0.13f * shrink else 0.06f),
                             cap = StrokeCap.Round,
                         )
-                        val layout = textMeasurer.measure(formatValue(v, decimals), scaleTextStyle)
-                        val lx = center.x + labelRadius * cos(angle).toFloat()
-                        val ly = center.y + labelRadius * sin(angle).toFloat()
-                        drawText(layout, topLeft = Offset(lx - layout.size.width / 2f, ly - layout.size.height / 2f))
-                        v += majorTickInterval
+                        mark.label?.let { text ->
+                            val style = if (mark.vacuum) labelStyle.copy(fontSize = labelStyle.fontSize * 0.8f) else labelStyle
+                            val layout = textMeasurer.measure(text, style)
+                            // Sit just inside the tick: push the label's centre in by its own half-extent along the radius.
+                            val extent = kotlin.math.abs(cos(angle)).toFloat() * layout.size.width / 2f +
+                                kotlin.math.abs(sin(angle)).toFloat() * layout.size.height / 2f
+                            val labelRadius = inner - 2.5f - extent
+                            val lx = center.x + labelRadius * cos(angle).toFloat()
+                            val ly = center.y + labelRadius * sin(angle).toFloat()
+                            drawText(layout, topLeft = Offset(lx - layout.size.width / 2f, ly - layout.size.height / 2f))
+                        }
                     }
                 }
             }

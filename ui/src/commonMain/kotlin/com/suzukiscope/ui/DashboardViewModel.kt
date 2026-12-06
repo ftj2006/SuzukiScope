@@ -156,7 +156,8 @@ class DashboardViewModel(
         while (true) {
             val now = currentTimeMillis()
             val stale = fields.value.filter { it.enabled && !it.isGForceMeter }.filter { field ->
-                now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > STALE_MS
+                // A field set to update slowly isn't stale just because its next read isn't due yet.
+                now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > maxOf(STALE_MS, field.updateEveryMs * 5 / 2)
             }.map { it.id }.toSet()
             if (stale != _staleFields.value) _staleFields.value = stale
             val powerId = "engine.power_reduction"
@@ -800,6 +801,12 @@ class DashboardViewModel(
 
     fun setRecordEnabled(id: String, recordEnabled: Boolean) {
         registry.setRecordEnabled(id, recordEnabled)
+        _fields.value = registry.fields
+        persist()
+    }
+
+    fun setUpdateEveryMs(id: String, updateEveryMs: Long) {
+        registry.setUpdateEveryMs(id, updateEveryMs)
         _fields.value = registry.fields
         persist()
     }

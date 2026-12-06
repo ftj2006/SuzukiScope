@@ -39,6 +39,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     fun setShortName(id: String, shortName: String?) {
         _fields[id]?.let { _fields[id] = it.copy(shortName = shortName?.trim()?.ifBlank { null }) }
     }
+    fun setUpdateEveryMs(id: String, updateEveryMs: Long) {
+        _fields[id]?.let { _fields[id] = it.copy(updateEveryMs = updateEveryMs.coerceAtLeast(0L)) }
+    }
     fun setFlashMiOnCritical(id: String, flashMiOnCritical: Boolean) {
         _fields[id]?.let { _fields[id] = it.copy(flashMiOnCritical = flashMiOnCritical) }
     }
@@ -150,6 +153,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 criticalThreshold = persisted.criticalThreshold,
                 flashMiOnCritical = persisted.flashMiOnCritical,
                 shortName = persisted.shortName,
+                updateEveryMs = persisted.updateEveryMs,
                 verifiedNoData = persisted.verifiedNoData,
                 learnedMin = persisted.learnedMin,
                 learnedMax = persisted.learnedMax,
@@ -235,6 +239,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     // Numbered scale all the way round, like a real bar gauge's printed face.
                     gaugeMajorTickInterval = 0.5,
                     gaugeMinorTickInterval = 0.1,
+                    gaugeVacuumMajorTickInterval = 0.2,
                     warningThreshold = 1.45,
                     criticalThreshold = 1.5,
                     decimals = 2,
@@ -251,6 +256,10 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     warningThreshold = 6000.0,
                     criticalThreshold = 6500.0,
                     decimals = 0,
+                    // Tachometer face: 0-7 (x1000) with a tick every 250 rpm; the amber and red zones follow the limits.
+                    gaugeMajorTickInterval = 1000.0,
+                    gaugeMinorTickInterval = 250.0,
+                    gaugeLabelDivisor = 1000.0,
                 ),
                 FieldDefinition(
                     id = "engine.throttle",
