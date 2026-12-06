@@ -67,6 +67,9 @@ android {
         buildConfig = true
     }
 
+    // CHANGELOG.md ships inside the app, so Settings can show it without a network connection.
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/changelog"))
+
     applicationVariants.all {
         outputs.all {
             val output = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
@@ -93,3 +96,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("com.google.android.play:app-update:2.1.0")
 }
+
+val copyChangelog by tasks.registering(Copy::class) {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.buildDirectory.dir("generated/changelog"))
+}
+tasks.named("preBuild") { dependsOn(copyChangelog) }

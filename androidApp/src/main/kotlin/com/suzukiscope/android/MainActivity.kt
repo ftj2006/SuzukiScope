@@ -8,6 +8,9 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import com.suzukiscope.core.changelog.Changelog
+import com.suzukiscope.core.changelog.ChangelogEntry
+import com.suzukiscope.ui.ChangelogList
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -67,7 +70,10 @@ private const val CRITICAL_FLASH_MS = 2500L
  * whether driven from this screen or the Android Auto session.
  */
 class MainActivity : ComponentActivity() {
-    private data class UpdatePrompt(val versionCode: Int, val versionName: String, val notes: String, val immediate: Boolean)
+    /** [whatsNew]: every release after the installed one up to the available one, newest first. */
+    private data class UpdatePrompt(val versionCode: Int, val versionName: String, val whatsNew: List<ChangelogEntry>, val immediate: Boolean)
+    // Full changelog for Settings; null while closed, empty while loading.
+    private var changelog by mutableStateOf<List<ChangelogEntry>?>(null)
 
     private lateinit var appUpdateManager: AppUpdateManager
     private var updatePrompt by mutableStateOf<UpdatePrompt?>(null)
@@ -133,6 +139,7 @@ class MainActivity : ComponentActivity() {
             var landscapeGraphActive by rememberSaveable { mutableStateOf(false) }
             BackHandler(enabled = fullScreenGraphFieldId != null) { fullScreenGraphFieldId = null }
             val connectionStatus by AppState.connectionStatus.collectAsState()
+            val connectionIndicator by AppState.indicator.collectAsState()
             val wifiConfig by AppState.wifiConfig.collectAsState()
             val currentSsid by AppState.currentSsidFlow.collectAsState()
             val nearbySsids by AppState.nearbySsids.collectAsState()
@@ -164,6 +171,7 @@ class MainActivity : ComponentActivity() {
                         onExportCsv = { files -> exportFiles(files) },
                         onShareLogs = { shareDebugLogs() },
                         onCheckForUpdates = { checkForUpdates() },
+                        onShowChangelog = { showChangelog() },
                         fullScreenGraphFieldId = fullScreenGraphFieldId,
                         onOpenFullScreenGraph = { fullScreenGraphFieldId = it },
                         onCloseFullScreenGraph = { fullScreenGraphFieldId = null },
@@ -180,7 +188,7 @@ class MainActivity : ComponentActivity() {
                         connectionBar = {
                             ConnectionBar(
                                 status = connectionStatus,
-                                onToggleConnection = { lifecycleScope.launch { AppState.toggleConnection() } },
+                                onToggleConnection = { AppState.launchAction { AppState.toggleConnection() } },
                                 onViewLogs = { connectionLogsOpen = true },
                                 onSelectWifi = {
                                     AppState.selectWifi()
@@ -205,6 +213,7 @@ class MainActivity : ComponentActivity() {
                                         requestWifiSsidPermission.launch(AppState.wifiSsidPermissions())
                                     }
                                 },
+                                indicator = connectionIndicator,
                             )
                         },
                     )
@@ -226,17 +235,17 @@ class MainActivity : ComponentActivity() {
                 }
                 if (reconnectPrompt != null) {
                     AlertDialog(
-                        onDismissRequest = { lifecycleScope.launch { AppState.stayDisconnected() } },
+                        onDismissRequest = { AppState.launchAction { AppState.stayDisconnected() } },
                         title = { Text("Reconnect") },
                         text = { Text(reconnectPrompt.orEmpty()) },
                         confirmButton = {
                             TextButton(onClick = {
                                 AppState.dismissReconnectPrompt()
-                                lifecycleScope.launch { AppState.autoReconnectFromLastSession() }
+                                AppState.launchAction { AppState.autoReconnectFromLastSession() }
                             }) { Text("Retry") }
                         },
                         dismissButton = {
-                            TextButton(onClick = { lifecycleScope.launch { AppState.stayDisconnected() } }) {
+                            TextButton(onClick = { AppState.launchAction { AppState.stayDisconnected() } }) {
                                 Text("Stay disconnected")
                             }
                         },
@@ -261,7 +270,20 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { updatePrompt = null },
                         title = { Text("SuzukiScope ${prompt.versionName} is available") },
-                        text = { Text(prompt.notes, modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) },
+                        text = {
+                            androidx.compose.foundation.layout.Column {
+                                Text(
+                                    "What's new since ${BuildConfig.VERSION_NAME}",
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                    modifier = androidx.compose.ui.Modifier.padding(bottom = 8.dp),
+                                )
+                                if (prompt.whatsNew.isEmpty()) {
+                                    Text("A new version is available from Google Play.")
+                                } else {
+                                    ChangelogList(prompt.whatsNew)
+                                }
+                            }
+                        },
                         confirmButton = {
                             TextButton(onClick = {
                                 updatePrompt = null
@@ -274,6 +296,17 @@ class MainActivity : ComponentActivity() {
                         dismissButton = {
                             TextButton(onClick = { updatePrompt = null; pendingUpdateInfo = null }) { Text("Later") }
                         },
+                    )
+                }
+                changelog?.let { entries ->
+                    AlertDialog(
+                        onDismissRequest = { changelog = null },
+                        title = { Text("Changelog") },
+                        text = {
+                            if (entries.isEmpty()) Text("Loading\u2026")
+                            else ChangelogList(entries, installedCode = BuildConfig.VERSION_CODE)
+                        },
+                        confirmButton = { TextButton(onClick = { changelog = null }) { Text("Close") } },
                     )
                 }
                 if (bluetoothDeviceChoices.isNotEmpty()) {
@@ -291,7 +324,7 @@ class MainActivity : ComponentActivity() {
                                     bluetoothDeviceChoices = emptyList()
                                     selectedBluetoothAddress = null
                                     selected?.let { device ->
-                                        lifecycleScope.launch { AppState.connectBluetooth(BluetoothSppTransport(device)) }
+                                        AppState.launchAction { AppState.connectBluetooth(BluetoothSppTransport(device)) }
                                     }
                                 },
                             ) { Text("Connect") }
@@ -360,12 +393,14 @@ class MainActivity : ComponentActivity() {
                     info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE -> {
                         pendingUpdateInfo = info
                         lifecycleScope.launch {
-                            val (name, notes) = withContext(Dispatchers.IO) { fetchReleaseNotes(info.availableVersionCode()) }
+                            val available = info.availableVersionCode()
+                            val entries = withContext(Dispatchers.IO) { loadChangelog(preferOnline = true) }
+                            val whatsNew = Changelog.since(entries, BuildConfig.VERSION_CODE, available)
                             if (!isFinishing && !isDestroyed) {
                                 updatePrompt = UpdatePrompt(
-                                    versionCode = info.availableVersionCode(),
-                                    versionName = name,
-                                    notes = notes,
+                                    versionCode = available,
+                                    versionName = entries.firstOrNull { it.versionCode == available }?.versionName ?: "version $available",
+                                    whatsNew = whatsNew,
                                     immediate = info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE),
                                 )
                             }
@@ -386,29 +421,34 @@ class MainActivity : ComponentActivity() {
             }
     }
 
-    private fun fetchReleaseNotes(versionCode: Int): Pair<String, String> = runCatching {
-        val connection = URL(RELEASE_NOTES_URL).openConnection() as HttpURLConnection
-        connection.connectTimeout = 4000
-        connection.readTimeout = 4000
-        connection.setRequestProperty("User-Agent", "SuzukiScope/${BuildConfig.VERSION_NAME}")
-        try {
-            val markdown = connection.inputStream.bufferedReader().use { it.readText() }
-            val lines = markdown.lines()
-            val headingIndex = lines.indexOfFirst { line ->
-                Regex("^##\\s+(.+?)\\s+\\($versionCode\\)$").matches(line.trim())
-            }
-            if (headingIndex < 0) return@runCatching "Version $versionCode" to "A new version is available from Google Play."
-            val heading = lines[headingIndex].trim()
-            val versionName = Regex("^##\\s+(.+?)\\s+\\($versionCode\\)$").matchEntire(heading)?.groupValues?.get(1) ?: "Version $versionCode"
-            val notes = lines.drop(headingIndex + 1).takeWhile { !it.trimStart().startsWith("## ") }
-                .filter { it.trimStart().startsWith("- ") }
-                .joinToString("\n") { it.trim().removePrefix("- ") }
-                .ifBlank { "A new version is available from Google Play." }
-            versionName to notes
-        } finally {
-            connection.disconnect()
+    /**
+     * The changelog, newest first: the published CHANGELOG.md (which includes releases newer than this
+     * install), or the copy bundled in the app when offline.
+     */
+    private fun loadChangelog(preferOnline: Boolean): List<ChangelogEntry> {
+        if (preferOnline) {
+            runCatching {
+                val connection = URL(RELEASE_NOTES_URL).openConnection() as HttpURLConnection
+                connection.connectTimeout = 4000
+                connection.readTimeout = 4000
+                connection.setRequestProperty("User-Agent", "SuzukiScope/${BuildConfig.VERSION_NAME}")
+                try {
+                    Changelog.parse(connection.inputStream.bufferedReader().use { it.readText() })
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
         }
-    }.getOrDefault("Version $versionCode" to "A new version is available from Google Play.")
+        return runCatching { Changelog.parse(assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
+    }
+
+    private fun showChangelog() {
+        changelog = emptyList()
+        lifecycleScope.launch {
+            val entries = withContext(Dispatchers.IO) { loadChangelog(preferOnline = true) }
+            if (changelog != null) changelog = entries.ifEmpty { listOf(ChangelogEntry(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, listOf("Changelog unavailable."))) }
+        }
+    }
 
     private fun startImmediateUpdate(info: com.google.android.play.core.appupdate.AppUpdateInfo) {
         val started = appUpdateManager.startUpdateFlowForResult(
@@ -439,7 +479,7 @@ class MainActivity : ComponentActivity() {
                 devices.isEmpty() -> AppState.setStatus(
                     "No paired Bluetooth devices found — pair your ELM327 adapter in Android Bluetooth settings first",
                 )
-                devices.size == 1 -> lifecycleScope.launch { AppState.connectBluetooth(BluetoothSppTransport(devices.first())) }
+                devices.size == 1 -> AppState.launchAction { AppState.connectBluetooth(BluetoothSppTransport(devices.first())) }
                 else -> {
                     bluetoothDeviceChoices = devices
                     selectedBluetoothAddress = preferredAddress?.takeIf { address -> devices.any { it.address == address } }

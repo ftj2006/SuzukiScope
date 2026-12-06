@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,15 +120,6 @@ fun DashboardScreen(
             vehicleFriendlyName,
             viewModel::setVehicleFriendlyName,
         )
-        // Compact always-visible fuel-learning line; renders nothing (no gap) when there's nothing to show.
-        if (vehicleSummary.learnedTrims.isNotEmpty()) {
-            Text(
-                "Trims: " + vehicleSummary.learnedTrims.joinToString(" / ") { "%+.1f%%".format(it) },
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-            )
-        }
         val enabledFields = fields.filter { it.enabled }
         if (showGraphs) {
             val history by viewModel.history.collectAsState()
@@ -147,13 +139,32 @@ fun DashboardScreen(
             }
             return@Column
         }
+        // Fields in an Android Auto Text row show as one line of chips above the gauges, as on the car.
+        fun isTextField(field: com.suzukiscope.core.field.FieldDefinition) = !field.isGForceMeter &&
+            field.autoRow?.let { autoLayout.rows.getOrNull(it)?.size } == com.suzukiscope.core.layout.TileSize.TEXT
+        val textFields = enabledFields.filter(::isTextField).sortedWith(compareBy({ it.autoRow }, { it.autoSlot ?: Int.MAX_VALUE }))
+        val gaugeFields = enabledFields.filterNot(::isTextField)
+        if (textFields.isNotEmpty()) {
+            TextChipRow(
+                textFields.map { field ->
+                    field.id to chipText(
+                        field.label,
+                        field.unit,
+                        values[field.id],
+                        field.decimals,
+                        available = field.derivedMetric == null || field.id in values,
+                    )
+                },
+                onClick = onOpenGraph,
+            )
+        }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // Spread gauges evenly over the rows they need (6 across a 5-wide screen -> 3 + 3, not 5 + 1).
             val maxColumns = (maxWidth / 160.dp).toInt().coerceAtLeast(1)
-            val rows = (enabledFields.size + maxColumns - 1) / maxColumns
-            val columns = if (rows == 0) 1 else (enabledFields.size + rows - 1) / rows
+            val rows = (gaugeFields.size + maxColumns - 1) / maxColumns
+            val columns = if (rows == 0) 1 else (gaugeFields.size + rows - 1) / rows
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
-                items(enabledFields, key = { it.id }) { field ->
+                items(gaugeFields, key = { it.id }) { field ->
                     if (field.isGForceMeter) {
                         GMeter(
                             lateral = values[com.suzukiscope.core.gforce.GForceFieldIds.LATERAL],
@@ -165,18 +176,6 @@ fun DashboardScreen(
                             envelope = gMeterEnvelope,
                             stale = com.suzukiscope.core.gforce.GForceFieldIds.LATERAL in staleFields,
                             modifier = Modifier.clickable { onOpenGraph(com.suzukiscope.core.gforce.GForceFieldIds.LATERAL) },
-                        )
-                        return@items
-                    }
-                    val rowSize = field.autoRow?.let { autoLayout.rows.getOrNull(it)?.size }
-                    if (rowSize == com.suzukiscope.core.layout.TileSize.TEXT) {
-                        TextTile(
-                            label = viewModel.gaugeLabel(field, heldAge),
-                            unit = field.unit,
-                            value = values[field.id],
-                            decimals = field.decimals,
-                            available = field.derivedMetric == null || field.id in values,
-                            modifier = Modifier.clickable { onOpenGraph(field.id) },
                         )
                         return@items
                     }
@@ -282,15 +281,27 @@ private fun VehicleRow(
 /** A narrow info row's field shown as plain label+value text instead of a gauge dial — the phone's
  * equivalent of [com.suzukiscope.android.auto.GaugeIcon.textTile] on Android Auto, since the phone
  * can lay out real text and doesn't need a rendered bitmap tile to do it. */
+/** One line of compact chips ("Gear: 5"); scrolls sideways if it runs past the screen width. */
 @Composable
-private fun TextTile(label: String, unit: String, value: Double?, decimals: Int?, available: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            if (value != null && available) formatValue(value, decimals) else "--",
-            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-        )
-        val unitText = displayUnit(unit)
-        Text(if (unitText.isBlank()) label else "$label ($unitText)", style = MaterialTheme.typography.bodySmall)
+private fun TextChipRow(chips: List<Pair<String, String>>, onClick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        chips.forEach { (id, text) ->
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.clickable { onClick(id) },
+            ) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 }
 

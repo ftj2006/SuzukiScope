@@ -181,6 +181,17 @@ class Elm327LiveDataSourceTest {
     }
 
     @Test
+    fun connectReportsEachStepInOrder() = runTest {
+        val steps = mutableListOf<String>()
+        val source = Elm327LiveDataSource(canAdapter(mutableListOf()), Elm327Protocol.CAN_11BIT_500K)
+        source.connect { steps += it }
+        assertEquals(
+            listOf("Opening loopback", "Resetting adapter", "Setting bus protocol", "Checking engine ECU", "Reading VIN", "Checking gearbox"),
+            steps,
+        )
+    }
+
+    @Test
     fun odometerRefreshReadsOnlyTable34AfterVinIsAvailable() = runTest {
         val requests = mutableListOf<String>()
         val table = ByteArray(19).apply {

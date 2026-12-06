@@ -14,6 +14,7 @@ import java.io.File
  */
 private val PROBES = listOf(
     "3E" to "tester present (bare)", "3E00" to "tester present", "3E01" to "tester present (response wanted)",
+    "1001" to "session 01 (UDS default)", "1003" to "session 03 (UDS extended)",
     "1081" to "session 81 (KWP default)", "1083" to "session 83", "1086" to "session 86", "1087" to "session 87",
     "1089" to "session 89", "1090" to "session 90", "1092" to "session 92 (KWP extended)", "10C0" to "session C0",
     "10FA" to "session FA", "10FB" to "session FB",
@@ -22,7 +23,7 @@ private val PROBES = listOf(
     "22F190" to "read VIN DID", "22F187" to "read part number DID", "2201A0" to "read DID 01A0",
     "1800FF00" to "read DTCs (KWP)", "1902FF" to "read DTCs (UDS)", "17FF00" to "read DTC status",
     "23" to "read memory (bare)", "3B" to "write local id (bare)", "2E" to "write DID (bare)",
-    "2F" to "IO control by DID (bare)", "31" to "routine (bare)", "3D" to "write memory (bare)",
+    "2F" to "IO control by DID (bare)", "30" to "IO control by local id (bare)", "31" to "routine (bare)", "3D" to "write memory (bare)",
     "34" to "request download (bare)", "35" to "request upload (bare)", "3A" to "SZ? 3A (bare)",
     "38" to "routine by address (bare)", "2C" to "define id (bare)", "AA" to "periodic read (bare)",
 )

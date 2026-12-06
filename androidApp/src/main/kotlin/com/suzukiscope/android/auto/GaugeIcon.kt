@@ -129,7 +129,18 @@ object GaugeIcon {
             canvas.drawText(shownUnit, centerX, valueBaselineY + smallPaint.textSize * 1.15f, smallPaint)
         }
         if (peak != null) {
-            canvas.drawText("Peak ${formatValue(peak, decimals)}", centerX, valueBaselineY + smallPaint.textSize * 2.35f, smallPaint)
+            val gap = com.suzukiscope.ui.gaugeGapAngleDeg(startAngleDeg, SWEEP_ANGLE)
+            if (gap == null) {
+                canvas.drawText("Peak ${formatValue(peak, decimals)}", centerX, valueBaselineY + smallPaint.textSize * 2.35f, smallPaint)
+            } else {
+                // Two short lines in the dial's empty gap, clear of the scale numbers around the arc.
+                val angle = Math.toRadians(gap.toDouble())
+                val r = radius - stroke * 1.6f
+                val px = centerX + r * Math.cos(angle).toFloat()
+                val py = centerY + r * Math.sin(angle).toFloat()
+                canvas.drawText("Peak", px, py - smallPaint.textSize * 0.15f, smallPaint)
+                canvas.drawText(formatValue(peak, decimals), px, py + smallPaint.textSize * 0.95f, smallPaint)
+            }
         }
 
         // Everything below sits just inside the arc; outside it the host's circular crop cuts it off.

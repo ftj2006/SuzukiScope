@@ -1,13 +1,13 @@
 # SuzukiScope handover
 
-State on 2026-12-04, written for continuing development on a new laptop. It collects everything
+State on 2026-12-04, written for continuing development on a new laptop; environment notes updated 2026-12-06 for WSL. It collects everything
 that previously lived only on the old machine (local notes, setup, secrets locations, open work).
 Release process details are in [.github/copilot-instructions.md](.github/copilot-instructions.md);
 history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
-- Latest release: **1.6.30-alpha (95)** on the Google Play **internal** track.
+- Latest release: **1.6.36-alpha (101)** on the Google Play **internal** track (see CHANGELOG.md for 96–101).
 - Version 95 adds the last-successful-interface Android Auto reconnect behaviour and test-data icon.
 - Version 95 reconnect UX: startup offers Retry / Stay disconnected; staying disconnected persists that choice. AA Connect uses the last successful hardware interface when test data is active; its icon shows `T` while test data is polling. The last Bluetooth address is retained separately and preselected in the picker.
 - Branch `main` is the only branch. Private repo: no Jira,
@@ -16,10 +16,17 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## New laptop setup
 
-1. **JDK 21** (any distribution). The old machine used `~/.local/jdk/jdk-21.0.13+9`, not on `PATH`;
-   the release script picks up `JAVA_HOME` or falls back to `~/.local/jdk/jdk-21*`.
+0. **Environment**: development now runs natively in WSL2 (Ubuntu) at `~/git/SuzukiScope`, with
+   Claude Code sessions started there (not from Windows via `wsl.exe` / `\\wsl.localhost`). Use Linux
+   paths and bash throughout. Windows is only needed for the Bluetooth COM port (probe bridge, see
+   [tools/probe/README.md](tools/probe/README.md)), reached through WSL interop (`powershell.exe`).
+   `%UserProfile%\.wslconfig` has `networkingMode=mirrored`, which the probe bridge relies on.
+   Windows drives are at `/mnt/c` etc.; Google Drive (`G:`) isn't mounted by default:
+   `sudo mkdir -p /mnt/g && sudo mount -t drvfs G: /mnt/g`.
+1. **JDK 21**: `sudo apt install openjdk-21-jdk-headless` (in use, `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`).
+   The release script uses `JAVA_HOME`, else `~/.local/jdk/jdk-21*`, else `/usr/lib/jvm/java-21-openjdk*`.
 2. **Android SDK**: platform `android-36`, build-tools `34.0.0`, platform-tools, cmdline-tools.
-   Create `local.properties` (gitignored) with `sdk.dir=/path/to/android-sdk`.
+   Create `local.properties` (gitignored) with `sdk.dir=/path/to/android-sdk` (WSL: `/home/paul/android-sdk`).
    Toolchain: Gradle 8.14.4 (wrapper), AGP 8.5.0, Compose MP 1.7.0, Gradle Play Publisher 3.12.1.
    The AGP/compileSdk 36 warning and Car App deprecation warnings are known and harmless.
 3. **Play publishing key** (secret, never commit): Google service-account JSON for
@@ -28,8 +35,8 @@ history is in [CHANGELOG.md](CHANGELOG.md).
    Copy it across securely or create a new key in Google Cloud for the same service account.
 4. **Signing**: `androidApp/release.keystore` and `debug.keystore` are committed deliberately, with
    their passwords in `androidApp/build.gradle.kts`. Keep using them, or Play rejects the upload key.
-5. **Git auth**: the old checkout's `origin` URL embedded a GitHub personal access token.
-   **Revoke that token** on GitHub and clone with `gh auth login` or a credential manager instead.
+5. **Git auth**: done in WSL via `gh auth login`; `origin` is the plain HTTPS URL. If not done already,
+   **revoke** the personal access token the old checkout's `origin` URL embedded.
 6. **Proxy**: the old laptop sat behind a local proxy (`HTTPS_PROXY=http://localhost:3128`). The release
    script passes `HTTPS_PROXY` to Gradle's JVM automatically; without a proxy, leave it unset.
    Symptom of a missing JVM proxy: Play upload fails with `Error getting access token ... Connect timed out`.

@@ -6,6 +6,8 @@ package com.suzukiscope.core.transport
  */
 interface Transport {
     val name: String
+    /** Human-readable adapter name for the UI (e.g. the Bluetooth device name); defaults to [name]. */
+    val label: String get() = name
     suspend fun connect()
     suspend fun disconnect()
     suspend fun write(bytes: ByteArray)

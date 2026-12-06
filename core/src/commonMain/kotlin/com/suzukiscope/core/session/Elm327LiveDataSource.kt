@@ -94,7 +94,9 @@ class Elm327LiveDataSource(
         if (protocol == Elm327Protocol.CAN_11BIT_500K && resolve(field).request.mode == 0x21) CAN_TABLE_RETRY_MS
         else super.retryDelayMs(field, failures)
 
-    suspend fun connect() {
+    /** [onStep] is told each stage as it starts (for a live status while connecting). */
+    suspend fun connect(onStep: (String) -> Unit = {}) {
+        onStep("Opening ${transport.label}")
         ioLog.append(IoDirection.SENT, "opening transport ${transport.name}")
         try {
             client.connect()
@@ -104,7 +106,9 @@ class Elm327LiveDataSource(
         }
         ioLog.append(IoDirection.RECEIVED, "transport connected, sending ELM327 reset")
         try {
+            onStep("Resetting adapter")
             client.reset()
+            onStep("Setting bus protocol")
             client.initProtocol(protocol)
         } catch (e: Exception) {
             ioLog.append(IoDirection.ERROR, "ELM327 init failed: ${describeError(e)}")
@@ -114,8 +118,11 @@ class Elm327LiveDataSource(
         initialised = true
         // No ATAT1: on Suzuki CAN adaptive timing cuts off the tail of slow multi-frame replies.
         if (protocol == Elm327Protocol.CAN_11BIT_500K) {
+            onStep("Checking engine ECU")
             querySupportedPids()
+            onStep("Reading VIN")
             vin = readVin()
+            onStep("Checking gearbox")
             transmission = detectTransmission()
         }
     }

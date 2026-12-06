@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.ToggleOn
@@ -76,6 +77,7 @@ fun ConfigScreen(
     modifier: Modifier = Modifier,
     onShareLogs: (() -> Unit)? = null,
     onCheckForUpdates: (() -> Unit)? = null,
+    onShowChangelog: (() -> Unit)? = null,
 ) {
     val fields by viewModel.fields.collectAsState()
     var filter by remember { mutableStateOf("") }
@@ -98,6 +100,7 @@ fun ConfigScreen(
     val testDataEnabled by viewModel.testDataEnabled.collectAsState()
     val rawRepliesEnabled by viewModel.rawRepliesEnabled.collectAsState()
     val fieldProbeStatus by viewModel.fieldProbeStatus.collectAsState()
+    var noDataScanStarted by remember { mutableStateOf(false) }
     val powerReferenceStatus by viewModel.powerReferenceStatus.collectAsState()
     val usingBoosterReference by viewModel.usingBoosterReference.collectAsState()
     val noDataCount = busFields.count { it.verifiedNoData && !it.enabled }
@@ -170,6 +173,9 @@ fun ConfigScreen(
             onCheckForUpdates?.let { checkForUpdates ->
                 ActionRow("Check Google Play for an app update", "Check", onClick = checkForUpdates)
             }
+            onShowChangelog?.let { showChangelog ->
+                ActionRow("What changed in each version", "Changelog", onClick = showChangelog)
+            }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Android Auto rows", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             TextButton(
@@ -188,7 +194,21 @@ fun ConfigScreen(
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
             )
         }
-        ToggleRow("Show $noDataCount field(s) with no data", showNoDataFields) { showNoDataFields = it }
+        ToggleRow("Show $noDataCount field(s) with no data", showNoDataFields, trailing = {
+            // Re-checks every field on the connected car; hidden "no data" fields can't clear themselves
+            // because they aren't polled. The first connection runs the same scan automatically.
+            IconButton(onClick = {
+                noDataScanStarted = true
+                viewModel.launch { probeAllFieldsForData() }
+            }) {
+                androidx.compose.material3.Icon(Icons.Outlined.Refresh, contentDescription = "Re-check which fields return data")
+            }
+        }) { showNoDataFields = it }
+        if (noDataScanStarted) {
+            fieldProbeStatus?.let {
+                Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+            }
+        }
         }
         }
         item {
@@ -205,9 +225,6 @@ fun ConfigScreen(
             ToggleRow("Save raw replies with recordings", rawRepliesEnabled) { viewModel.setRawRepliesEnabled(it) }
             SubHeading("Testing")
             ToggleRow("Show test data option", testDataEnabled) { viewModel.setTestDataEnabled(it) }
-            ActionRow("Check which fields return data on this car", "Test all fields") {
-                viewModel.launch { probeAllFieldsForData() }
-            }
             if (vehicleProtocol == Elm327Protocol.CAN_11BIT_500K) {
                 SubHeading("Engine ECU (engine running; live data pauses while these run)")
                 ActionRow("Save every ECU table to a dated file", "Save snapshot") {
@@ -418,7 +435,6 @@ fun ConfigScreen(
 }
 
 private const val MAX_AUTO_ROWS = 4
-private const val MAX_ROW_WIDTH = 6
 
 private sealed class ListEntry(val key: String) {
     /** Android Auto row header; [row] null = the remaining rows. */
@@ -466,9 +482,15 @@ private fun dropIntoRow(
                 placements[field.id] = Placement(null, null)
             } else if (own.row != row) {
                 val taken = placements.filterKeys { it != field.id }.values.filter { it.row == row }.mapNotNull { it.slot }.toSet()
-                val free = middleOutOrder(layout.rows[row].width).firstOrNull { it !in taken }
-                    ?: return "Row ${row + 1} is full (${layout.rows[row].width} gauges) \u2014 widen it or move a gauge out first"
-                placements[field.id] = Placement(row, free)
+                val width = layout.rows[row].width
+                val free = middleOutOrder(width).firstOrNull { it !in taken }
+                if (free != null) {
+                    placements[field.id] = Placement(row, free)
+                } else {
+                    // Rows aren't limited: a full row widens by one to take the gauge.
+                    viewModel.setAutoLayout(layout.copy(rows = layout.rows.mapIndexed { i, r -> if (i == row) r.copy(width = width + 1) else r }))
+                    placements[field.id] = Placement(row, width)
+                }
             }
         }
         ListEntry.Divider -> Unit
@@ -512,8 +534,8 @@ private fun AutoRowHeader(title: String, row: AutoRow, count: Int?, minWidth: In
         ) { Text("\u2212") }
         Text(count?.let { "$it/${row.width}" } ?: "${row.width}")
         TextButton(
+            // No upper limit: gauge rows wrap on the car screen; text rows stay on one line.
             onClick = { onChange(row.copy(width = row.width + 1)) },
-            enabled = row.width < MAX_ROW_WIDTH,
         ) { Text("+") }
     }
 }
@@ -557,12 +579,13 @@ internal fun SubHeading(text: String) {
 }
 
 @Composable
-internal fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(label: String, checked: Boolean, trailing: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 2.dp),
     ) {
         Text(label, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        trailing?.invoke()
         androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
     }
 }

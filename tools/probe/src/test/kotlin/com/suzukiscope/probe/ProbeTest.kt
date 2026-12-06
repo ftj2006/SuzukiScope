@@ -109,4 +109,90 @@ class ProbeTest {
         val services = sent.filter { it.isNotEmpty() && !it.startsWith("AT") }.map { it.take(2) }.toSet()
         assertTrue(services.all { it in setOf("01", "1A", "21", "22") }, "non-read service sent: $services")
     }
+
+    @Test
+    fun injtestOptionsAndSafetyLimits() {
+        val options = Options.parse(listOf("injtest", "--cyl", "1,3", "--session", "03", "--every", "30", "--seconds", "1800"))
+        assertEquals(listOf(1, 3), options.cylinders)
+        assertEquals("03", options.session)
+        assertEquals(30, options.everySeconds)
+        assertEquals(null, Options.parse(listOf("injtest", "--session", "none")).session)
+        assertFailsWith<IllegalArgumentException> { Options.parse(listOf("injtest", "--cyl", "5")) }
+        assertFailsWith<IllegalArgumentException> { Options.parse(listOf("injtest", "--session", "02")) }
+        assertFailsWith<IllegalArgumentException> { Options.parse(listOf("injtest", "--session", "85")) }
+        assertEquals(listOf(0x274), Options.parse(listOf("sessions")).modules.map { it.canId })
+    }
+
+    @Test
+    fun decodesEngineConditionsFromTable00() {
+        val reply = ByteArray(140).apply {
+            this[0] = 0x61; this[1] = 0x00
+            this[37] = 0x0C; this[38] = 0x80.toByte() // 0x0C80 * 0.25 = 800 rpm
+            this[42] = 0
+            this[44] = (85 + 40).toByte()
+            this[135] = 0x22 // brake (bit 1) and clutch A (bit 5)
+        }
+        val c = decodeConditions(reply)
+        assertEquals(800.0, c["rpm"])
+        assertEquals(85.0, c["coolant_c"])
+        assertEquals(0.0, c["speed_kmh"])
+        assertEquals(1.0, c["brake"])
+        assertEquals(1.0, c["clutch_a"])
+        assertEquals(0.0, c["clutch_b"])
+        assertEquals(null, decodeConditions(byteArrayOf(0x61, 0x00))["rpm"])
+    }
+
+    @Test
+    fun classifiesReplies() {
+        assertEquals("70", outputReplyCode("700B07"))
+        assertEquals("22", outputReplyCode("7F3022"))
+        assertEquals("?", outputReplyCode("NODATA"))
+        assertEquals("NRC 80 not in this session", bareMeaning("7F3B80"))
+        assertEquals("NRC 33 needs security access", bareMeaning("7F3B33"))
+        assertTrue(bareMeaning("7F3B13").contains("usable"))
+        assertEquals("POSITIVE", bareMeaning("5003"))
+        assertEquals("no reply", bareMeaning(""))
+    }
+
+    private suspend fun injtestRun(speed: Int, disableReply: String, session: String? = null): Pair<List<String>, File> {
+        val sent = mutableListOf<String>()
+        val table = ByteArray(140).also { it[0] = 0x61; it[42] = speed.toByte(); it[44] = 120 }
+            .joinToString("") { "%02X".format(it) }
+        val transport = LoopbackTransport { raw ->
+            val command = raw.decodeToString().trim()
+            sent += command
+            val reply = when {
+                command.isEmpty() -> ""
+                command.startsWith("AT") -> "OK"
+                command == "2100" -> table
+                command.startsWith("10") -> "50" + command.drop(2)
+                command == "300B0700000000" -> "700B07"
+                command.startsWith("300B07") -> disableReply
+                else -> "NO DATA"
+            }
+            "$reply\r\r>".encodeToByteArray()
+        }
+        val source = Elm327LiveDataSource(transport, Elm327Protocol.CAN_11BIT_500K)
+        source.connect()
+        sent.clear()
+        val runDir = Files.createTempDirectory("probe").toFile()
+        injTest(source, runDir, listOf(1), session, log = {})
+        return sent.filter { it.isNotEmpty() && !it.startsWith("AT") } to runDir
+    }
+
+    @Test
+    fun injtestAlwaysReleasesAndLogsConditions() = runTest {
+        val (sent, runDir) = injtestRun(speed = 0, disableReply = "7F3022", session = "03")
+        assertEquals(listOf("2100", "1003", "300B0780800000", "300B0700000000", "1081", "1001"), sent)
+        val csv = File(runDir, "injtest.csv").readLines()
+        assertEquals(2, csv.size)
+        assertTrue(csv[1].endsWith(",7F3022,22"), csv[1])
+        assertTrue(",80," in csv[1], "coolant 80 C logged: ${csv[1]}")
+    }
+
+    @Test
+    fun injtestSendsNothingWhileMoving() = runTest {
+        val (sent, _) = injtestRun(speed = 12, disableReply = "700B07")
+        assertEquals(listOf("2100"), sent)
+    }
 }

@@ -6,7 +6,9 @@ import android.bluetooth.BluetoothSocket
 import com.suzukiscope.core.transport.Transport
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Classic Bluetooth RFCOMM (SPP) transport, ported from the Android APK's
@@ -17,31 +19,35 @@ class BluetoothSppTransport(
     private val device: BluetoothDevice,
 ) : Transport {
     override val name: String = "bt://${device.address}"
-    private var socket: BluetoothSocket? = null
+    override val label: String = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: device.address
+    @Volatile private var socket: BluetoothSocket? = null
 
-    override suspend fun connect() {
+    // Every blocking socket call runs on the IO dispatcher: BluetoothSocket.connect() alone can block
+    // for ~12 s, which froze the UI when the Connect button's coroutine ran it on the main thread.
+    override suspend fun connect() = withContext(Dispatchers.IO) {
         // Only an optimisation; Android 12+ needs BLUETOOTH_SCAN for it, which the app doesn't need otherwise.
         try {
             BluetoothAdapter.getDefaultAdapter()?.cancelDiscovery()
         } catch (_: SecurityException) {
         }
         val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
-        s.connect()
+        // Stored before connect() so disconnect() can close it, which aborts a connect in progress (cancel).
         socket = s
+        s.connect()
     }
 
-    override suspend fun disconnect() {
-        socket?.close()
+    override suspend fun disconnect() = withContext(Dispatchers.IO) {
+        runCatching { socket?.close() }
         socket = null
     }
 
-    override suspend fun write(bytes: ByteArray) {
+    override suspend fun write(bytes: ByteArray) = withContext(Dispatchers.IO) {
         val s = socket ?: throw IOException("Not connected")
         s.outputStream.write(bytes)
         s.outputStream.flush()
     }
 
-    override suspend fun readUntil(terminator: Byte, timeoutMs: Long): ByteArray {
+    override suspend fun readUntil(terminator: Byte, timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
         val s = socket ?: throw IOException("Not connected")
         val input = s.inputStream
         val buffer = ArrayList<Byte>()
@@ -56,7 +62,7 @@ class BluetoothSppTransport(
                 delay(5)
             }
         }
-        return buffer.toByteArray()
+        buffer.toByteArray()
     }
 
     override val isConnected: Boolean get() = socket?.isConnected == true

@@ -66,9 +66,11 @@ def configure_java() -> dict[str, str]:
     env = os.environ.copy()
     java_home = env.get("JAVA_HOME")
     if not java_home:
-        candidates = sorted(Path.home().glob(".local/jdk/jdk-21*"))
+        candidates = sorted(Path.home().glob(".local/jdk/jdk-21*")) or sorted(
+            Path("/usr/lib/jvm").glob("java-21-openjdk*")
+        )
         if not candidates:
-            fail("Set JAVA_HOME to JDK 21 or install it under ~/.local/jdk/")
+            fail("Set JAVA_HOME to JDK 21 (e.g. apt install openjdk-21-jdk-headless)")
         java_home = str(candidates[-1])
         env["JAVA_HOME"] = java_home
         env["PATH"] = f"{java_home}/bin:{env.get('PATH', '')}"

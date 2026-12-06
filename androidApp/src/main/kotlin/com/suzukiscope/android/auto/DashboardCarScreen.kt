@@ -71,9 +71,6 @@ internal fun centredSlots(count: Int, columns: Int): List<Int?> {
  */
 class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     private var graphFieldId by mutableStateOf<String?>(null)
-    // Collapsed by default: the toggle FAB reveals Connect/Clear Codes above it, same idea as the
-    // phone's expandable dot, but as plain show/hide since car templates can't fan out an animation.
-    private var actionsExpanded by mutableStateOf(false)
     private val graphBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             showGraph(null)
@@ -139,6 +136,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 lifecycleScope.launch {
                     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                         launch { AppState.connectionStatus.collect { dirty = true } }
+                        launch { AppState.indicator.collect { dirty = true } }
                         launch { AppState.dashboardViewModel.values.collect { dirty = true } }
                         launch { AppState.dashboardViewModel.fields.collect { dirty = true } }
                         launch { AppState.dashboardViewModel.autoLayout.collect { dirty = true } }
@@ -278,46 +276,20 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             if (isLogging) AppState.dashboardViewModel.stopLogging() else AppState.dashboardViewModel.startLogging()
             invalidate()
         }
-        val onConnect = OnClickListener { lifecycleScope.launch { AppState.toggleConnection() } }
+        val onConnect = OnClickListener { AppState.launchAction { AppState.toggleConnection() } }
         val status = AppState.connectionStatus.value
 
         if (carContext.carAppApiLevel >= 7) {
-            val recordFab = Action.Builder()
-                .setIcon(GaugeIcon.loggingStatusIcon(isLogging))
-                .setBackgroundColor(if (isLogging && flashOn) CarColor.RED else CarColor.SECONDARY)
-                .setOnClickListener {
-                    actionsExpanded = false
-                    onRecord.onClick()
-                }
-                .build()
-            val connectFab = Action.Builder()
-                .setIcon(connectionIcon)
-                .setBackgroundColor(connectionColor(status, isConnected))
-                .setOnClickListener {
-                    actionsExpanded = false
-                    onConnect.onClick()
-                }
-                .build()
-            val toggleFab = Action.Builder()
-                .setIcon(GaugeIcon.moreActionsIcon(actionsExpanded))
-                .setBackgroundColor(if (actionsExpanded) CarColor.PRIMARY else CarColor.SECONDARY)
-                .setOnClickListener { actionsExpanded = !actionsExpanded; invalidate() }
-                .build()
-            val clearCodesFab = Action.Builder()
-                .setIcon(GaugeIcon.clearCodesIcon())
-                .setBackgroundColor(CarColor.SECONDARY)
-                .setOnClickListener {
-                    actionsExpanded = false
-                    carContext.getCarService(ScreenManager::class.java).push(ClearCodesConfirmCarScreen(carContext))
-                }
-                .build()
-            // Floating buttons cover the bottom-right gauge; the toggle is the only one shown collapsed,
-            // and reveals Clear Codes/Record/Connect above it so none of them permanently eat screen space.
-            val fabs = listOfNotNull(
-                toggleFab,
-                clearCodesFab.takeIf { actionsExpanded },
-                recordFab.takeIf { actionsExpanded },
-                connectFab.takeIf { actionsExpanded },
+            // The host allows at most two floating buttons (ACTIONS_CONSTRAINTS_FAB); expanding to four threw
+            // and showed "dashboard failed". So the dashboard keeps one "…" button that opens the actions screen.
+            val fabs = listOf(
+                Action.Builder()
+                    .setIcon(GaugeIcon.moreActionsIcon(false))
+                    .setBackgroundColor(if (isLogging && flashOn) CarColor.RED else connectionColor(status, isConnected))
+                    .setOnClickListener {
+                        carContext.getCarService(ScreenManager::class.java).push(ActionsCarScreen(carContext))
+                    }
+                    .build(),
             )
 
             // The plain grid's largest tile leaves most of the screen empty with only a few gauges;
@@ -330,6 +302,10 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                 val builder = SectionedItemTemplate.Builder()
                     .setScrollStatePersistenceStrategy(SectionedItemTemplate.SCROLL_STATE_PRESERVE_INDEX)
                 for (row in autoLayout.arrange(fields.map { Placement(it.autoRow, it.autoSlot) })) {
+                    if (row.size == TileSize.TEXT) {
+                        builder.addSection(textRowSection(row.slots.filterNotNull().map { fields[it] }, values))
+                        continue
+                    }
                     builder.addSection(
                         GridSection.Builder()
                             .setItemSize(row.size.gridItemSize())
@@ -364,12 +340,57 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             .build()
 
         return GridTemplate.Builder()
-            .setTitle(compactStatus(status, isLogging))
+            .setTitle(compactStatus(status, AppState.indicator.value, isLogging))
             .setHeaderAction(Action.APP_ICON)
             .setItemSize(GridTemplate.ITEM_SIZE_LARGE)
             .setItemImageShape(GridTemplate.ITEM_IMAGE_SHAPE_CIRCLE)
             .setSingleList(itemListBuilder.build())
             .setActionStrip(actionStrip)
+            .build()
+    }
+
+    // Set once chips fail to build on this head unit; the text row then uses the plain text line.
+    private var textChipsFailed = false
+
+    /**
+     * The text row: one chip per field ("Gear: 5"), all on a single line, sized by the host to their text.
+     * Chips need Car API 9 and are experimental in this car-app version, so if the host is older or a chip
+     * fails to build, the row falls back to one host-styled text line: "Gear: 5 · Oil: 24°C · …".
+     */
+    @androidx.annotation.OptIn(androidx.car.app.annotations.ExperimentalCarApi::class)
+    private fun textRowSection(
+        rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
+        values: Map<String, Double>,
+    ): androidx.car.app.model.Section<*> {
+        val texts = rowFields.map { field ->
+            field to com.suzukiscope.ui.chipText(
+                field.label,
+                field.unit,
+                // Raw value, so a field with no reading shows a dash rather than a gauge's resting value.
+                values[field.id],
+                field.decimals,
+                available = field.derivedMetric == null || field.id in values,
+            )
+        }
+        if (!textChipsFailed && carContext.carAppApiLevel >= 9) {
+            try {
+                return androidx.car.app.model.ChipSection.Builder()
+                    .setItems(
+                        texts.map { (field, text) ->
+                            androidx.car.app.model.Chip.Builder()
+                                .setTitle(text)
+                                .setOnClickListener { showGraph(if (graphFieldId == field.id) null else field.id) }
+                                .build()
+                        },
+                    )
+                    .build()
+            } catch (e: Exception) {
+                textChipsFailed = true
+                com.suzukiscope.android.AutoCrashLog.append("Android Auto text-row chips failed; using a text line", e)
+            }
+        }
+        return androidx.car.app.model.RowSection.Builder()
+            .addItem(androidx.car.app.model.Row.Builder().setTitle(texts.joinToString("  \u00B7  ") { it.second }).build())
             .build()
     }
 
@@ -442,8 +463,10 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
      * the heading less dominant is keeping its text as short as possible — connection and
      * logging state share this one line since detailed config/logging management lives on the
      * phone, not on this screen. */
-    private fun compactStatus(status: String, isLogging: Boolean): String {
+    private fun compactStatus(status: String, indicator: com.suzukiscope.ui.ConnectionIndicator, isLogging: Boolean): String {
         val base = when {
+            indicator.phase == com.suzukiscope.ui.ConnectionPhase.CONNECTING -> "Connecting\u2026"
+            indicator.phase == com.suzukiscope.ui.ConnectionPhase.CONNECTED && indicator.kind == com.suzukiscope.ui.ConnectionKind.BLUETOOTH -> indicator.label.take(20)
             status.startsWith("Connected: WiFi") -> "Wi-Fi"
             status.startsWith("Connected:") -> "Connected"
             status.startsWith("Waiting for Wi-Fi") -> "Waiting for Wi-Fi"

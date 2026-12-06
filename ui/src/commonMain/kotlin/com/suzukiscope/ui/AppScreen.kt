@@ -36,6 +36,7 @@ fun AppScreen(
     modifier: Modifier = Modifier,
     onShareLogs: (() -> Unit)? = null,
     onCheckForUpdates: (() -> Unit)? = null,
+    onShowChangelog: (() -> Unit)? = null,
     fullScreenGraphFieldId: String? = null,
     onOpenFullScreenGraph: (String) -> Unit = {},
     onCloseFullScreenGraph: () -> Unit = {},
@@ -109,6 +110,7 @@ fun AppScreen(
                     modifier = Modifier.fillMaxSize(),
                     onShareLogs = onShareLogs,
                     onCheckForUpdates = onCheckForUpdates,
+                    onShowChangelog = onShowChangelog,
                 )
                 else -> DtcScreen(
                     dtcViewModel,

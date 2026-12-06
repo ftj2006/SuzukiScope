@@ -18,7 +18,8 @@ data class AutoRow(val size: TileSize, val width: Int)
  */
 @Serializable
 data class AutoLayoutConfig(
-    val rows: List<AutoRow> = listOf(AutoRow(TileSize.EXTRA_LARGE, 4), AutoRow(TileSize.LARGE, 5)),
+    // Default: a text row above two Large rows. Saved layouts keep their own rows.
+    val rows: List<AutoRow> = listOf(AutoRow(TileSize.TEXT, 6), AutoRow(TileSize.LARGE, 5), AutoRow(TileSize.LARGE, 5)),
     val remaining: AutoRow = AutoRow(TileSize.EXTRA_LARGE, 4),
 ) {
     /** The configured row a field's assignment points to, or null for the remaining rows. */

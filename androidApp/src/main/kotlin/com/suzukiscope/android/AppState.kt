@@ -6,6 +6,9 @@ import com.suzukiscope.core.log.describeError
 import com.suzukiscope.core.session.Elm327LiveDataSource
 import com.suzukiscope.core.session.NoReadingTimeout
 import com.suzukiscope.core.session.SimulatedLiveDataSource
+import com.suzukiscope.ui.ConnectionIndicator
+import com.suzukiscope.ui.ConnectionKind
+import com.suzukiscope.ui.ConnectionPhase
 import com.suzukiscope.core.transport.Transport
 import com.suzukiscope.core.transport.WifiConfig
 import com.suzukiscope.core.transport.WifiTransport
@@ -115,6 +118,79 @@ object AppState {
 
     fun setStatus(status: String) {
         _connectionStatus.value = status
+    }
+
+    private val _indicator = MutableStateFlow(ConnectionIndicator.NONE)
+    /** Interface in use (or the one Connect will use) and its state, for the connection chip. */
+    val indicator: StateFlow<ConnectionIndicator> = _indicator.asStateFlow()
+
+    /** Runs a UI action (connect, disconnect, ...) in the app scope, off the main thread and independent of
+     * any Activity or car screen lifecycle, so rotating the phone doesn't cancel a connect half-way. */
+    fun launchAction(block: suspend () -> Unit) {
+        scope.launch { block() }
+    }
+
+    // Set while a connect attempt runs (startup, Connect button, picker or watchdog); the transport is
+    // kept so a cancel can close its socket, which aborts a blocking Bluetooth/TCP connect.
+    @Volatile private var connectingTransport: Transport? = null
+    @Volatile private var connectCancelled = false
+
+    fun isConnecting(): Boolean = connectingTransport != null || reconnecting
+
+    /** Stops a connect in progress (and any automatic retries) without waiting for it to time out. */
+    fun cancelConnect() {
+        synchronized(connectionSelectionLock) {
+            simulatedDataSelected = false
+            connectionSelectionVersion++
+        }
+        connectCancelled = true
+        reconnectFactory = null
+        waitingForSsid = false
+        monitoringEnabled.value = false
+        connectingTransport?.let { transport -> scope.launch { runCatching { transport.disconnect() } } }
+        _connectionStatus.value = "Connection cancelled"
+        // A dropped connection being retried still has its old source installed: close it once the aborted
+        // attempt has let go of the connect lock.
+        scope.launch {
+            connectMutex.withLock {
+                if (dashboardViewModel.isUsingHardwareSource()) dashboardViewModel.disconnectHardware()
+            }
+            refreshIndicator()
+        }
+    }
+
+    private fun kindOf(transport: Transport): ConnectionKind =
+        if (transport.name.startsWith("wifi://")) ConnectionKind.WIFI else ConnectionKind.BLUETOOTH
+
+    private fun labelOf(transport: Transport): String =
+        if (transport.name.startsWith("wifi://")) {
+            currentSsid()?.takeIf { dashboardViewModel.isUsingHardwareSource() } ?: _wifiConfig.value.lockedSsid ?: _wifiConfig.value.host
+        } else {
+            transport.label
+        }
+
+    /** Recomputes [indicator]; called on every status change, which every connection transition makes. */
+    private fun refreshIndicator() {
+        val status = _connectionStatus.value
+        val connecting = connectingTransport
+        val testData = dashboardViewModel.isTestDataActive()
+        val hardware = dashboardViewModel.isUsingHardwareSource()
+        val transport = connecting ?: currentHardwareTransport.takeIf { hardware || waitingForSsid || reconnecting }
+        val testIdle = !hardware && connecting == null && (simulatedDataSelected || status.startsWith("Test data"))
+        val phase = when {
+            connecting != null || reconnecting -> ConnectionPhase.CONNECTING
+            waitingForSsid -> ConnectionPhase.WAITING
+            hardware || testData -> ConnectionPhase.CONNECTED
+            listOf("error", "failed", "lost", "unreachable", "timed out", "unavailable").any { status.contains(it, ignoreCase = true) } -> ConnectionPhase.ERROR
+            else -> ConnectionPhase.IDLE
+        }
+        _indicator.value = when {
+            transport != null -> ConnectionIndicator(kindOf(transport), labelOf(transport), phase)
+            testData || testIdle -> ConnectionIndicator(ConnectionKind.TEST_DATA, "Test data", phase)
+            else -> (selectedTransport ?: preferredHardwareTransport())
+                ?.let { ConnectionIndicator(kindOf(it), labelOf(it), phase) }
+                ?: ConnectionIndicator.NONE.copy(phase = phase)
+        }
     }
 
     /** Call once after the init* functions, from wherever first starts the process (Application,
@@ -337,8 +413,8 @@ object AppState {
      * scans every field and DTC module (not just the enabled/default ones) in the background to
      * find out which ones this specific vehicle actually responds to, then hides the rest by
      * default in the Config/DTC screens — since other vehicles/modules the app is theoretically
-     * compatible with will differ from any one owner's. Re-run manually any time via "Test all
-     * fields"/"Test modules" if you connect to a different vehicle later.
+     * compatible with will differ from any one owner's. Re-run manually any time via the refresh
+     * button next to Config > Settings > "Show N field(s) with no data", or "Test modules", after changing car.
      */
     private fun maybeRunFirstConnectionProbe() {
         val file = autoProbeFile ?: return
@@ -375,8 +451,8 @@ object AppState {
             if (selected) {
                 reconnectFactory = null
                 waitingForSsid = false
+                // Idle only: test data starts when the user picks Test Data, never at launch.
                 _connectionStatus.value = "Test data idle"
-                dashboardViewModel.start()
             }
             return
         }
@@ -485,6 +561,7 @@ object AppState {
         // not silently polling simulated data under a "Disconnected"/failed status.
         startReconnectWatchdog()
         startWifiMonitor()
+        scope.launch { _connectionStatus.collect { runCatching { refreshIndicator() } } }
     }
 
     suspend fun connectWifi(): Boolean = connectWifiForSelection(beginHardwareSelection())
@@ -524,6 +601,18 @@ object AppState {
 
     private suspend fun connectLocked(transport: Transport, selectionVersion: Long): Boolean {
         if (!isSelectionCurrent(selectionVersion)) return false
+        connectCancelled = false
+        connectingTransport = transport
+        currentHardwareTransport = transport
+        try {
+            return connectSteps(transport, selectionVersion)
+        } finally {
+            connectingTransport = null
+            refreshIndicator()
+        }
+    }
+
+    private suspend fun connectSteps(transport: Transport, selectionVersion: Long): Boolean {
         if (transport is WifiTransport) {
             wifiBlockReason()?.let { reason ->
                 waitingForSsid = true
@@ -535,22 +624,34 @@ object AppState {
         // Close any previous adapter socket first, otherwise it can hold the adapter's only client slot.
         dashboardViewModel.closeHardwareTransport()
         var source: Elm327LiveDataSource? = null
+        // Live status: the current step plus seconds elapsed, refreshed every second.
+        val startedAt = System.currentTimeMillis()
+        var step = "Connecting to ${transport.label}"
+        fun showStep() {
+            if (connectCancelled) return
+            _connectionStatus.value = "$step\u2026 (${(System.currentTimeMillis() - startedAt) / 1000} s)"
+        }
+        val ticker = scope.launch {
+            while (true) {
+                showStep()
+                kotlinx.coroutines.delay(1000)
+            }
+        }
         try {
-            _connectionStatus.value = "Preparing ${transport.name}..."
             // ELM327 must be initialised for one bus at a time — the vehicle bus chosen in Config.
             val protocol = dashboardViewModel.vehicleProtocol.value
-            _connectionStatus.value = "Connecting to ${transport.name}..."
             source = Elm327LiveDataSource(transport, protocol)
             // Attached before connect() so a failed attempt's trace is still exportable via the
             // connection-log button, instead of only ever seeing the last successful session's.
             dashboardViewModel.attachIoLog(source.ioLog)
             source.ioLog.append(com.suzukiscope.core.log.IoDirection.RECEIVED, "Starting ELM327 initialisation using $protocol")
-            _connectionStatus.value = "Connected to ${transport.name}; initialising ELM327..."
-            source.connect()
+            source.connect { name -> step = name; showStep() }
             if (!installHardwareSourceIfSelected(source, selectionVersion)) {
                 runCatching { source.disconnect() }
+                if (connectCancelled) _connectionStatus.value = "Connection cancelled"
                 return false
             }
+            ticker.cancel()
             _connectionStatus.value = "ELM327 ready; starting live data..."
             dashboardViewModel.markConnectionEstablished()
             val ioLog = source.ioLog
@@ -562,12 +663,21 @@ object AppState {
             maybeRunFirstConnectionProbe()
             return true
         } catch (e: Exception) {
+            ticker.cancel()
+            if (connectCancelled || !isSelectionCurrent(selectionVersion)) {
+                source?.ioLog?.append(com.suzukiscope.core.log.IoDirection.ERROR, "Connection cancelled by the user")
+                runCatching { source?.disconnect() }
+                _connectionStatus.value = "Connection cancelled"
+                return false
+            }
             source?.ioLog?.append(
                 com.suzukiscope.core.log.IoDirection.ERROR,
                 "Connection failed (${e::class.simpleName}): ${describeError(e)}",
             )
-            _connectionStatus.value = "Connection failed (${e::class.simpleName}): ${describeError(e)}"
+            _connectionStatus.value = "Connection failed at \"$step\": ${describeError(e)}"
             return false
+        } finally {
+            ticker.cancel()
         }
     }
 
@@ -598,8 +708,10 @@ object AppState {
     // device/socket) so a dropped connection can be retried automatically instead of requiring
     // the driver to reach for the phone and tap Connect again mid-drive.
     @Volatile private var reconnectFactory: (() -> Transport)? = null
-    private var reconnecting = false
+    @Volatile private var reconnecting = false
     @Volatile private var selectedTransport: Transport? = null
+    // The adapter of the current (or last attempted) hardware connection, for the chip.
+    @Volatile private var currentHardwareTransport: Transport? = null
 
     fun usesBluetooth(): Boolean = selectedTransport is BluetoothSppTransport ||
         dashboardViewModel.currentTransportName().startsWith("bt://")
@@ -636,6 +748,10 @@ object AppState {
     }
 
     suspend fun toggleConnection() {
+        if (isConnecting()) {
+            cancelConnect()
+            return
+        }
         if (waitingForSsid) {
             disconnectAndStop()
             return
@@ -728,6 +844,7 @@ object AppState {
                         if (reconnectFactory === factory && isSelectionCurrent(selectionVersion)) connectLocked(factory(), selectionVersion)
                     }
                     reconnecting = false
+                refreshIndicator()
                     continue
                 }
                 if (!stalled) continue
@@ -753,6 +870,7 @@ object AppState {
                 }
                 if (ok) attempt = 0
                 reconnecting = false
+                refreshIndicator()
             }
         }
     }

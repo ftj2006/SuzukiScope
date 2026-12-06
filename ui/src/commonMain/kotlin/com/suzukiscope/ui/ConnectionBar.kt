@@ -61,20 +61,25 @@ fun ConnectionBar(
     nearbySsids: List<String> = emptyList(),
     /** Called when the Wi-Fi settings dialog opens, e.g. to ask for the permission needed to read network names. */
     onWifiConfigOpened: () -> Unit = {},
+    /** Interface in use and its state; when set it drives the chip, button and spinner instead of [status] text. */
+    indicator: ConnectionIndicator? = null,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var wifiConfigOpen by remember { mutableStateOf(false) }
-    val isBusy = status.contains("Connecting", ignoreCase = true) || status.contains("initialising", ignoreCase = true)
-    val isConnected = status.startsWith("Connected:") || status.contains("live data", ignoreCase = true) ||
-        status.startsWith("Waiting for Wi-Fi")
-    val hasError = listOf("error", "failed", "lost", "unreachable", "timed out").any { status.contains(it, ignoreCase = true) }
+    val isBusy = indicator?.let { it.phase == ConnectionPhase.CONNECTING }
+        ?: (status.contains("Connecting", ignoreCase = true) || status.contains("initialising", ignoreCase = true))
+    val isConnected = indicator?.let { it.kind != ConnectionKind.TEST_DATA && (it.phase == ConnectionPhase.CONNECTED || it.phase == ConnectionPhase.WAITING) }
+        ?: (status.startsWith("Connected:") || status.contains("live data", ignoreCase = true) || status.startsWith("Waiting for Wi-Fi"))
+    val hasError = indicator?.let { it.phase == ConnectionPhase.ERROR }
+        ?: listOf("error", "failed", "lost", "unreachable", "timed out").any { status.contains(it, ignoreCase = true) }
 
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
                 FilledIconButton(onClick = onToggleConnection) {
-                    Text(if (isConnected) "\u23F9" else "\uD83D\uDD0C")
+                    // While connecting, the button cancels.
+                    Text(if (isBusy && indicator != null) "\u2715" else if (isConnected) "\u23F9" else "\uD83D\uDD0C")
                 }
                 if (isBusy) {
                     CircularProgressIndicator(modifier = Modifier.size(40.dp), strokeWidth = 2.dp)
@@ -82,6 +87,9 @@ fun ConnectionBar(
             }
             IconButton(onClick = { menuOpen = true }) {
                 androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Connection settings")
+            }
+            if (indicator != null) {
+                ConnectionChip(indicator, Modifier.padding(start = 4.dp).clickable { menuOpen = true })
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("WiFi") }, onClick = { menuOpen = false; onSelectWifi() })

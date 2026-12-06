@@ -17,9 +17,13 @@ data class Options(
     val seconds: Int = 120,
     val out: File = File("probe-out"),
     val filter: String? = null,
+    /** injtest: cylinders to try, session sub-function to request first (null = none), retry interval. */
+    val cylinders: List<Int> = listOf(1),
+    val session: String? = null,
+    val everySeconds: Int? = null,
 ) {
     companion object {
-        private val COMMANDS = setOf("ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "listen", "help")
+        private val COMMANDS = setOf("ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "help")
 
         fun parse(args: List<String>): Options {
             val command = args.firstOrNull() ?: return Options("help")
@@ -39,9 +43,23 @@ data class Options(
                     "--filter" -> options = options.copy(filter = value(arg).also {
                         require(Regex("[0-7][0-9A-Fa-f]{2}/[0-7][0-9A-Fa-f]{2}").matches(it)) { "--filter must be ID/MASK in hex, e.g. 300/700" }
                     })
+                    "--cyl", "--cylinders" -> options = options.copy(cylinders = value(arg).split(',').map { c ->
+                        c.trim().toIntOrNull()?.takeIf { it in INJECTOR_MASKS } ?: throw IllegalArgumentException("--cyl takes cylinders 1-4, e.g. 1 or 1,2,3,4")
+                    }.distinct())
+                    "--session" -> options = options.copy(session = value(arg).uppercase().let { v ->
+                        if (v == "NONE") null else v.removePrefix("0X").also {
+                            val sub = it.toIntOrNull(16)
+                            require(it.length == 2 && sub != null) { "--session takes a hex sub-function (e.g. 03, 92) or none" }
+                            require(sub !in SKIPPED_SESSIONS) { "--session $it is a programming session; not allowed" }
+                        }
+                    })
+                    "--every" -> options = options.copy(everySeconds = number(arg, value(arg), 5..3_600))
                     else -> throw IllegalArgumentException("unknown option '$arg'")
                 }
                 i++
+            }
+            if (options.modules.isEmpty() && command == "sessions") {
+                options = options.copy(modules = parseModules("IPC"))
             }
             if (options.modules.isEmpty()) {
                 require(command == "sweep" || command == "ident" || command == "locktest" || command == "enginetest" || command == "services" || command == "keytest" || command == "enginescan" || command == "injtest" || command == "listen" || command == "help") { "$command needs --modules, e.g. --modules BCM" }

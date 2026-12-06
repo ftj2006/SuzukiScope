@@ -15,8 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
-const val USAGE = """SuzukiScope probe: read-only discovery of CAN module tables from the laptop.
-Only `21 xx` table reads are sent to modules (core's ReadOnlyServices: 21, 22, 1A); nothing is written.
+const val USAGE = """SuzukiScope probe: discovery of CAN module tables and services from the laptop.
+Table reads go through core's ReadOnlyServices (21, 22, 1A). Commands marked WRITES send output controls.
 
 First start the Windows bridge (see tools/probe/README.md), then in WSL:
 
@@ -42,8 +42,15 @@ First start the Windows bridge (see tools/probe/README.md), then in WSL:
   probe enginescan
       Discovers the engine ECU's output-control ids by sending only the release sub-function (30 <id> 00); actuates nothing.
 
-  probe injtest
-      Sends SZ Viewer's Disable Injector #1 (30 0B 07 80 80 00 00) once to show the ECM's reply; inert with the engine off.
+  probe injtest [--cyl 1[,2,3,4]] [--session none|03|92|..] [--every 30 --seconds 1800]
+      WRITES to the engine ECU: SZ Viewer's Disable Injector (30 0B 07 <mask> <mask> 00 00), held 1 s if accepted,
+      always released. Reads 21 00 first and logs RPM, coolant, speed, brake/clutch etc. with each reply to
+      injtest.csv; skips any attempt while the car is moving. --session requests 10 <xx> before each attempt.
+      --every retries until accepted (e.g. from a cold start); q + Enter or probe-out/stop ends it.
+
+  probe sessions [--modules IPC]
+      Tries every diagnostic session 10 01-10 FF except programming (02, 85) and, in each accepted one, the bare
+      write-type services (3B, 30, 2E, 31) and a seed request. Nothing is written. Defaults to the cluster (IPC).
 
   probe sweep [--modules BCM,IPC,...]
       Find which 21 xx tables each module answers, save the list, and dump each table once.
@@ -77,7 +84,7 @@ fun main(args: Array<String>) {
         return
     }
     val plan = try {
-        if (options.command in setOf("sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "listen")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
+        if (options.command in setOf("sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
     } catch (e: IllegalArgumentException) {
         System.err.println("probe: ${e.message}")
         exitProcess(2)
@@ -119,7 +126,16 @@ fun main(args: Array<String>) {
                 "services" -> services(source, options.modules, runDir)
                 "keytest" -> keyTest(source, runDir)
                 "enginescan" -> engineScan(source, runDir)
-                "injtest" -> injTest(source, runDir)
+                "injtest" -> {
+                    val stop = stopSignal(options)
+                    injTest(
+                        source, runDir, options.cylinders, options.session,
+                        everyMs = options.everySeconds?.let { it * 1000L },
+                        limitMs = options.seconds * 1000L,
+                        stop = stop,
+                    )
+                }
+                "sessions" -> sessions(source, options.modules, runDir)
                 "ident" -> identify(source, options.modules, runDir)
                 "sweep" -> Sweep(reader, options.out, runDir).run(options.modules)
                 "watch" -> runWatch(reader, plan, options, runDir)
@@ -141,6 +157,19 @@ fun main(args: Array<String>) {
         }
     }
     exitProcess(exitCode)
+}
+
+/** Stops on q + Enter typed in the terminal, or when <out>/stop exists. */
+private fun stopSignal(options: Options): () -> Boolean {
+    val typed = AtomicBoolean(false)
+    Thread {
+        while (true) {
+            val line = readlnOrNull() ?: break
+            if (line.trim().equals("q", ignoreCase = true)) { typed.set(true); break }
+        }
+    }.apply { isDaemon = true }.start()
+    val stopFile = File(options.out, "stop").apply { delete() }
+    return { typed.get() || stopFile.exists() }
 }
 
 private suspend fun runWatch(reader: ModuleReader, plan: List<Pair<Int, List<Int>>>, options: Options, runDir: File) {

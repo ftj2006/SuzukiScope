@@ -19,25 +19,26 @@ class WifiTransport(
     private val socketFactory: javax.net.SocketFactory? = null,
 ) : Transport {
     override val name: String = "wifi://$host:$port"
-    private var socket: Socket? = null
+    @Volatile private var socket: Socket? = null
     private var input: BufferedInputStream? = null
 
     override suspend fun connect() {
         withContext(Dispatchers.IO) {
             val s = socketFactory?.createSocket() ?: Socket()
+            // Stored before connect() so disconnect() can close it, which aborts a connect in progress (cancel).
+            socket = s
             s.connect(InetSocketAddress(host, port), connectTimeoutMs)
             // Nagle's algorithm can add tens of ms of pure waiting to every single
             // request/response round trip on a short request-then-wait-for-reply protocol like
             // this one — disabling it is a meaningful, free latency win for live-data polling.
             s.tcpNoDelay = true
-            socket = s
             input = BufferedInputStream(s.getInputStream())
         }
     }
 
     override suspend fun disconnect() {
         withContext(Dispatchers.IO) {
-            socket?.close()
+            runCatching { socket?.close() }
             socket = null
             input = null
         }

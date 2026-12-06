@@ -4,7 +4,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AutoLayoutTest {
-    private val config = AutoLayoutConfig()
+    // The layout these tests were written for (the default before the text row was added).
+    private val config = AutoLayoutConfig(rows = listOf(AutoRow(TileSize.EXTRA_LARGE, 4), AutoRow(TileSize.LARGE, 5)))
+
+    @Test
+    fun defaultIsATextRowAboveTwoLargeRows() {
+        assertEquals(listOf(TileSize.TEXT, TileSize.LARGE, TileSize.LARGE), AutoLayoutConfig().rows.map { it.size })
+    }
 
     private fun AutoLayoutConfig.arrange(rows: List<Int?>) = arrange(rows.map { Placement(it, null) })
 

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,7 +100,8 @@ fun Gauge(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+            val gapAngle = gaugeGapAngleDeg(startAngleDeg, SWEEP_ANGLE)
             Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 val stroke = size.minDimension * 0.09f
                 val radius = (min(size.width, size.height) - stroke) / 2
@@ -230,12 +232,29 @@ fun Gauge(
                     color = valueColor,
                 )
                 Text(displayUnit(unit), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                peak?.let {
-                    Text(
-                        "Peak ${formatValue(it, decimals)}",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    )
+                if (gapAngle == null) {
+                    peak?.let {
+                        Text(
+                            "Peak ${formatValue(it, decimals)}",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        )
+                    }
                 }
+            }
+            if (gapAngle != null && peak != null) {
+                // In the dial's empty gap (e.g. bottom-right on the boost gauge), clear of the scale numbers.
+                val stroke = maxWidth * 0.09f
+                val r = (maxWidth - stroke) / 2 - stroke * 1.7f
+                val angle = Math.toRadians(gapAngle.toDouble())
+                Text(
+                    "Peak\n${formatValue(peak, decimals)}",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).offset(
+                        x = r * kotlin.math.cos(angle).toFloat(),
+                        y = r * kotlin.math.sin(angle).toFloat(),
+                    ),
+                )
             }
             // Scale ends under the two ends of the arc, like the markings on a real gauge — skipped
             // when majorTickInterval already draws a full numbered scale around the dial.
