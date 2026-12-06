@@ -2,6 +2,9 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.44-alpha (109)
+- Phone gauges match the Android Auto tiles: field name inside the dial above the value, Peak circle on every dial
+
 ## 1.6.43-alpha (108)
 - Tachometer-style RPM dial (0-7 x1000) and amber/red zones on numbered dials from the warning and critical limits
 - Gauge titles and units fixed in place with the value centred; larger Boost value, smaller Peak text

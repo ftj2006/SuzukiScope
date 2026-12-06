@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -235,6 +236,16 @@ fun Gauge(
                     warningThreshold != null && value >= warningThreshold -> Color(0xFFFFB300)
                     else -> Color.White
                 }
+                // Title above the value and unit below it, inside the dial, like the Android Auto tile. The unit
+                // line keeps its height when blank so the value stays centred.
+                Text(
+                    label,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFD2D2D2),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.62f),
+                )
                 Text(
                     if (available) formatValue(value, decimals) else "--",
                     // Tabular digits keep the number from shifting as individual digits change.
@@ -242,23 +253,15 @@ fun Gauge(
                         .copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                     color = valueColor,
                 )
-                Text(displayUnit(unit), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                if (gapAngle == null) {
-                    peak?.let {
-                        Text(
-                            "Peak ${formatValue(it, decimals)}",
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        )
-                    }
-                }
+                Text(displayUnit(unit).ifBlank { " " }, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Color(0xFFBEBEBE))
             }
-            if (gapAngle != null && peak != null) {
-                // A small round badge out in the dial's empty gap (bottom-right on the boost gauge),
+            if (peak != null) {
+                // A small round badge in the dial's empty gap (bottom centre, or bottom-right on the boost gauge),
                 // clear of the value and the scale numbers; one decimal keeps it compact.
                 val stroke = maxWidth * 0.09f
                 val badge = maxWidth * 0.22f
                 val r = (maxWidth - stroke) / 2 + stroke / 2 - badge / 2 - maxWidth * 0.01f
-                val angle = Math.toRadians(gapAngle.toDouble())
+                val angle = Math.toRadians((gapAngle ?: 90f).toDouble())
                 Box(
                     Modifier.align(Alignment.Center)
                         .offset(x = r * kotlin.math.cos(angle).toFloat(), y = r * kotlin.math.sin(angle).toFloat())
@@ -267,7 +270,7 @@ fun Gauge(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "Peak\n${formatValue(peak, 1)}",
+                        "Peak\n${formatValue(peak, if (gapAngle == null) decimals else 1)}",
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall
                             .copy(fontFeatureSettings = "tnum"),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -288,7 +291,6 @@ fun Gauge(
                 }
             }
         }
-        Text(label, style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
     }
 }
 
