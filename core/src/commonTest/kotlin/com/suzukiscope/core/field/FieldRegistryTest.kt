@@ -13,6 +13,20 @@ class FieldRegistryTest {
         FieldDefinition(id, id, "", table00, DecodeSpec(skipBytes = skip, bit = bit), enabled = enabled)
 
     @Test
+    fun shortNameIsTrimmedClearedWhenBlankAndSurvivesSaveAndLoad() {
+        val registry = FieldRegistry(listOf(field("engine.fuel_level", 20, enabled = true)))
+        registry.setShortName("engine.fuel_level", "  Fuel ")
+        assertEquals("Fuel", registry.get("engine.fuel_level")?.shortName)
+
+        val reloaded = FieldRegistry(listOf(field("engine.fuel_level", 20, enabled = true)))
+        reloaded.loadFromJson(registry.toJson())
+        assertEquals("Fuel", reloaded.get("engine.fuel_level")?.shortName)
+
+        registry.setShortName("engine.fuel_level", "   ")
+        assertEquals(null, registry.get("engine.fuel_level")?.shortName)
+    }
+
+    @Test
     fun mergeCatalogLeavesOutFieldsReadingTheSameBytes() {
         val registry = FieldRegistry(listOf(field("engine.temp", 44, enabled = true)))
         registry.mergeCatalog(

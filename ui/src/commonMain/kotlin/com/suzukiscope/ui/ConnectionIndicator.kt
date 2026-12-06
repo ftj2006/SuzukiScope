@@ -1,5 +1,9 @@
 package com.suzukiscope.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,20 +73,30 @@ fun ConnectionChip(indicator: ConnectionIndicator, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
             if (indicator.phase == ConnectionPhase.CONNECTING) {
                 CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 2.dp)
             } else {
-                Box(Modifier.size(8.dp).background(color, CircleShape))
+                Box(Modifier.size(10.dp).background(color, CircleShape))
             }
         }
-        Text(indicator.kind.glyph(), style = MaterialTheme.typography.labelLarge, color = color)
+        val icon = when (indicator.kind) {
+            ConnectionKind.BLUETOOTH -> Icons.Filled.Bluetooth
+            ConnectionKind.WIFI -> Icons.Filled.Wifi
+            ConnectionKind.TEST_DATA -> Icons.Filled.Science
+            null -> null
+        }
+        if (icon != null) {
+            androidx.compose.material3.Icon(icon, contentDescription = indicator.kind?.name, tint = color, modifier = Modifier.size(18.dp))
+        } else {
+            Text(indicator.kind.glyph(), style = MaterialTheme.typography.labelLarge, color = color)
+        }
         Text(
             indicator.label,
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 180.dp),
+            modifier = Modifier.widthIn(max = 220.dp),
         )
     }
 }

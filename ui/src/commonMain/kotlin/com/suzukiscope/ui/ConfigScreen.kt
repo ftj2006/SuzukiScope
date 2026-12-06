@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.ToggleOn
@@ -106,11 +108,12 @@ fun ConfigScreen(
     val noDataCount = busFields.count { it.verifiedNoData && !it.enabled }
 
     editingField?.let { field ->
-        ThresholdDialog(
+        FieldSettingsDialog(
             field = field,
             onDismiss = { editingField = null },
             onResetLearned = { viewModel.resetLearnedRange(field.id); editingField = null },
-            onSave = { min, max, warning, critical, flashMiOnCritical ->
+            onSave = { shortName, min, max, warning, critical, flashMiOnCritical ->
+                viewModel.setShortName(field.id, shortName)
                 min?.let { viewModel.setGaugeMin(field.id, it) }
                 max?.let { viewModel.setGaugeMax(field.id, it) }
                 viewModel.setThresholds(field.id, warning, critical)
@@ -404,7 +407,7 @@ fun ConfigScreen(
                         )
                     }
                     IconButton(onClick = { editingField = field }, modifier = Modifier.width(40.dp)) {
-                        Text("\u26A0") // warning-triangle icon for threshold editing
+                        Icon(Icons.Outlined.Tune, contentDescription = "Field settings", modifier = Modifier.size(20.dp))
                     }
                 }
                     }
@@ -598,15 +601,19 @@ internal fun ActionRow(description: String, action: String, enabled: Boolean = t
     }
 }
 
-/** Lets the user set/clear a field's gauge minimum/maximum (hidden for percentage fields, which
- * are always 0..100) and warning (mild) / critical (severe) thresholds. */
+/**
+ * Per-field settings, opened from the field list: a short name for tight spots (text chips and
+ * Android Auto gauges), the gauge scale (hidden for percentages, which are always 0..100) and the
+ * warning (mild) / critical (severe) limits.
+ */
 @Composable
-private fun ThresholdDialog(
+private fun FieldSettingsDialog(
     field: FieldDefinition,
     onDismiss: () -> Unit,
     onResetLearned: () -> Unit,
-    onSave: (min: Double?, max: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean) -> Unit,
+    onSave: (shortName: String?, min: Double?, max: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean) -> Unit,
 ) {
+    var shortNameText by remember(field.id) { mutableStateOf(field.shortName.orEmpty()) }
     var minText by remember(field.id) { mutableStateOf(field.gaugeMin.toString()) }
     var maxText by remember(field.id) { mutableStateOf(field.gaugeMax.toString()) }
     var warningText by remember(field.id) { mutableStateOf(field.warningThreshold?.toString() ?: "") }
@@ -614,71 +621,109 @@ private fun ThresholdDialog(
     var flashMiOnCritical by remember(field.id) { mutableStateOf(field.flashMiOnCritical) }
     val unit = displayUnit(field.unit)
     val isPercentage = unit == "%"
+    val typography = androidx.compose.material3.MaterialTheme.typography
 
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("${field.label} limits") },
-        text = {
-            Column {
-                if (!isPercentage) {
-                    OutlinedTextField(
-                        value = minText,
-                        onValueChange = { minText = it },
-                        label = { Text("Minimum \u2014 $unit") },
-                    )
-                    OutlinedTextField(
-                        value = maxText,
-                        onValueChange = { maxText = it },
-                        label = { Text("Maximum \u2014 $unit") },
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Field settings", style = typography.titleLarge)
+                        Text(field.label, style = typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = {
+                        onSave(
+                            shortNameText.trim().ifBlank { null },
+                            if (isPercentage) null else minText.toDoubleOrNull(),
+                            if (isPercentage) null else maxText.toDoubleOrNull(),
+                            warningText.toDoubleOrNull(),
+                            criticalText.toDoubleOrNull(),
+                            flashMiOnCritical && criticalText.toDoubleOrNull() != null,
+                        )
+                    }) { Text("Save") }
                 }
-                OutlinedTextField(
-                    value = warningText,
-                    onValueChange = { warningText = it },
-                    label = { Text("Warning (mild) \u2014 $unit") },
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                OutlinedTextField(
-                    value = criticalText,
-                    onValueChange = { criticalText = it },
-                    label = { Text("Critical \u2014 $unit") },
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    Checkbox(
-                        checked = flashMiOnCritical,
-                        onCheckedChange = { flashMiOnCritical = it },
-                        enabled = criticalText.toDoubleOrNull() != null,
+                androidx.compose.material3.HorizontalDivider()
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    SubHeading("Name")
+                    OutlinedTextField(
+                        value = shortNameText,
+                        onValueChange = { shortNameText = it.take(16) },
+                        label = { Text("Short name") },
+                        placeholder = { Text(chipLabel(field.label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Flash check-engine lamp when critical (CAN engine ECU only)",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        "Used on text chips and Android Auto gauges. Leave blank for \"${chipLabel(field.label)}\".",
+                        style = typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
-                }
-                val learned = if (field.learnedMin != null && field.learnedMax != null) {
-                    "Learned from your drives: ${"%.1f".format(field.learnedMin)} \u2013 ${"%.1f".format(field.learnedMax)} $unit"
-                } else {
-                    "No range learned yet \u2014 the scale adjusts as you drive."
-                }
-                Text(learned, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-                if (field.learnedMin != null) {
-                    TextButton(onClick = onResetLearned) { Text("Reset learned range") }
+
+                    if (!isPercentage) {
+                        SubHeading("Gauge scale")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = minText,
+                                onValueChange = { minText = it },
+                                label = { Text("Minimum \u2014 $unit") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = maxText,
+                                onValueChange = { maxText = it },
+                                label = { Text("Maximum \u2014 $unit") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    val learned = if (field.learnedMin != null && field.learnedMax != null) {
+                        "Learned from your drives: ${"%.1f".format(field.learnedMin)} \u2013 ${"%.1f".format(field.learnedMax)} $unit"
+                    } else {
+                        "No range learned yet \u2014 the scale adjusts as you drive."
+                    }
+                    Text(learned, style = typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                    if (field.learnedMin != null) {
+                        TextButton(onClick = onResetLearned) { Text("Reset learned range") }
+                    }
+
+                    SubHeading("Limits")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = warningText,
+                            onValueChange = { warningText = it },
+                            label = { Text("Warning \u2014 $unit") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = criticalText,
+                            onValueChange = { criticalText = it },
+                            label = { Text("Critical \u2014 $unit") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Checkbox(
+                            checked = flashMiOnCritical,
+                            onCheckedChange = { flashMiOnCritical = it },
+                            enabled = criticalText.toDoubleOrNull() != null,
+                        )
+                        Text("Flash check-engine lamp when critical (CAN engine ECU only)", style = typography.bodySmall)
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(
-                    if (isPercentage) null else minText.toDoubleOrNull(),
-                    if (isPercentage) null else maxText.toDoubleOrNull(),
-                    warningText.toDoubleOrNull(),
-                    criticalText.toDoubleOrNull(),
-                    flashMiOnCritical && criticalText.toDoubleOrNull() != null,
-                )
-            }) {
-                Text("Save")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }

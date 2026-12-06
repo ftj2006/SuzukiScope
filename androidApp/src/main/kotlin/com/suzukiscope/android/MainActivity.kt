@@ -138,6 +138,18 @@ class MainActivity : ComponentActivity() {
             var orientationBeforeGraph by rememberSaveable { mutableStateOf(requestedOrientation) }
             var landscapeGraphActive by rememberSaveable { mutableStateOf(false) }
             BackHandler(enabled = fullScreenGraphFieldId != null) { fullScreenGraphFieldId = null }
+            var gaugesFullScreen by rememberSaveable { mutableStateOf(false) }
+            BackHandler(enabled = gaugesFullScreen && fullScreenGraphFieldId == null) { gaugesFullScreen = false }
+            // Full-screen gauges also hide the status and navigation bars; a swipe from the edge shows them briefly.
+            LaunchedEffect(gaugesFullScreen) {
+                val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                if (gaugesFullScreen) {
+                    controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
             val connectionStatus by AppState.connectionStatus.collectAsState()
             val connectionIndicator by AppState.indicator.collectAsState()
             val wifiConfig by AppState.wifiConfig.collectAsState()
@@ -175,6 +187,8 @@ class MainActivity : ComponentActivity() {
                         fullScreenGraphFieldId = fullScreenGraphFieldId,
                         onOpenFullScreenGraph = { fullScreenGraphFieldId = it },
                         onCloseFullScreenGraph = { fullScreenGraphFieldId = null },
+                        gaugesFullScreen = gaugesFullScreen,
+                        onGaugesFullScreenChange = { gaugesFullScreen = it },
                         onLandscapeGraphChange = { landscape ->
                             if (landscape) {
                                 if (!landscapeGraphActive) orientationBeforeGraph = requestedOrientation

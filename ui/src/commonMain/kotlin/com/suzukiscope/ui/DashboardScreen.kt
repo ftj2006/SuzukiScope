@@ -7,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.Fullscreen
 
 /** Grid of gauges for all enabled fields, plus start/stop logging + export controls. */
 @Composable
@@ -54,6 +54,9 @@ fun DashboardScreen(
     onExport: (files: List<DashboardViewModel.ExportFile>) -> Unit,
     onOpenGraph: (fieldId: String) -> Unit = {},
     connectionBar: @Composable () -> Unit = {},
+    /** Gauges only: no connection bar, buttons or vehicle line (the app hides its tabs too). */
+    fullScreen: Boolean = false,
+    onFullScreenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val fields by viewModel.fields.collectAsState()
@@ -68,12 +71,15 @@ fun DashboardScreen(
     var showGraphs by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Box(Modifier.weight(1f)) { connectionBar() }
+        // The connection bar gets the full width (its chip and status line sit under its buttons);
+        // the dashboard's own buttons share its first line on the right.
+        if (!fullScreen) Box(Modifier.fillMaxWidth()) {
+            connectionBar()
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
             IconButton(onClick = { showGraphs = !showGraphs }) {
                 Icon(
                     if (showGraphs) Icons.Outlined.Dashboard else Icons.Outlined.History,
@@ -109,17 +115,23 @@ fun DashboardScreen(
             IconButton(onClick = { onExport(emptyList()) }) {
                 Icon(Icons.Outlined.FileDownload, contentDescription = "Export")
             }
+            IconButton(onClick = { onFullScreenChange(true) }) {
+                Icon(Icons.Outlined.Fullscreen, contentDescription = "Full screen gauges")
+            }
+            }
         }
         val ecuTables by viewModel.ecuTables.collectAsState()
         val vehicleVin by viewModel.vehicleVin.collectAsState()
         val vehicleFriendlyName by viewModel.vehicleFriendlyName.collectAsState()
         val vehicleSummary = com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables)
-        VehicleRow(
-            vehicleSummary,
-            vehicleVin,
-            vehicleFriendlyName,
-            viewModel::setVehicleFriendlyName,
-        )
+        if (!fullScreen) {
+            VehicleRow(
+                vehicleSummary,
+                vehicleVin,
+                vehicleFriendlyName,
+                viewModel::setVehicleFriendlyName,
+            )
+        }
         val enabledFields = fields.filter { it.enabled }
         if (showGraphs) {
             val history by viewModel.history.collectAsState()
@@ -144,26 +156,23 @@ fun DashboardScreen(
             field.autoRow?.let { autoLayout.rows.getOrNull(it)?.size } == com.suzukiscope.core.layout.TileSize.TEXT
         val textFields = enabledFields.filter(::isTextField).sortedWith(compareBy({ it.autoRow }, { it.autoSlot ?: Int.MAX_VALUE }))
         val gaugeFields = enabledFields.filterNot(::isTextField)
-        if (textFields.isNotEmpty()) {
-            TextChipRow(
-                textFields.map { field ->
-                    field.id to chipText(
-                        field.label,
-                        field.unit,
-                        values[field.id],
-                        field.decimals,
-                        available = field.derivedMetric == null || field.id in values,
-                    )
-                },
-                onClick = onOpenGraph,
-            )
-        }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // Spread gauges evenly over the rows they need (6 across a 5-wide screen -> 3 + 3, not 5 + 1).
             val maxColumns = (maxWidth / 160.dp).toInt().coerceAtLeast(1)
             val rows = (gaugeFields.size + maxColumns - 1) / maxColumns
             val columns = if (rows == 0) 1 else (gaugeFields.size + rows - 1) / rows
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
+                // The text chips scroll with the gauges, spanning the full width above them.
+                if (textFields.isNotEmpty()) {
+                    item(key = "textChips", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        TextChipRow(
+                            textFields.map { field ->
+                                field.id to chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
+                            },
+                            onClick = onOpenGraph,
+                        )
+                    }
+                }
                 items(gaugeFields, key = { it.id }) { field ->
                     if (field.isGForceMeter) {
                         GMeter(
@@ -283,10 +292,13 @@ private fun VehicleRow(
  * can lay out real text and doesn't need a rendered bitmap tile to do it. */
 /** One line of compact chips ("Gear: 5"); scrolls sideways if it runs past the screen width. */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun TextChipRow(chips: List<Pair<String, String>>, onClick: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 4.dp),
+    // Wraps onto further lines rather than scrolling chips off the screen.
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         chips.forEach { (id, text) ->
             androidx.compose.material3.Surface(

@@ -61,17 +61,27 @@ private val CHIP_LABELS = mapOf(
 fun chipLabel(label: String): String =
     CHIP_LABELS[label] ?: label.substringBefore(" (").let { if (it.length > 12) it.take(11) + "\u2026" else it }
 
+/** The field's own short name when set, otherwise one derived from its label. */
+fun compactLabel(field: com.suzukiscope.core.field.FieldDefinition): String =
+    field.shortName?.takeIf { it.isNotBlank() } ?: chipLabel(field.label)
+
 /** One text-row entry with the label inline: "Gear: 5", "Oil: 24°C", "Boost: 0.01 bar"; a dash when there's no reading. */
-fun chipText(label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true): String {
+/** Just the value and unit of a text-row entry: "24°C", "0.01 bar", or a dash with no reading. */
+fun chipValue(unit: String, value: Double?, decimals: Int?, available: Boolean = true): String {
     val shownUnit = displayUnit(unit)
     val number = if (value != null && available) formatValue(value, decimals) else "\u2013"
-    val withUnit = when {
+    return when {
         shownUnit.isBlank() -> number
         shownUnit.startsWith("\u00B0") || shownUnit == "%" -> number + shownUnit
         else -> "$number $shownUnit"
     }
-    return "${chipLabel(label)}: $withUnit"
 }
+
+fun chipText(field: com.suzukiscope.core.field.FieldDefinition, value: Double?, available: Boolean = true): String =
+    chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true)
+
+fun chipText(label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true, labelIsShort: Boolean = false): String =
+    "${if (labelIsShort) label else chipLabel(label)}: ${chipValue(unit, value, decimals, available)}"
 
 /**
  * Centre of a dial's empty gap, in degrees clockwise from 3 o'clock, when that gap isn't at the bottom

@@ -42,7 +42,7 @@ private const val JITTER_FRACTION = 0.02
 private const val JITTER_BLEND = 0.5
 
 // Tiles per row the host uses for ITEM_SIZE_LARGE on the tested head unit; it isn't queryable.
-private const val HOST_COLUMNS = 5
+internal const val HOST_COLUMNS = 5
 
 /**
  * Grid slots (gauge index, or null for an invisible spacer) that spread [count] gauges evenly
@@ -303,7 +303,9 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                     .setScrollStatePersistenceStrategy(SectionedItemTemplate.SCROLL_STATE_PRESERVE_INDEX)
                 for (row in autoLayout.arrange(fields.map { Placement(it.autoRow, it.autoSlot) })) {
                     if (row.size == TileSize.TEXT) {
-                        builder.addSection(textRowSection(row.slots.filterNotNull().map { fields[it] }, values))
+                        // Chips where the host supports them, otherwise one text line.
+                        val rowFields = row.slots.filterNotNull().map { fields[it] }
+                        builder.addSection(textChipSection(rowFields, values) ?: textPillSection(rowFields, values))
                         continue
                     }
                     builder.addSection(
@@ -349,49 +351,76 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             .build()
     }
 
-    // Set once chips fail to build on this head unit; the text row then uses the plain text line.
+    // Set once chips fail to build on this head unit; the text row then uses drawn pill tiles.
     private var textChipsFailed = false
 
-    /**
-     * The text row: one chip per field ("Gear: 5"), all on a single line, sized by the host to their text.
-     * Chips need Car API 9 and are experimental in this car-app version, so if the host is older or a chip
-     * fails to build, the row falls back to one host-styled text line: "Gear: 5 · Oil: 24°C · …".
-     */
-    @androidx.annotation.OptIn(androidx.car.app.annotations.ExperimentalCarApi::class)
-    private fun textRowSection(
+    private fun textEntries(
         rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
         values: Map<String, Double>,
-    ): androidx.car.app.model.Section<*> {
-        val texts = rowFields.map { field ->
-            field to com.suzukiscope.ui.chipText(
-                field.label,
-                field.unit,
-                // Raw value, so a field with no reading shows a dash rather than a gauge's resting value.
-                values[field.id],
-                field.decimals,
-                available = field.derivedMetric == null || field.id in values,
+    ) = rowFields.map { field ->
+        // Raw value, so a field with no reading shows a dash rather than a gauge's resting value.
+        field to com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
+    }
+
+    /**
+     * The text row on hosts without chips: each entry drawn as a pill in a small tile, with no host
+     * caption, so the row is a strip of tiles rather than a host text line. Tap one for its graph.
+     */
+    private fun textPillSection(
+        rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
+        values: Map<String, Double>,
+    ): androidx.car.app.model.Section<*> =
+        GridSection.Builder()
+            .setItemSize(GridSection.ITEM_SIZE_SMALL)
+            .setItemImageShape(GridSection.ITEM_IMAGE_SHAPE_UNSET)
+            .setItems(
+                rowFields.map { field ->
+                    GridItem.Builder()
+                        .setImage(
+                            GaugeIcon.textPill(
+                                com.suzukiscope.ui.compactLabel(field),
+                                com.suzukiscope.ui.chipValue(
+                                    field.unit,
+                                    values[field.id],
+                                    field.decimals,
+                                    available = field.derivedMetric == null || field.id in values,
+                                ),
+                            ),
+                            GridItem.IMAGE_TYPE_LARGE,
+                        )
+                        .setOnClickListener { showGraph(if (graphFieldId == field.id) null else field.id) }
+                        .build()
+                },
             )
-        }
-        if (!textChipsFailed && carContext.carAppApiLevel >= 9) {
-            try {
-                return androidx.car.app.model.ChipSection.Builder()
-                    .setItems(
-                        texts.map { (field, text) ->
-                            androidx.car.app.model.Chip.Builder()
-                                .setTitle(text)
-                                .setOnClickListener { showGraph(if (graphFieldId == field.id) null else field.id) }
-                                .build()
-                        },
-                    )
-                    .build()
-            } catch (e: Exception) {
-                textChipsFailed = true
-                com.suzukiscope.android.AutoCrashLog.append("Android Auto text-row chips failed; using a text line", e)
-            }
-        }
-        return androidx.car.app.model.RowSection.Builder()
-            .addItem(androidx.car.app.model.Row.Builder().setTitle(texts.joinToString("  \u00B7  ") { it.second }).build())
             .build()
+
+    /**
+     * The text row as one chip per field ("Gear: 5"), sized by the host to their text. Chips need Car API 9
+     * and are experimental in this car-app version; returns null on older hosts or if a chip fails to build,
+     * and the row is then drawn as pill tiles instead.
+     */
+    @androidx.annotation.OptIn(androidx.car.app.annotations.ExperimentalCarApi::class)
+    private fun textChipSection(
+        rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
+        values: Map<String, Double>,
+    ): androidx.car.app.model.Section<*>? {
+        if (textChipsFailed || carContext.carAppApiLevel < 9) return null
+        return try {
+            androidx.car.app.model.ChipSection.Builder()
+                .setItems(
+                    textEntries(rowFields, values).map { (field, text) ->
+                        androidx.car.app.model.Chip.Builder()
+                            .setTitle(text)
+                            .setOnClickListener { showGraph(if (graphFieldId == field.id) null else field.id) }
+                            .build()
+                    },
+                )
+                .build()
+        } catch (e: Exception) {
+            textChipsFailed = true
+            com.suzukiscope.android.AutoCrashLog.append("Android Auto text-row chips failed; using drawn pills", e)
+            null
+        }
     }
 
     private fun blankItem(): GridItem = GridItem.Builder().setImage(GaugeIcon.blankIcon(), GridItem.IMAGE_TYPE_LARGE).build()

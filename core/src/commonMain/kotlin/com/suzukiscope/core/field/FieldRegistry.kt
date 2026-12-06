@@ -36,6 +36,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     fun setThresholds(id: String, warningThreshold: Double?, criticalThreshold: Double?) {
         _fields[id]?.let { _fields[id] = it.copy(warningThreshold = warningThreshold, criticalThreshold = criticalThreshold) }
     }
+    fun setShortName(id: String, shortName: String?) {
+        _fields[id]?.let { _fields[id] = it.copy(shortName = shortName?.trim()?.ifBlank { null }) }
+    }
     fun setFlashMiOnCritical(id: String, flashMiOnCritical: Boolean) {
         _fields[id]?.let { _fields[id] = it.copy(flashMiOnCritical = flashMiOnCritical) }
     }
@@ -146,6 +149,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 warningThreshold = persisted.warningThreshold,
                 criticalThreshold = persisted.criticalThreshold,
                 flashMiOnCritical = persisted.flashMiOnCritical,
+                shortName = persisted.shortName,
                 verifiedNoData = persisted.verifiedNoData,
                 learnedMin = persisted.learnedMin,
                 learnedMax = persisted.learnedMax,

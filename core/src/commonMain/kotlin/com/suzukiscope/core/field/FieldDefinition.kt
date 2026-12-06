@@ -64,6 +64,8 @@ data class FieldDefinition(
     val isGForceMeter: Boolean = false,
     /** Derived from the shared engine table by the dashboard instead of decoded as a sensor value. */
     val derivedMetric: DerivedMetric? = null,
+    /** User-chosen short name for tight spots (text chips, Android Auto gauges); null = derived from [label]. */
+    val shortName: String? = null,
 ) {
     /** What the gauge shows before/without a real reading. A dial that sweeps both sides of zero
      * (e.g. lateral G) rests at 0, not [gaugeMin] — otherwise "no data yet" looks like a full

@@ -4,6 +4,7 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.ScreenManager
 import androidx.car.app.model.Action
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.GridItem
 import androidx.car.app.model.GridTemplate
@@ -14,13 +15,15 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.suzukiscope.android.AppState
+import com.suzukiscope.android.R
 import com.suzukiscope.ui.ConnectionKind
 import com.suzukiscope.ui.ConnectionPhase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Opened from the dashboard's single "…" button: Connect, Record and Clear codes as three large tiles.
+ * Opened from the dashboard's single "…" button: Connect, Record and Clear codes as three large tiles,
+ * on the right of the row (the driver's side in this right-hand-drive car).
  * The car host allows only two floating buttons on the dashboard, so the actions live here. One tap does
  * the action and returns to the dashboard (Clear codes goes on to its confirmation screen).
  */
@@ -50,12 +53,29 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             indicator.phase == ConnectionPhase.WAITING -> "Stop waiting"
             else -> "Connect"
         }
-        val connectIcon = when {
-            AppState.usesTestData() -> GaugeIcon.testDataIcon()
-            AppState.usesBluetooth() -> CarIcon.Builder(IconCompat.createWithResource(carContext, com.suzukiscope.android.R.drawable.ic_bluetooth)).build()
-            else -> GaugeIcon.connectionStatusIcon(AppState.dashboardViewModel.isUsingHardwareSource())
+        // Vector icons stay sharp at the large tile size; the tint shows the state at a glance.
+        val connectTint = when (indicator.phase) {
+            ConnectionPhase.CONNECTED -> CarColor.GREEN
+            ConnectionPhase.CONNECTING, ConnectionPhase.WAITING -> CarColor.YELLOW
+            ConnectionPhase.ERROR -> CarColor.RED
+            ConnectionPhase.IDLE -> null
         }
+        val connectIcon = icon(
+            when {
+                AppState.usesTestData() -> R.drawable.ic_test_data
+                AppState.usesBluetooth() -> R.drawable.ic_bluetooth
+                else -> R.drawable.ic_wifi
+            },
+            connectTint,
+        )
+        val recordIcon = if (isLogging) icon(R.drawable.ic_stop, CarColor.RED) else icon(R.drawable.ic_recording, CarColor.RED)
         val items = ItemList.Builder()
+            // Right-hand drive: blank tiles first push the three actions to the driver's side of the row.
+            .apply {
+                repeat(HOST_COLUMNS - 3) {
+                    addItem(GridItem.Builder().setImage(GaugeIcon.blankIcon(), GridItem.IMAGE_TYPE_LARGE).build())
+                }
+            }
             .addItem(
                 GridItem.Builder()
                     .setTitle(connectTitle)
@@ -70,7 +90,8 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             .addItem(
                 GridItem.Builder()
                     .setTitle(if (isLogging) "Stop recording" else "Record")
-                    .setImage(GaugeIcon.loggingStatusIcon(isLogging), GridItem.IMAGE_TYPE_LARGE)
+                    .apply { if (isLogging) setText("Recording") }
+                    .setImage(recordIcon, GridItem.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
                         if (isLogging) AppState.dashboardViewModel.stopLogging() else AppState.dashboardViewModel.startLogging()
                         screenManager.pop()
@@ -80,7 +101,7 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             .addItem(
                 GridItem.Builder()
                     .setTitle("Clear codes")
-                    .setImage(GaugeIcon.clearCodesIcon(), GridItem.IMAGE_TYPE_LARGE)
+                    .setImage(icon(R.drawable.ic_clear_codes, null), GridItem.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
                         screenManager.pop()
                         screenManager.push(ClearCodesConfirmCarScreen(carContext))
@@ -96,4 +117,7 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             .setSingleList(items)
             .build()
     }
+
+    private fun icon(res: Int, tint: CarColor?): CarIcon =
+        CarIcon.Builder(IconCompat.createWithResource(carContext, res)).apply { tint?.let { setTint(it) } }.build()
 }

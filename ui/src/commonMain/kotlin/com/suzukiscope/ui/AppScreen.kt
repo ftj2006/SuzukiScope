@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
@@ -41,6 +45,9 @@ fun AppScreen(
     onOpenFullScreenGraph: (String) -> Unit = {},
     onCloseFullScreenGraph: () -> Unit = {},
     onLandscapeGraphChange: (Boolean) -> Unit = {},
+    /** Dashboard gauges only, without tabs or controls; the activity also hides the system bars. */
+    gaugesFullScreen: Boolean = false,
+    onGaugesFullScreenChange: (Boolean) -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(0) }
     var showOutputs by rememberSaveable { mutableStateOf(false) }
@@ -78,6 +85,22 @@ fun AppScreen(
             onClose = onCloseFullScreenGraph,
             modifier = modifier.fillMaxSize(),
         )
+    } else if (gaugesFullScreen) {
+        Box(modifier.fillMaxSize()) {
+            DashboardScreen(
+                dashboardViewModel,
+                onExportCsv,
+                onOpenGraph = onOpenFullScreenGraph,
+                fullScreen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+            androidx.compose.material3.FilledTonalIconButton(
+                onClick = { onGaugesFullScreenChange(false) },
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+            ) {
+                Icon(Icons.Outlined.FullscreenExit, contentDescription = "Exit full screen")
+            }
+        }
     } else Column(modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
             Tab(
@@ -103,6 +126,7 @@ fun AppScreen(
                     onExportCsv,
                     onOpenGraph = onOpenFullScreenGraph,
                     connectionBar = connectionBar,
+                    onFullScreenChange = onGaugesFullScreenChange,
                     modifier = Modifier.fillMaxSize(),
                 )
                 1 -> ConfigScreen(

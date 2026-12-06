@@ -88,9 +88,6 @@ fun ConnectionBar(
             IconButton(onClick = { menuOpen = true }) {
                 androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Connection settings")
             }
-            if (indicator != null) {
-                ConnectionChip(indicator, Modifier.padding(start = 4.dp).clickable { menuOpen = true })
-            }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("WiFi") }, onClick = { menuOpen = false; onSelectWifi() })
                 DropdownMenuItem(text = { Text("Bluetooth") }, onClick = { menuOpen = false; onSelectBluetooth() })
@@ -118,14 +115,20 @@ fun ConnectionBar(
                 }
             }
         }
-        Text(
-            status,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp)
-                .then(if (hasError) Modifier.clickable(onClick = onViewLogs) else Modifier),
-        )
+        // Second line, full width: which interface and its state, then the latest status text.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            if (indicator != null) {
+                ConnectionChip(indicator, Modifier.padding(end = 8.dp).clickable { menuOpen = true })
+            }
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = if (indicator == null) 8.dp else 0.dp)
+                    .then(if (hasError) Modifier.clickable(onClick = onViewLogs) else Modifier),
+            )
+        }
     }
 
     if (wifiConfigOpen && onSaveWifiConfig != null) {

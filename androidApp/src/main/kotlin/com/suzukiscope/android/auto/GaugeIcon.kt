@@ -133,13 +133,16 @@ object GaugeIcon {
             if (gap == null) {
                 canvas.drawText("Peak ${formatValue(peak, decimals)}", centerX, valueBaselineY + smallPaint.textSize * 2.35f, smallPaint)
             } else {
-                // Two short lines in the dial's empty gap, clear of the scale numbers around the arc.
+                // A small round badge out in the dial's empty gap, clear of the value and the scale numbers.
+                val badgePaint = Paint(smallPaint).apply { textSize = SIZE_PX * 0.075f; this.color = Color.WHITE }
+                val badgeR = badgePaint.textSize * 1.45f
                 val angle = Math.toRadians(gap.toDouble())
-                val r = radius - stroke * 1.6f
+                val r = radius + stroke / 2 - badgeR - SIZE_PX * 0.01f
                 val px = centerX + r * Math.cos(angle).toFloat()
                 val py = centerY + r * Math.sin(angle).toFloat()
-                canvas.drawText("Peak", px, py - smallPaint.textSize * 0.15f, smallPaint)
-                canvas.drawText(formatValue(peak, decimals), px, py + smallPaint.textSize * 0.95f, smallPaint)
+                canvas.drawCircle(px, py, badgeR, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.argb(60, 255, 255, 255) })
+                canvas.drawText("Peak", px, py - badgePaint.textSize * 0.12f, badgePaint)
+                canvas.drawText("%.1f".format(peak), px, py + badgePaint.textSize * 0.92f, badgePaint)
             }
         }
 
@@ -233,6 +236,50 @@ object GaugeIcon {
         }
         canvas.drawText(shortLabel(label), centerX, valueBaselineY - valuePaint.textSize - labelPaint.textSize * 0.3f, labelPaint)
         canvas.drawText(text + (shownUnit.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""), centerX, valueBaselineY, valuePaint)
+        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
+    }
+
+    /**
+     * One text-row entry drawn as a pill filling a small grid tile: short name above, value below,
+     * so the row needs no host caption under the tile. [valueText] already carries its unit.
+     */
+    fun textPill(label: String, valueText: String): CarIcon {
+        val size = 256
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val top = size * 0.16f
+        val bottom = size * 0.84f
+        canvas.drawRoundRect(
+            RectF(size * 0.02f, top, size * 0.98f, bottom),
+            size * 0.2f, size * 0.2f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255) },
+        )
+        val maxWidth = size * 0.88f
+        fun fitted(paint: Paint, text: String): Paint {
+            val width = paint.measureText(text)
+            if (width > maxWidth) paint.textSize *= maxWidth / width
+            return paint
+        }
+        val labelPaint = fitted(
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(230, 220, 220, 220)
+                textAlign = Paint.Align.CENTER
+                textSize = size * 0.17f
+            },
+            label,
+        )
+        val valuePaint = fitted(
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                fontFeatureSettings = "tnum"
+                textSize = size * 0.24f
+            },
+            valueText,
+        )
+        canvas.drawText(label, size / 2f, size * 0.42f, labelPaint)
+        canvas.drawText(valueText, size / 2f, size * 0.72f, valuePaint)
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }
 
