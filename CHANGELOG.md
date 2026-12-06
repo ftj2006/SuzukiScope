@@ -2,6 +2,13 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.38-alpha (103)
+- Android Auto: text row drawn as pill tiles; Actions on the right with clearer, colour-coded icons
+- New Field settings page: short names for chips and Android Auto gauges, plus scale and limits
+- Phone: text chips wrap and scroll with the gauges; full-screen gauges button
+- Connection chip has its own line with Bluetooth/Wi-Fi icons
+- Boost Peak shown as a small round badge with one decimal
+
 ## 1.6.37-alpha (102)
 - Android Auto: the … button opens an Actions screen (Connect, Record, Clear codes); fixes a menu crash
 - Text rows show as compact one-line chips on Android Auto and the phone
