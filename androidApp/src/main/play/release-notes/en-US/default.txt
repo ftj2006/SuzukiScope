@@ -1,4 +1,1 @@
-- Boost (relative) now reads manifold pressure, so vacuum shows at idle and peaks no longer over-read
-- Android Auto: boost gauge fills from the 0 mark (vacuum in blue)
-- Settings: field names wrap so the icons stay on screen; record dot replaces the log icon; tags such as ENG1 show which table a field reads (amber = adds a read)
-- Removed the unsupported OBD-II fuel trims and the OBD-II code; Brake, handbrake and clutch switch fields marked confirmed
+- Share icon on the gauge screen opens a Recordings list: tick one or several saved logs and share or delete them together

@@ -35,7 +35,7 @@ import com.suzukiscope.core.field.FieldCatalogLoader
 fun AppScreen(
     dashboardViewModel: DashboardViewModel,
     dtcViewModel: DtcViewModel,
-    onExportCsv: (files: List<DashboardViewModel.ExportFile>) -> Unit,
+    recordings: RecordingsStore? = null,
     connectionBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onShareLogs: (() -> Unit)? = null,
@@ -89,7 +89,7 @@ fun AppScreen(
         Box(modifier.fillMaxSize()) {
             DashboardScreen(
                 dashboardViewModel,
-                onExportCsv,
+                recordings,
                 onOpenGraph = onOpenFullScreenGraph,
                 fullScreen = true,
                 modifier = Modifier.fillMaxSize(),
@@ -123,7 +123,7 @@ fun AppScreen(
             when (tab) {
                 0 -> DashboardScreen(
                     dashboardViewModel,
-                    onExportCsv,
+                    recordings,
                     onOpenGraph = onOpenFullScreenGraph,
                     connectionBar = connectionBar,
                     onFullScreenChange = onGaugesFullScreenChange,

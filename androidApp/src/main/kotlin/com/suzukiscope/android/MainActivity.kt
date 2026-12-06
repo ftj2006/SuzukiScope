@@ -180,7 +180,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen(
                         dashboardViewModel = viewModel,
                         dtcViewModel = dtcViewModel,
-                        onExportCsv = { files -> exportFiles(files) },
+                        recordings = RecordingsStoreImpl(this),
                         onShareLogs = { shareDebugLogs() },
                         onCheckForUpdates = { checkForUpdates() },
                         onShowChangelog = { showChangelog() },
@@ -509,15 +509,6 @@ class MainActivity : ComponentActivity() {
             requestBluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
         } else {
             doConnect()
-        }
-    }
-
-    private fun exportFiles(files: List<com.suzukiscope.ui.DashboardViewModel.ExportFile>) {
-        try {
-            startActivity(ExportStore.openFolderIntent(this))
-        } catch (_: android.content.ActivityNotFoundException) {
-            // Some phones (e.g. Honor) ship without a file picker that can open a folder.
-            android.widget.Toast.makeText(this, "Saved in Documents/SuzukiScope \u2014 open it with a file manager", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 

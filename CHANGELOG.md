@@ -2,6 +2,9 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.42-alpha (107)
+- Share icon on the gauge screen opens a Recordings list: tick one or several saved logs and share or delete them together
+
 ## 1.6.41-alpha (106)
 - Boost (relative) now reads manifold pressure, so vacuum shows at idle and peaks no longer over-read
 - Android Auto: boost gauge fills from the 0 mark (vacuum in blue)

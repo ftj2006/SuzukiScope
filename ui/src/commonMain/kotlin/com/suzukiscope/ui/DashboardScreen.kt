@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
@@ -52,7 +52,7 @@ import androidx.compose.material.icons.outlined.Fullscreen
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
-    onExport: (files: List<DashboardViewModel.ExportFile>) -> Unit,
+    recordings: RecordingsStore? = null,
     onOpenGraph: (fieldId: String) -> Unit = {},
     connectionBar: @Composable () -> Unit = {},
     /** Gauges only: no connection bar, buttons or vehicle line (the app hides its tabs too). */
@@ -70,6 +70,8 @@ fun DashboardScreen(
     val timestampedHistory by viewModel.timestampedHistory.collectAsState()
     val gMeterEnvelope by viewModel.gMeterEnvelope.collectAsState()
     var showGraphs by rememberSaveable { mutableStateOf(false) }
+    var showRecordings by rememberSaveable { mutableStateOf(false) }
+    if (showRecordings && recordings != null) RecordingsDialog(recordings) { showRecordings = false }
 
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
         // The connection bar gets the full width (its chip and status line sit under its buttons);
@@ -113,8 +115,10 @@ fun DashboardScreen(
                     Text("\u23FA") // record icon
                 }
             }
-            IconButton(onClick = { onExport(emptyList()) }) {
-                Icon(Icons.Outlined.FileDownload, contentDescription = "Export")
+            if (recordings != null) {
+                IconButton(onClick = { showRecordings = true }) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share recordings")
+                }
             }
             IconButton(onClick = { onFullScreenChange(true) }) {
                 Icon(Icons.Outlined.Fullscreen, contentDescription = "Full screen gauges")
