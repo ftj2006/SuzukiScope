@@ -1,5 +1,3 @@
-- Android Auto: text row drawn as pill tiles; Actions on the right with clearer, colour-coded icons
-- New Field settings page: short names for chips and Android Auto gauges, plus scale and limits
-- Phone: text chips wrap and scroll with the gauges; full-screen gauges button
-- Connection chip has its own line with Bluetooth/Wi-Fi icons
-- Boost Peak shown as a small round badge with one decimal
+- Android Auto: the text row is now a slim title line above the gauge row below it
+- Saved short names now show on the phone gauges too
+- Short-name box shows the default it falls back to

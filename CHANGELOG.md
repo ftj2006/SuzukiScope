@@ -2,6 +2,11 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.39-alpha (104)
+- Android Auto: the text row is now a slim title line above the gauge row below it
+- Saved short names now show on the phone gauges too
+- Short-name box shows the default it falls back to
+
 ## 1.6.38-alpha (103)
 - Android Auto: text row drawn as pill tiles; Actions on the right with clearer, colour-coded icons
 - New Field settings page: short names for chips and Android Auto gauges, plus scale and limits
