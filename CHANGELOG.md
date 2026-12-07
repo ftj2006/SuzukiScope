@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.50-alpha (115)
+- Automatic cars: the gear gauge now tells park (P) and neutral (N) apart.
+- Automatic cars: new optional gauges for gearbox oil temperature (unconfirmed), converter slip, lever position and torque (estimated). Search "gearbox" in Configure fields.
+
 ## 1.6.49-alpha (114)
 - Diagnostics: Module identity reads each module's part and software numbers
 - Field tags are shorter when a module has one read (BCM instead of BCM1)
