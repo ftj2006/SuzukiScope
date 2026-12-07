@@ -23,7 +23,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.49-alpha (114)**, internal track, 7 Dec 2026, commit f3b5c7a, tag `v1.6.49-alpha-build114`:
+- Latest release: **1.6.50-alpha (115)**, internal track, 7 Dec 2026, commit 793c5c9, tag `v1.6.50-alpha-build115`:
+  automatic park/neutral from the gearbox lever byte, plus optional gearbox oil temperature (unconfirmed), converter
+  slip, lever position and torque (estimated) gauges. Not yet tried in the car.
+- 1.6.49-alpha (114), commit f3b5c7a:
   Diagnostics → **Module identity** (reads `1A 80`-`9F` part/software numbers from the engine and each CAN module,
   shareable as text) and table tags numbered per bus with single reads unnumbered (BCM, IPC, not BCM1). Also on
   `main`: the probe `discover` command.
@@ -151,12 +154,14 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - Writes, security access and hidden settings are parked until Paul raises them again.
 - Automatic's snapshot and lever-check drive received 7 Dec 17:28 (findings doc). Byte 108 = 9 is P **or** N;
   TCM `21 05` byte 83 tells them apart. Recordings read `21 05` at
-  about 0.7 Hz, not the 2 Hz asked for. Park/neutral now reads `21 05` byte 83 (uncommitted, not released).
+  about 0.7 Hz, not the 2 Hz asked for. Park/neutral now reads `21 05` byte 83 (released in 1.6.50).
   New candidates (findings doc): gearbox oil temp byte 6, coolant 59, engine rpm 50-51, torque, lock-up slip. Fields
-  `at.oil_temp` (Unconfirmed) and `at.converter_slip`, `at.lever_position`, `at.torque` (estimated) added, disabled, not released. Wanted from the owner: a recording from a cold start, and a second gearbox snapshot in a few days.
+  `at.oil_temp` (Unconfirmed) and `at.converter_slip`, `at.lever_position`, `at.torque` (estimated) added, disabled (1.6.50). Wanted from the owner: park/neutral check, a cold-start
+  recording with the outside temperature, a stationary paddle-hold recording, a drive in D before and after one paddle
+  tap (does D show manual for a while?), and a second gearbox snapshot in a few days.
 
 **App checks:**
-- 1.6.43–1.6.49 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and 1.6.49's Module
+- 1.6.43–1.6.50 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and 1.6.49's Module
   identity card have only been compile- and unit-tested; check them on the phone and in the car.
 - Play visibility: Paul didn't see 107/108 on the phone at first although the Play API showed them released;
   recheck on the device.
