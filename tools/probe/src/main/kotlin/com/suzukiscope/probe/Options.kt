@@ -29,7 +29,7 @@ data class Options(
     val only: List<String>? = null,
 ) {
     companion object {
-        private val COMMANDS = setOf("ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs", "help")
+        private val COMMANDS = setOf("discover", "ident", "sweep", "watch", "abc", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs", "help")
 
         fun parse(args: List<String>): Options {
             val command = args.firstOrNull() ?: return Options("help")
@@ -68,11 +68,14 @@ data class Options(
                 }
                 i++
             }
+            if (options.modules.isEmpty() && command == "discover") {
+                options = options.copy(modules = CATALOGUE_CAN_IDS.map { KnownModule("%03X".format(it), it) })
+            }
             if (options.modules.isEmpty() && command == "sessions") {
                 options = options.copy(modules = parseModules("IPC"))
             }
             if (options.modules.isEmpty()) {
-                require(command == "sweep" || command == "ident" || command == "locktest" || command == "enginetest" || command == "services" || command == "keytest" || command == "enginescan" || command == "injtest" || command == "listen" || command == "check" || command == "ioreport" || command == "balance" || command == "pedals" || command == "cutrev" || command == "outputs" || command == "help") { "$command needs --modules, e.g. --modules BCM" }
+                require(command == "discover" || command == "sweep" || command == "ident" || command == "locktest" || command == "enginetest" || command == "services" || command == "keytest" || command == "enginescan" || command == "injtest" || command == "listen" || command == "check" || command == "ioreport" || command == "balance" || command == "pedals" || command == "cutrev" || command == "outputs" || command == "help") { "$command needs --modules, e.g. --modules BCM" }
                 options = options.copy(modules = KnownModules.ALL)
             }
             return options

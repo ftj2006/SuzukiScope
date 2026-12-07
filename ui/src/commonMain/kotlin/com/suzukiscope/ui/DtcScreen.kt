@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.suzukiscope.core.dtc.DtcCode
 import com.suzukiscope.core.dtc.DtcSession
 import com.suzukiscope.core.dtc.describeDtcStatus
+import com.suzukiscope.core.dtc.toReportText
 import com.suzukiscope.core.ecu.EcuTables
 
 /**
@@ -76,6 +78,9 @@ fun DtcScreen(
     var engineExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var historyExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var modulesExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var idsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val moduleIds by viewModel.moduleIds.collectAsState()
+    val moduleIdStatus by viewModel.moduleIdStatus.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     var showUnresponsive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // The engine has its own card; on CAN the catalogue's engine entry is the same ECU.
@@ -316,6 +321,49 @@ fun DtcScreen(
             }
             Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
             codes.forEach { CodeRow(it) }
+        }
+
+        SectionCard(
+            icon = Icons.Outlined.Info,
+            title = "Module identity",
+            summary = moduleIdStatus ?: "Part and software numbers",
+            expanded = idsExpanded,
+            onToggle = { idsExpanded = !idsExpanded },
+        ) {
+            Text(
+                "Reads each module's part, software and calibration numbers. Shows whether a module has been replaced or " +
+                    "reprogrammed, and lets you compare cars. Live data pauses while it runs.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Button(onClick = { viewModel.launch { readModuleIds(answering) } }, enabled = !busy) { Text("Read module IDs") }
+                val ids = moduleIds
+                if (ids != null && onShareText != null) {
+                    OutlinedButton(
+                        onClick = { onShareText(ids.toReportText("SuzukiScope module identity" + (vin?.let { " \u00B7 $it" } ?: ""))) },
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) { Text("Share") }
+                }
+            }
+            moduleIds?.forEach { module ->
+                Text(
+                    "${module.name} (0x%03X)".format(module.address),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                val rows = module.shown
+                when {
+                    module.error != null -> Text(module.error.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    rows.isEmpty() -> Text("No identification", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                for ((label, value) in rows) {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
+                        Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.6f))
+                    }
+                }
+            }
         }
     }
 }

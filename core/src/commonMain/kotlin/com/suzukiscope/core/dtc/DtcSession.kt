@@ -219,6 +219,38 @@ class DtcSession(
         return true
     }
 
+    /**
+     * Reads the module's KWP `1A 80`-`1A 9F` identification (part and software numbers, VIN, dates). Read-only.
+     * Refused identifiers are skipped; a module that answers none of the first three is reported as silent.
+     */
+    suspend fun readIdentity(
+        targetAddress: Int,
+        isCan: Boolean = false,
+        responsePrefixBytes: Int = if (isCan) 0 else 3,
+        responseSuffixBytes: Int = if (isCan) 0 else 1,
+    ): List<ModuleIdentifier> {
+        addressModule(targetAddress, isFunctionalAddress = false, isCan = isCan)
+        val found = ArrayList<ModuleIdentifier>()
+        var anyReply = false
+        for (id in 0x80..0x9F) {
+            val payload = byteArrayOf(0x1A, id.toByte())
+            com.suzukiscope.core.ecu.ReadOnlyServices.assertReadOnly(payload)
+            try {
+                val reply = request(payload, isCan, responsePrefixBytes, responseSuffixBytes)
+                anyReply = true
+                if (reply.size >= 2 && (reply[1].toInt() and 0xFF) == id) found += ModuleIdentifier(id, reply.copyOfRange(2, reply.size))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DtcRefusedException) {
+                anyReply = true
+            } catch (e: Exception) {
+                if (!anyReply && id >= 0x82) throw IllegalStateException("didn't answer", e)
+            }
+        }
+        log("Identity %03X: %d identifier(s)".format(targetAddress, found.size))
+        return found
+    }
+
     private suspend fun attempt(source: DtcSource, what: String, read: suspend () -> List<DtcCode>): DtcReadResult {
         val result = runCatching { read() }
         val outcome = result.fold({ DtcReadResult(source, it) }, { DtcReadResult(source, emptyList(), reason(it)) })

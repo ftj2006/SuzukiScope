@@ -16,15 +16,21 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   The rest are under "All fields". + parks a field and × steps it back (row → Parked → All fields), and dragging
   moves fields between all three. The eye button is gone. Fresh installs get default rows for the default
   gauges (`FieldRegistry.DEFAULT_PLACEMENTS`).
-- Unreleased on `main`: Configure fields tidy-up. Settings and Logs and tools are now one Settings card: version
-  with Update / What's new, the no-data toggle with Re-check, three logging/testing toggles, and a folded "Engine
-  ECU tools" (snapshot, power reference). All actions are compact text buttons. The search box just says "Search
-  fields", with a counts line and an ⓘ help dialog instead of the paragraph. "+ Add row" sits under the last row
-  (drop a gauge on it to start a row), and an empty row's header has Remove.
+- In 1.6.47-alpha (112, commit a395d74): Configure fields tidy-up. Settings and Logs and tools are one Settings card:
+  version with Update / What's new, the no-data toggle with Re-check, three logging/testing toggles, and a folded
+  "Engine ECU tools" (snapshot, power reference). The search box says "Search fields", with a counts line and an ⓘ
+  help dialog. "+ Add row" sits under the last row, and an empty row's header has Remove.
+- Latest release: **1.6.48-alpha (113)**, internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
+  automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
+  snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
+- Unreleased on `main` (7 Dec): Diagnostics → **Module identity** (reads `1A 80`-`9F` part/software numbers from the
+  engine and each CAN module, shareable as text); table tags numbered per bus with single reads unnumbered (BCM, IPC,
+  not BCM1); probe `discover` command. Next release would be 1.6.49.
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics**. Output tests (engine
   actuator tests and the power-balance test) open from Diagnostics → Engine. Android Auto has the dashboard
   plus an Actions screen (Connect, Record, Clear codes) behind the single "…" button.
-- Branch `main` is the only branch. Private repo: no Jira,
+- Branch `main` is the only branch. The GitHub repo is public for now (keep secrets, tester data and the stock ECU
+  file out of it). No Jira,
   commit and push directly to `main`, Conventional Commit messages, UK English. The release script commits,
   tags (`v<name>-build<code>`) and pushes each release itself.
 - Tests: `./gradlew :core:jvmTest :ui:jvmTest`. Core covers the protocol, decoders and layout (the VIN-gated
@@ -132,8 +138,21 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - Laptop alternative if the car is ever available: `probe.sh sweep|ident|services --modules 7E1`, then
   `probe.sh watch --modules 7E1 --tables <answering> --seconds 600` with lever-change markers.
 
+**Module discovery (manual car, laptop):** full sweep done 7 Dec, see reference/MODULE_SWEEP_FINDINGS.md.
+- ABS `21 80`-`87` look like odometer-stamped intervention records with four wheel speeds (52,029 and 52,037 km).
+  After the next drive or two, `probe.sh sweep --modules ABS` and compare: a new record dates what triggers them.
+- Live data in ABS `00`, PS `08`, cluster `01`/`02`, BCM `00`/`08` needs a `watch` during a drive. This is the next
+  laptop session: `probe.sh watch --modules 7E0,261,263,274,271 --tables ...` for about 20 minutes, then correlate
+  each byte with speed, rpm and G (wheel speeds, steering angle, yaw, fuel level are the likely finds).
+- Module part/software numbers and the stock-file comparison (ori = 33980-68R1 / 10SW023196, the car is 68R0 /
+  10SW023195) are in the same findings doc. No public data on the body-module part numbers; SZ Viewer has no
+  part-specific lists for them.
+- Writes, security access and hidden settings are parked until Paul raises them again.
+- Waiting on the automatic's owner: gearbox snapshot + raw recording with P/R/N/D changes (steps sent 7 Dec).
+
 **App checks:**
-- 1.6.43–1.6.45 UI changes and Parked gauges have only been compile- and unit-tested; check them on the phone and in the car.
+- 1.6.43–1.6.48 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and the unreleased Module
+  identity card have only been compile- and unit-tested; check them on the phone and in the car.
 - Play visibility: Paul didn't see 107/108 on the phone at first although the Play API showed them released;
   recheck on the device.
 

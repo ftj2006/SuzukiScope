@@ -154,6 +154,34 @@ class ProbeTest {
         assertEquals("no reply", bareMeaning(""))
     }
 
+    @Test
+    fun discoverFindsAnsweringIdsWithReadsOnly() = runTest {
+        val sent = mutableListOf<String>()
+        var header = ""
+        val transport = LoopbackTransport { raw ->
+            val command = raw.decodeToString().trim()
+            sent += command
+            if (command.startsWith("ATSH")) header = command.drop(4)
+            val reply = when {
+                command.startsWith("AT") -> "OK"
+                header == "271" && command == "1A87" -> "5A8731323334"
+                header == "274" && command == "1A87" -> "7F1A12"
+                header == "263" && command == "2100" -> "6100AA"
+                else -> "NO DATA"
+            }
+            "$reply\r\r>".encodeToByteArray()
+        }
+        val source = Elm327LiveDataSource(transport, Elm327Protocol.CAN_11BIT_500K)
+        source.connect()
+        sent.clear()
+        val runDir = Files.createTempDirectory("probe").toFile()
+        val present = discover(source, listOf(0x271, 0x274, 0x263, 0x7E4), runDir, log = {})
+        assertEquals(listOf(0x271, 0x274, 0x263), present)
+        assertTrue(sent.filterNot { it.isEmpty() || it.startsWith("AT") }.all { it == "1A87" || it == "2100" })
+        assertTrue("sweep --modules 271,274,263" in File(runDir, "discover.txt").readText())
+        assertEquals(CATALOGUE_CAN_IDS, Options.parse(listOf("discover")).modules.map { it.canId })
+    }
+
     private suspend fun injtestRun(speed: Int, disableReply: String, session: String? = null): Pair<List<String>, File> {
         val sent = mutableListOf<String>()
         val table = ByteArray(140).also { it[0] = 0x61; it[42] = speed.toByte(); it[44] = 120 }

@@ -109,4 +109,32 @@ class DtcSessionTest {
         }
         assertEquals(listOf("P0120-0A"), s.readDtcs(0x7E0, isCan = true).map { it.code })
     }
+
+    @Test
+    fun readsModuleIdentityWithReadsOnly() = runTest {
+        val sent = mutableListOf<String>()
+        val s = session { cmd, header ->
+            sent += cmd
+            when {
+                header != "7E0" -> "NO DATA"
+                cmd == "1A8A" -> "5A8A33333938302D363852302A000000"
+                cmd == "1A99" -> "5A9920190424"
+                cmd == "1A9E" -> "5A9E3130535730313336313600"
+                cmd == "1A98" -> "5A98FFFFFFFF00"
+                else -> "7F1A12"
+            }
+        }
+        val ids = s.readIdentity(0x7E0, isCan = true)
+        val identity = ModuleIdentity("Engine", 0x7E0, ids)
+        assertEquals(
+            listOf("Part number" to "33980-68R0*", "Programming date" to "2019-04-24", "Software" to "10SW013616"),
+            identity.shown,
+        )
+        assertTrue(sent.all { it.startsWith("1A") })
+        assertEquals(32, sent.size)
+        sent.clear()
+        val silent = runCatching { s.readIdentity(0x261, isCan = true) }
+        assertTrue(silent.isFailure)
+        assertEquals(3, sent.size)
+    }
 }

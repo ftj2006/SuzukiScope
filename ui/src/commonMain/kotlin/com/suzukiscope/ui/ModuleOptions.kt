@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.TwoWheeler
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.suzukiscope.core.elm327.busProtocol
 import com.suzukiscope.core.field.FieldDefinition
 
 /** Friendly names for the module id prefixes seen in the field catalog (see reference/extract_fields.py). */
@@ -69,14 +70,16 @@ data class TableTag(val tag: String, val description: String, val isMainTable: B
 
 /**
  * Names every distinct read (address + service + table) by its module tag and a number: all engine tables count up
- * ENG1, ENG2... with ENG1 the one most fields use (engine `21 00`, the fast table). Fields with the same tag share
- * one read per cycle; each different tag that is in use adds a read.
+ * ENG1, ENG2... with ENG1 the one most fields use (engine `21 00`, the fast table). Numbers count only the reads on the
+ * same bus (a car is on one), and a module with a single read there gets no number (BCM, not BCM1). Fields with the
+ * same tag share one read per cycle; each different tag that is in use adds a read.
  */
 fun tableTags(fields: List<FieldDefinition>): Map<String, TableTag> {
     data class Key(val address: Int, val mode: Int, val params: List<Int>)
     fun key(f: FieldDefinition) = f.request.let { Key(it.targetAddress, it.mode, it.params) }
     val result = HashMap<String, TableTag>()
-    for ((prefix, group) in fields.groupBy { it.id.substringBefore('.') }) {
+    for ((moduleAndBus, group) in fields.groupBy { it.id.substringBefore('.') to it.busProtocol }) {
+        val prefix = moduleAndBus.first
         val counts = group.groupingBy(::key).eachCount()
         val ordered = counts.keys.sortedWith(
             compareByDescending<Key> { counts.getValue(it) }.thenBy { it.address }.thenBy { it.mode }.thenBy { it.params.joinToString(",") },
@@ -89,7 +92,7 @@ fun tableTags(fields: List<FieldDefinition>): Map<String, TableTag> {
         for (f in group) {
             val k = key(f)
             val n = numbered.indexOf(k) + 1
-            val tag = base + n
+            val tag = if (numbered.size == 1) base else base + n
             val table = "%02X %s".format(k.mode, k.params.joinToString(" ") { "%02X".format(it) }).trim()
             val main = prefix == "engine" && n == 1
             val description = if (main) {

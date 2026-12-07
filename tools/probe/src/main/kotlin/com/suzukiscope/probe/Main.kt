@@ -24,6 +24,10 @@ First start the Windows bridge (see tools/probe/README.md), then in WSL:
       Run this first: confirms the bridge, the adapter and the car answer (adapter id, battery
       voltage, VIN). Exits non-zero if any of them is missing.
 
+  probe discover [--modules 261,7E4,...]
+      Read-only: which CAN ids answer (1A 87, else 21 00). Defaults to every CAN id in the field catalogue.
+      Prints the --modules list to use for sweep and ident; a silent id would cost a sweep about 3.5 min.
+
   probe ident [--modules BCM,IPC,...]
       Read each module's identification (1A 80-9F).
 
@@ -106,7 +110,7 @@ fun main(args: Array<String>) {
         return
     }
     val plan = try {
-        if (options.command in setOf("sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
+        if (options.command in setOf("discover", "sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
     } catch (e: IllegalArgumentException) {
         System.err.println("probe: ${e.message}")
         exitProcess(2)
@@ -180,6 +184,7 @@ fun main(args: Array<String>) {
                 "outputs" -> outputsTest(source, runDir, only = options.only, stop = stopSignal(options))
                 "sessions" -> sessions(source, options.modules, runDir, from = options.fromSession)
                 "ident" -> identify(source, options.modules, runDir)
+                "discover" -> discover(source, options.modules.map { it.canId }, runDir)
                 "sweep" -> Sweep(reader, options.out, runDir).run(options.modules)
                 "watch" -> runWatch(reader, plan, options, runDir)
                 "abc" -> Abc(reader, runDir, prompt = { text ->

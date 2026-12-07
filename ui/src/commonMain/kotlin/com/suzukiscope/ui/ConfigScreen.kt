@@ -159,7 +159,7 @@ fun ConfigScreen(
                         "\u00D7 steps it back: row \u2192 Parked \u2192 All fields.\n\n" +
                         "Drag \u2261 (or long-press a field) to move it between rows, Parked and All fields; " +
                         "drop it on another gauge to swap the two, or on Add row to start a new row with it.\n\n" +
-                        "The tag on each field (ENG1, BCM1...) is the read it comes from. Same tag = same read; " +
+                        "The tag on each field (ENG1, BCM...) is the read it comes from; a number means the module has more than one. Same tag = same read; " +
                         "more different tags = slower updates. Amber = a read nothing on the dashboard uses yet."
                 )
             },

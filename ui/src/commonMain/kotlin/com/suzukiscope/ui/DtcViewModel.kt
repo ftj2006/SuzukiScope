@@ -82,6 +82,32 @@ class DtcViewModel(
     val scan: StateFlow<DtcScanReport?> = _scan.asStateFlow()
 
     /** Progress or outcome text for [scanAll]. */
+    /** Each module's part/software numbers from the last identity read; null until read this session. */
+    private val _moduleIds = MutableStateFlow<List<com.suzukiscope.core.dtc.ModuleIdentity>?>(null)
+    val moduleIds: StateFlow<List<com.suzukiscope.core.dtc.ModuleIdentity>?> = _moduleIds.asStateFlow()
+    private val _moduleIdStatus = MutableStateFlow<String?>(null)
+    val moduleIdStatus: StateFlow<String?> = _moduleIdStatus.asStateFlow()
+
+    /** Reads `1A 80`-`9F` (part and software numbers) from the engine and each CAN module in [modules]. Read-only. */
+    suspend fun readModuleIds(modules: List<ModuleOption>) =
+        withSession({ _moduleIdStatus.value = "Connect to the adapter first" }) { s ->
+            val targets = listOf(ModuleOption("Engine", DtcSession.ENGINE_ECU, isFunctionalAddress = false, isCan = true)) +
+                modules.filter { it.isCan && !it.isFunctionalAddress && it.targetAddress != DtcSession.ENGINE_ECU }
+            val results = ArrayList<com.suzukiscope.core.dtc.ModuleIdentity>()
+            for ((index, module) in targets.withIndex()) {
+                _moduleIdStatus.value = "Reading ${module.label} (${index + 1}/${targets.size})"
+                results += try {
+                    com.suzukiscope.core.dtc.ModuleIdentity(module.label, module.targetAddress, s.readIdentity(module.targetAddress, isCan = true))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    com.suzukiscope.core.dtc.ModuleIdentity(module.label, module.targetAddress, emptyList(), DtcSession.reason(e))
+                }
+                _moduleIds.value = results.toList()
+            }
+            _moduleIdStatus.value = "${results.count { it.shown.isNotEmpty() }} of ${results.size} module(s) answered"
+        }
+
     private val _scanStatus = MutableStateFlow<String?>(null)
     val scanStatus: StateFlow<String?> = _scanStatus.asStateFlow()
 

@@ -50,6 +50,7 @@ WSL can't open Windows COM ports, so a small PowerShell bridge relays the port t
 | `balance [--cyl 1,2,3,4] [--rounds 4]` | **Writes to the engine ECU:** cuts each injector in turn (about 1.2 s, always released) while reading rpm from `21 00`; reports the mean rpm dip per cylinder. The order rotates each round. Warm engine, idle, parked. Writes `balance.csv`. |
 | `ioreport` | Sends only `30 0B 01` and `30 0B 02` (report state / conditions of the injector output) to the engine ECU; nothing is operated. |
 | `check` | Run first: confirms the bridge, the adapter (`ATI`, `ATRV`) and the car (VIN) all answer. Exits non-zero otherwise. |
+| `discover [--modules 261,7E4]` | Read-only presence check: sends `1A 87` (else `21 00`) to every CAN id in the field catalogue and prints the `--modules` list of those that answer, so `sweep` doesn't spend ~3.5 min timing out on an absent module. |
 | `ident [--modules BCM,IPC]` | Reads `1A 80`-`1A 9F` (part and software numbers) into `ident.txt`. |
 | `listen [--seconds 300] [--filter 300/700]` | Passive capture of every CAN frame the adapter sees (silent monitor, nothing sent to modules) into `bus.log`; `touch probe-out/stop` ends it. Over Bluetooth the full bus overflows the adapter, so the capture restarts itself after 1.5 s of silence (`RESTART` lines); `--filter ID/MASK` keeps only matching IDs. |
 | `locktest` | **Writes to the car:** sends SZ Viewer's all-door-lock command to the BCM once, then releases it. Park first, key on you. |
@@ -64,6 +65,23 @@ Modules: `BCM` (271), `IPC` (274), `ABS` (261), `PS` (263), `CSW` (79A), any hex
 Each run writes `probe-out/<date>-<command>/` with the dumps, `report.txt` and `io.log` (the raw
 adapter trace). `probe-out/` is gitignored; copy what matters into
 `reference/BODY_MODULE_FIELD_FINDINGS.md`.
+
+## Full ignition-on sweep (prepared 7 Dec 2026, read-only, about 15 min)
+
+Goal: one complete, fresh read of every module that answers, for sorting each table into live data,
+stored records, settings and calibration/ID text. Ignition on, engine off, everything else left as it is
+(doors shut, lights off). Battery charger or a short run beforehand if the battery is low.
+
+1. Start the bridge (`tools/probe/bridge.sh COMx`), then `tools/probe/probe.sh check`.
+2. `tools/probe/probe.sh discover` – about 1 min; prints e.g. `Next: probe.sh sweep --modules 261,263,...`.
+3. `tools/probe/probe.sh sweep --modules <that list>` – about 1 min per module.
+4. `tools/probe/probe.sh ident --modules <that list>` – part, software and calibration numbers.
+5. Wait about 5 minutes without touching anything, then repeat step 3. Two dumps in the same state
+   separate stable bytes (settings, IDs, records) from drifting ones (sensors, counters).
+6. Optional: switch the ignition off and on again, then step 3 once more (counters that step per
+   ignition cycle).
+
+Everything lands in `probe-out/<date>-discover|sweep|ident/`. Nothing is written to any module.
 
 ## Suggested first session
 
