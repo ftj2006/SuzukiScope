@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.49-alpha (114)
+- Diagnostics: Module identity reads each module's part and software numbers
+- Field tags are shorter when a module has one read (BCM instead of BCM1)
+
 ## 1.6.48-alpha (113)
 - Gear gauge on automatics now shows the gear the gearbox reports, with R and P
 - Smaller Peak label on gauges

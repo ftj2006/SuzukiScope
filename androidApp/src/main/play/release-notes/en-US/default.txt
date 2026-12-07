@@ -1,4 +1,2 @@
-- Gear gauge on automatics now shows the gear the gearbox reports, with R and P
-- Smaller Peak label on gauges
-- Gearbox snapshot in Engine ECU tools on automatics
-- Automatic recordings with raw replies also log the gearbox table
+- Diagnostics: Module identity reads each module's part and software numbers
+- Field tags are shorter when a module has one read (BCM instead of BCM1)
