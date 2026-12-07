@@ -129,4 +129,9 @@ data class DecodeSpec(
     val gearRatios: List<Double>? = null,
     /** Used instead of [gearRatios] when the vehicle has an automatic gearbox (a TCM answered at connect). */
     val automaticGearRatios: List<Double>? = null,
+    /**
+     * Automatic gearbox: the gear the TCM reports, at this offset of the same reply (0xFF on manual cars). When it
+     * holds a known value it's used instead of the RPM/speed estimate; see [FieldCodec.automaticGear].
+     */
+    val automaticGearSkipBytes: Int? = null,
 )

@@ -1,4 +1,4 @@
-- Settings and Logs and tools merged into one tidier Settings card; Engine ECU tools fold away
-- All settings actions use the same compact buttons; version shown with Update and What's new
-- Search box simplified; list instructions moved behind an info button
-- Add row under the last row (drop a gauge on it to start a row); empty rows can be removed
+- Gear gauge on automatics now shows the gear the gearbox reports, with R and P
+- Smaller Peak label on gauges
+- Gearbox snapshot in Engine ECU tools on automatics
+- Automatic recordings with raw replies also log the gearbox table

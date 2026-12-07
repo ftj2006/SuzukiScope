@@ -242,6 +242,34 @@ class Elm327LiveDataSourceTest {
     }
 
     @Test
+    fun gearboxSnapshotSweepsEveryTcmTableReadOnly() = runTest {
+        val requests = mutableListOf<String>()
+        val transport = LoopbackTransport { bytes ->
+            val command = bytes.decodeToString().trim()
+            requests += command
+            (when {
+                command == "2105" -> "6105AABB"
+                command == "2140" -> "61400102"
+                command.startsWith("21") -> "7F2112"
+                command == "1A87" -> "5A87414243"
+                command.startsWith("1A") -> "7F1A12"
+                else -> "OK"
+            } + "\r>").encodeToByteArray()
+        }
+        val source = Elm327LiveDataSource(transport, Elm327Protocol.CAN_11BIT_500K)
+        source.connect()
+        requests.clear()
+        val snapshot = source.readGearboxSnapshot {}
+        assertEquals(listOf(0x05, 0x40), snapshot.tables.keys.toList())
+        kotlin.test.assertTrue("2105   2 bytes: " in snapshot.text, snapshot.text)
+        kotlin.test.assertTrue("254 table(s) did not answer" in snapshot.text, snapshot.text)
+        kotlin.test.assertTrue("\"ABC\"" in snapshot.text, snapshot.text)
+        val sent = requests.filterNot { it.startsWith("AT", ignoreCase = true) }
+        assertEquals(256, sent.count { it.startsWith("21") })
+        kotlin.test.assertTrue(sent.all { it.startsWith("21") || it.startsWith("1A") }, sent.toString())
+    }
+
+    @Test
     fun tableRetriesDoNotBackOff() = runTest {
         val source = Elm327LiveDataSource(canAdapter(mutableListOf()), Elm327Protocol.CAN_11BIT_500K)
         source.connect()

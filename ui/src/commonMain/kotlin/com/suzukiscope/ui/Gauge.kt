@@ -39,6 +39,9 @@ private const val DEFAULT_START_ANGLE = 135f
 private const val SWEEP_ANGLE = 270f
 private val STALE_COLOR = Color(0xFF757575)
 private val SHORT_PEAK_COLOR = Color(0xFF4FC3F7)
+
+/** The "Peak" word in the peak badge, relative to the value under it (phone and Android Auto). */
+const val PEAK_LABEL_SCALE = 0.7f
 private val WARNING_COLOR = Color(0xFFFFB300)
 private val CRITICAL_COLOR = Color(0xFFE53935)
 // Background track after a recent limit hit: dim enough that the live value arc still stands out.
@@ -82,6 +85,8 @@ fun Gauge(
     /** Queried every frame, so the short-term peak can fall and the halo expire between readings. */
     shortPeak: () -> Double? = { null },
     limitHit: () -> LimitLevel? = { null },
+    /** The centre value as text, e.g. "R"/"P" on an automatic's gear; null = the number. */
+    valueText: ((Double) -> String)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -247,7 +252,7 @@ fun Gauge(
                     modifier = Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.62f),
                 )
                 Text(
-                    if (available) formatValue(value, decimals) else "--",
+                    if (available) valueText?.invoke(value) ?: formatValue(value, decimals) else "--",
                     // Tabular digits keep the number from shifting as individual digits change.
                     style = androidx.compose.material3.MaterialTheme.typography.headlineMedium
                         .copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
@@ -270,10 +275,17 @@ fun Gauge(
                         .background(Color.White.copy(alpha = 0.16f), androidx.compose.foundation.shape.CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // Every badge is a peak, so the word is small and dim; the value keeps its size.
+                    val badgeStyle = androidx.compose.material3.MaterialTheme.typography.labelSmall
                     Text(
-                        "Peak\n${formatValue(peak, if (gapAngle == null) decimals else 1)}",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall
-                            .copy(fontFeatureSettings = "tnum"),
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = badgeStyle.fontSize * PEAK_LABEL_SCALE, color = Color(0xFFBDBDBD)))
+                            append("Peak")
+                            pop()
+                            append("\n")
+                            append(formatValue(peak, if (gapAngle == null) decimals else 1))
+                        },
+                        style = badgeStyle.copy(fontFeatureSettings = "tnum", lineHeight = badgeStyle.fontSize * 1.15f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         color = Color.White,
                     )

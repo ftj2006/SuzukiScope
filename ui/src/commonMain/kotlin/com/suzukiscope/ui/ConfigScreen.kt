@@ -125,6 +125,8 @@ fun ConfigScreen(
     val testDataEnabled by viewModel.testDataEnabled.collectAsState()
     val rawRepliesEnabled by viewModel.rawRepliesEnabled.collectAsState()
     val fieldProbeStatus by viewModel.fieldProbeStatus.collectAsState()
+    val transmission by viewModel.transmission.collectAsState()
+    val isAutomatic = transmission == com.suzukiscope.core.field.Transmission.AUTOMATIC
     var noDataScanStarted by remember { mutableStateOf(false) }
     val powerReferenceStatus by viewModel.powerReferenceStatus.collectAsState()
     val usingBoosterReference by viewModel.usingBoosterReference.collectAsState()
@@ -364,7 +366,7 @@ fun ConfigScreen(
                     Text("Engine ECU tools", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     if (!diagnosticsExpanded) {
                         Text(
-                            "Snapshot, power reference",
+                            if (isAutomatic) "Snapshots, power reference" else "Snapshot, power reference",
                             style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -378,6 +380,11 @@ fun ConfigScreen(
                     )
                     SettingRow("Save every ECU table to a file") {
                         SmallAction("Snapshot") { viewModel.launch { saveEcuSnapshot() } }
+                    }
+                    if (isAutomatic) {
+                        SettingRow("Save every gearbox table to a file (in P, up to 4 min)") {
+                            SmallAction("Snapshot") { viewModel.launch { saveGearboxSnapshot() } }
+                        }
                     }
                     Text(
                         powerReferenceStatus,

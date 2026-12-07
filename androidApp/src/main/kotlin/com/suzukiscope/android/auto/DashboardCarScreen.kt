@@ -225,6 +225,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                             available = field.derivedMetric == null || field.id in values,
                             warningThreshold = field.warningThreshold,
                             criticalThreshold = field.criticalThreshold,
+                            valueText = { com.suzukiscope.ui.valueText(field, it) },
                         )
                     } else if (graphFieldId == field.id) {
                         GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
@@ -255,6 +256,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         available = field.derivedMetric == null || field.id in values,
                         vacuumMajorTickInterval = field.gaugeVacuumMajorTickInterval,
                         labelDivisor = field.gaugeLabelDivisor,
+                        valueText = { com.suzukiscope.ui.valueText(field, it) },
                     ),
                     GridItem.IMAGE_TYPE_LARGE,
                 )

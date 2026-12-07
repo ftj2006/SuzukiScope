@@ -114,6 +114,24 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - First per-module clear from the app (the BCM holds one code), and the in-app power-balance test.
 - Which clutch bit (byte 133 bit 5 or bit 7) is which contact.
 
+**Automatic gearbox module read (needs the automatic car; all read-only):**
+- Engine `21 00` byte 108 is the TCM's gear (2026-12-07 drive) and the app now uses it. Other automatic-specific bytes
+  are tracked in reference/ENGINE_2100_FIELD_FINDINGS.md, "Automatic-specific bytes (tracker)".
+- The TCM (`7E1`) has only had `21 05` read; the drive logs so far hold no TCM replies at all (only `7E0 2100`,
+  `261 2100`, `271 2108`). Paul has no laptop access to the automatic car, so the sweep is done **in the app**:
+  Settings → Engine ECU tools → "Save every gearbox table to a file" (shown only when the TCM answered at connect).
+  It pauses polling, tries `21 00`–`21 FF` on `7E1` plus the `1A` identifiers (read-only), and saves
+  `pj-suzukiscope-gearbox-snapshot-<id>.txt` to Documents/SuzukiScope. Ask the owner to run it in P, engine idling.
+- Recordings (option B): when an automatic is recorded with "Save raw replies with recordings" on, the app also
+  reads `7E1 21 05` at 2 Hz (`withGearboxTable` in DashboardViewModel.kt), so the raw file holds the whole table.
+  SZ Viewer already maps 37 fields in it (shaft speeds, selector sensors, solenoid and TCC currents, paddles, brake,
+  reverse lamp); bytes 6–8, 13–17, 46–51 and 54–108 are unmapped. Use it to confirm lock-up (engine rpm vs input
+  shaft), the real ratio (input vs output shaft) and byte 108's 8 = R, 9 = P. Gearbox oil temperature is not in
+  SZ Viewer's `21 05` map (its "At Temp" is in `21 01`, which this car refuses); look in the unmapped bytes and in
+  any extra tables the gearbox snapshot finds. Ask the owner for a recording with lever changes P/R/N/D, brake held.
+- Laptop alternative if the car is ever available: `probe.sh sweep|ident|services --modules 7E1`, then
+  `probe.sh watch --modules 7E1 --tables <answering> --seconds 600` with lever-change markers.
+
 **App checks:**
 - 1.6.43–1.6.45 UI changes and Parked gauges have only been compile- and unit-tested; check them on the phone and in the car.
 - Play visibility: Paul didn't see 107/108 on the phone at first although the Play API showed them released;

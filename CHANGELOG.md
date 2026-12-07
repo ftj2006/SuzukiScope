@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.48-alpha (113)
+- Gear gauge on automatics now shows the gear the gearbox reports, with R and P
+- Smaller Peak label on gauges
+- Gearbox snapshot in Engine ECU tools on automatics
+- Automatic recordings with raw replies also log the gearbox table
+
 ## 1.6.47-alpha (112)
 - Settings and Logs and tools merged into one tidier Settings card; Engine ECU tools fold away
 - All settings actions use the same compact buttons; version shown with Update and What's new

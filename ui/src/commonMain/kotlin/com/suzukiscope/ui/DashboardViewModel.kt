@@ -137,10 +137,13 @@ class DashboardViewModel(
     private fun polledFields(): List<FieldDefinition> {
         val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
         val gMeterShown = GForceFieldIds.METER in shownIds
-        return fields.value.filterNot { it.isGForceMeter }.filter {
+        val polled = fields.value.filterNot { it.isGForceMeter }.filter {
             it.id in shownIds || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
                 || (gMeterShown && it.id == GForceFieldIds.LATERAL)
         }
+        val recordGearbox = _isLogging.value && _rawRepliesEnabled.value &&
+            _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC
+        return withGearboxTable(polled, fields.value, recordGearbox)
     }
     private var currentIoLog = (source as? Elm327LiveDataSource)?.ioLog
     private var currentIoLogId: String? = null
@@ -352,7 +355,8 @@ class DashboardViewModel(
             timestampMs = timeMs,
             rpm = rpm,
             speedKmh = kmh,
-            gear = com.suzukiscope.core.field.FieldCodec.gear(rpm, kmh, ratios),
+            // An automatic's own gear (byte 108) when it reports one; otherwise estimated from RPM/speed.
+            gear = u(108).takeIf { it in 1..6 } ?: com.suzukiscope.core.field.FieldCodec.gear(rpm, kmh, ratios),
             pedalPercent = u(65) / 2.55,
             targetThrottlePercent = u(67) / 2.55,
             manifoldKpa = u(43).toDouble(),
@@ -505,6 +509,8 @@ class DashboardViewModel(
      */
     private fun learnRange(id: String, value: Double) {
         val field = registry.get(id) ?: return
+        // Reverse and Park are coded below zero; they aren't part of the gear gauge's range.
+        if (field.decode.automaticGearSkipBytes != null && value < 0) return
         val lo = field.learnedMin
         val hi = field.learnedMax
         val newLow = sustainedOutOfRange("$id:min", lo == null || value < lo)
@@ -966,6 +972,14 @@ class DashboardViewModel(
         "ECU snapshot saved as $file in Documents/SuzukiScope"
     }
 
+    /** Pauses polling, tries every gearbox (TCM) table read-only and saves the ones that answer to a dated file. */
+    suspend fun saveGearboxSnapshot() = withPollingPaused("Gearbox snapshot") { liveSource, progress ->
+        check(liveSource.transmission == com.suzukiscope.core.field.Transmission.AUTOMATIC) { "no automatic gearbox detected" }
+        val snapshot = liveSource.readGearboxSnapshot(progress)
+        val file = saveSnapshotFile(snapshot, kind = "gearbox")
+        "Gearbox snapshot saved as $file in Documents/SuzukiScope (${snapshot.tables.size} tables answered)"
+    }
+
     suspend fun refreshVehicleOdometerOnConnect() {
         val liveSource = source as? Elm327LiveDataSource ?: return
         val vin = currentVin ?: return
@@ -1025,9 +1039,9 @@ class DashboardViewModel(
         _ecuTables.value = emptyMap()
     }
 
-    private fun saveSnapshotFile(snapshot: com.suzukiscope.core.session.EcuSnapshot, suffix: String = ""): String {
+    private fun saveSnapshotFile(snapshot: com.suzukiscope.core.session.EcuSnapshot, suffix: String = "", kind: String = "ecu"): String {
         val id = newSessionId()
-        val name = "pj-suzukiscope-ecu-snapshot-$id$suffix.txt"
+        val name = "pj-suzukiscope-$kind-snapshot-$id$suffix.txt"
         exportSink(listOf(ExportFile(name, "Snapshot $id$suffix\n" + snapshot.text)))
         return name
     }
@@ -1194,3 +1208,30 @@ class DashboardViewModel(
      * useful for diagnosing the first few real vehicle connections, safe to ignore otherwise. */
     fun exportIoLog(): String = combinedCurrentConnectionLog()?.contents ?: "No hardware connection active — nothing logged yet."
 }
+
+/** Catalogue field whose request is the automatic gearbox's `7E1 21 05` table (selector, solenoids, shaft speeds). */
+internal const val GEARBOX_TABLE_FIELD_ID = "at.can.05.input_shaft_p0"
+internal const val GEARBOX_TABLE_EVERY_MS = 500L
+
+/**
+ * While an automatic is being recorded with raw replies on, also reads the gearbox's `21 05` table at
+ * 2 Hz so the raw file holds the whole table for working out its bytes. Read-only; unchanged otherwise.
+ */
+internal fun withGearboxTable(polled: List<FieldDefinition>, all: List<FieldDefinition>, record: Boolean): List<FieldDefinition> {
+    if (!record || polled.any { it.request.isGearboxTable() }) return polled
+    // The full catalogue is only merged once Configure fields has been opened, so fall back to its definition.
+    val table = all.firstOrNull { it.id == GEARBOX_TABLE_FIELD_ID } ?: GEARBOX_TABLE_FIELD
+    return polled + table.copy(updateEveryMs = GEARBOX_TABLE_EVERY_MS)
+}
+
+private val GEARBOX_TABLE_FIELD = FieldDefinition(
+    id = GEARBOX_TABLE_FIELD_ID,
+    label = "Input shaft",
+    unit = "rpm",
+    request = com.suzukiscope.core.field.RequestSpec(targetAddress = 0x7E1, mode = 0x21, params = listOf(0x05), responsePrefixBytes = 0, responseSuffixBytes = 0),
+    decode = com.suzukiscope.core.field.DecodeSpec(skipBytes = 2, byteLength = 2, scale = 0.25),
+    enabled = false,
+)
+
+private fun com.suzukiscope.core.field.RequestSpec.isGearboxTable() =
+    targetAddress == 0x7E1 && !isFunctionalAddress && mode == 0x21 && params == listOf(0x05)

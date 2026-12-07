@@ -163,7 +163,7 @@ fun DashboardScreen(
                             )
                             // The latest reading, coloured by the field's limits like the dials.
                             Text(
-                                chipValue(field.unit, current, field.decimals, shown),
+                                chipValue(field.unit, current, field.decimals, shown, text = { valueText(field, it) }),
                                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                 color = when (limitLevelOf(field, current, shown)) {
                                     LimitLevel.CRITICAL -> Color(0xFFE53935)
@@ -243,6 +243,7 @@ fun DashboardScreen(
                         labelDivisor = field.gaugeLabelDivisor,
                         shortPeak = { viewModel.markers.shortPeak(field.id) },
                         limitHit = { viewModel.markers.limitHit(field.id) },
+                        valueText = { valueText(field, it) },
                         modifier = Modifier.clickable { onOpenGraph(field.id) },
                     )
                 }

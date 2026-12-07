@@ -67,9 +67,9 @@ fun compactLabel(field: com.suzukiscope.core.field.FieldDefinition): String =
 
 /** One text-row entry with the label inline: "Gear: 5", "Oil: 24°C", "Boost: 0.01 bar"; a dash when there's no reading. */
 /** Just the value and unit of a text-row entry: "24°C", "0.01 bar", or a dash with no reading. */
-fun chipValue(unit: String, value: Double?, decimals: Int?, available: Boolean = true): String {
+fun chipValue(unit: String, value: Double?, decimals: Int?, available: Boolean = true, text: ((Double) -> String)? = null): String {
     val shownUnit = displayUnit(unit)
-    val number = if (value != null && available) formatValue(value, decimals) else "\u2013"
+    val number = if (value != null && available) text?.invoke(value) ?: formatValue(value, decimals) else "\u2013"
     return when {
         shownUnit.isBlank() -> number
         shownUnit.startsWith("\u00B0") || shownUnit == "%" -> number + shownUnit
@@ -86,10 +86,18 @@ fun limitLevelOf(field: com.suzukiscope.core.field.FieldDefinition, value: Doubl
 }
 
 fun chipText(field: com.suzukiscope.core.field.FieldDefinition, value: Double?, available: Boolean = true): String =
-    chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true)
+    chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true, text = { valueText(field, it) })
 
-fun chipText(label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true, labelIsShort: Boolean = false): String =
-    "${if (labelIsShort) label else chipLabel(label)}: ${chipValue(unit, value, decimals, available)}"
+fun chipText(
+    label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true, labelIsShort: Boolean = false,
+    text: ((Double) -> String)? = null,
+): String =
+    "${if (labelIsShort) label else chipLabel(label)}: ${chipValue(unit, value, decimals, available, text)}"
+
+/** A field's reading as text: "R" or "P" on an automatic's gear, otherwise the number. */
+fun valueText(field: com.suzukiscope.core.field.FieldDefinition, value: Double): String =
+    (if (field.decode.automaticGearSkipBytes != null) com.suzukiscope.core.field.FieldCodec.gearText(value) else null)
+        ?: formatValue(value, field.decimals)
 
 /**
  * Centre of a dial's empty gap, in degrees clockwise from 3 o'clock, when that gap isn't at the bottom

@@ -359,7 +359,40 @@ class Elm327LiveDataSource(
             delay(50)
         }
         onProgress("Reading ECU identification")
-        val ident = IDENTIFIERS.map { (id, name) ->
+        val ident = readIdentification()
+        ioLog.append(IoDirection.RECEIVED, "ECU IDENT\n" + ident.joinToString("\n"))
+        val snapshot = buildSnapshot(results)
+        return EcuSnapshot(snapshot.tables, snapshot.text + "\n\nECU %03X identification (KWP2000 service 1A)\n".format(ENGINE_ECU) + ident.joinToString("\n"))
+    }
+
+    /**
+     * Automatic gearbox snapshot: tries every `21 xx` table on the TCM (read-only), keeps the ones that
+     * answer and adds the TCM's 1A identification, as a text record for working out its tables offline.
+     */
+    suspend fun readGearboxSnapshot(onProgress: (String) -> Unit): EcuSnapshot {
+        check(protocol == Elm327Protocol.CAN_11BIT_500K) { "Gearbox snapshot needs a CAN connection" }
+        ioLog.append(IoDirection.RECEIVED, "GEARBOX SNAPSHOT start: %03X, 21 00-21 FF (read-only)".format(TCM))
+        val tables = LinkedHashMap<Int, ByteArray>()
+        for (id in 0x00..0xFF) {
+            onProgress("Reading gearbox table ${id + 1}/256 (${tables.size} answered)")
+            readModuleTable(TCM, id, 800)?.let { tables[id] = it }
+            delay(30)
+        }
+        onProgress("Reading gearbox identification")
+        ensureCanHeader(TCM)
+        val ident = readIdentification()
+        ioLog.append(IoDirection.RECEIVED, "GEARBOX SNAPSHOT %03X done: %d table(s)".format(TCM, tables.size))
+        val lines = tables.map { (id, bytes) -> "21%02X %3d bytes: %s".format(id, bytes.size - 2, bytes.toHex()) }
+        val text = "Gearbox %03X tables (KWP2000 service 21, 21 00-21 FF sweep)\n".format(TCM) +
+            lines.joinToString("\n") +
+            "\n${256 - tables.size} table(s) did not answer" +
+            "\n\nGearbox %03X identification (KWP2000 service 1A)\n".format(TCM) + ident.joinToString("\n")
+        return EcuSnapshot(tables, text)
+    }
+
+    /** Reads the 1A identifiers from the module the adapter is currently addressing. */
+    private suspend fun readIdentification(): List<String> =
+        IDENTIFIERS.map { (id, name) ->
             val result = runCatching { client.requestHex(byteArrayOf(0x1A, id.toByte()), 1500, checkReply = true) }
             delay(50)
             result.fold(
@@ -371,10 +404,6 @@ class Elm327LiveDataSource(
                 onFailure = { "1A%02X %-20s failed: %s".format(id, name, describeError(it)) },
             )
         }
-        ioLog.append(IoDirection.RECEIVED, "ECU IDENT\n" + ident.joinToString("\n"))
-        val snapshot = buildSnapshot(results)
-        return EcuSnapshot(snapshot.tables, snapshot.text + "\n\nECU %03X identification (KWP2000 service 1A)\n".format(ENGINE_ECU) + ident.joinToString("\n"))
-    }
 
     /** Reads only the odometer-bearing table, once VIN has been identified on CAN connect. */
     suspend fun readOdometerTable(): ByteArray? {

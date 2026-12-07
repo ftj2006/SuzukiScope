@@ -53,6 +53,8 @@ object GaugeIcon {
         vacuumMajorTickInterval: Double? = null,
         /** Numbers on a numbered dial are the value divided by this (1000 for a tachometer). */
         labelDivisor: Double = 1.0,
+        /** The centre value as text, e.g. "R"/"P" on an automatic's gear; null = the number. */
+        valueText: ((Double) -> String)? = null,
     ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -128,7 +130,7 @@ object GaugeIcon {
         if (!stale) shortPeak?.let { tick(it, SHORT_PEAK_COLOR, 0.23f) }
 
         val shownUnit = displayUnit(unit).takeUnless { shortLabel(label) == "RPM" && it == "rpm" }.orEmpty()
-        val text = if (available) formatValue(value, decimals) else "--"
+        val text = if (available) valueText?.invoke(value) ?: formatValue(value, decimals) else "--"
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             // Readable white digits; only warning/critical recolour the number itself.
             this.color = if (stale) STALE_COLOR else alertColor(value, warningThreshold, criticalThreshold) ?: Color.WHITE
@@ -182,8 +184,13 @@ object GaugeIcon {
                 centerY + r * Math.sin(angle).toFloat()
             }
             canvas.drawCircle(px, py, badgeR, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.argb(60, 255, 255, 255) })
-            canvas.drawText("Peak", px, py - badgePaint.textSize * 0.12f, badgePaint)
-            canvas.drawText(if (gap == null) formatValue(peak, decimals) else "%.1f".format(peak), px, py + badgePaint.textSize * 0.92f, badgePaint)
+            // Every badge is a peak, so the word is small and dim; the value keeps its size.
+            val peakLabelPaint = Paint(badgePaint).apply {
+                textSize = badgePaint.textSize * com.suzukiscope.ui.PEAK_LABEL_SCALE
+                this.color = Color.rgb(0xBD, 0xBD, 0xBD)
+            }
+            canvas.drawText("Peak", px, py - badgePaint.textSize * 0.2f, peakLabelPaint)
+            canvas.drawText(if (gap == null) formatValue(peak, decimals) else "%.1f".format(peak), px, py + badgePaint.textSize * 0.78f, badgePaint)
         }
 
         // Everything below sits just inside the arc; outside it the host's circular crop cuts it off.
@@ -277,11 +284,13 @@ object GaugeIcon {
     fun textTile(
         label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true,
         warningThreshold: Double? = null, criticalThreshold: Double? = null,
+        /** The value as text, e.g. "R"/"P" on an automatic's gear; null = the number. */
+        valueText: ((Double) -> String)? = null,
     ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val shownUnit = displayUnit(unit)
-        val text = if (value != null && available) formatValue(value, decimals) else "--"
+        val text = if (value != null && available) valueText?.invoke(value) ?: formatValue(value, decimals) else "--"
         val centerX = SIZE_PX / 2f
         val valueBaselineY = SIZE_PX * 0.58f
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

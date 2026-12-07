@@ -52,6 +52,27 @@ class FieldCodecTest {
     }
 
     @Test
+    fun automaticsUseTheGearTheirTcmReports() {
+        val spec = DecodeSpec(
+            skipBytes = 0, byteLength = 2, scale = 0.25, gearSpeedSkipBytes = 2,
+            gearRatios = listOf(127.0, 72.5, 53.8, 40.8, 32.3, 28.0),
+            automaticGearRatios = listOf(127.0, 78.5, 51.5, 38.5, 28.0, 22.0),
+            automaticGearSkipBytes = 3,
+        )
+        fun payload(rpm: Int, kmh: Int, tcm: Int) = byteArrayOf(((rpm * 4) shr 8).toByte(), (rpm * 4).toByte(), kmh.toByte(), tcm.toByte())
+        // 2026-12-07 6AT drive: byte 108 said 3 at 69 km/h / 3,510 rpm, and 0 mid-shift.
+        assertEquals(3.0, FieldCodec.decode(spec, payload(3510, 69, 3), Transmission.AUTOMATIC))
+        assertEquals(0.0, FieldCodec.decode(spec, payload(3476, 75, 0), Transmission.AUTOMATIC))
+        assertEquals(FieldCodec.GEAR_REVERSE, FieldCodec.decode(spec, payload(880, 4, 8), Transmission.AUTOMATIC))
+        assertEquals(FieldCodec.GEAR_PARK, FieldCodec.decode(spec, payload(800, 0, 9), Transmission.AUTOMATIC))
+        assertEquals("R", FieldCodec.gearText(FieldCodec.GEAR_REVERSE))
+        assertEquals("P", FieldCodec.gearText(FieldCodec.GEAR_PARK))
+        assertEquals(null, FieldCodec.gearText(4.0))
+        // A manual car reads 0xFF there, so its gear is still estimated from RPM/speed.
+        assertEquals(5.0, FieldCodec.decode(spec, payload(3634, 113, 0xFF)))
+    }
+
+    @Test
     fun decodesTwoByteScaledValue() {
         val spec = DecodeSpec(skipBytes = 2, byteLength = 2, scale = 0.25)
         val payload = byteArrayOf(0x21, 0x0C, 0x1F, 0x40) // 0x1F40 = 8000 * 0.25 = 2000

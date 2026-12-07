@@ -9,10 +9,36 @@ object FieldCodec {
     fun decode(spec: DecodeSpec, payload: ByteArray, transmission: Transmission = Transmission.MANUAL): Double {
         val reference = spec.subtractSkipBytes?.let { rawAt(spec, payload, it) } ?: 0L
         val value = (rawAt(spec, payload, spec.skipBytes) - reference) * spec.scale + spec.offset
+        spec.automaticGearSkipBytes?.let { at ->
+            if (payload.size > at) automaticGear(payload[at].toInt() and 0xFF)?.let { return it }
+        }
         val ratios = gearRatios(spec, transmission) ?: return value
         val speedAt = spec.gearSpeedSkipBytes ?: return value
         require(payload.size > speedAt) { "Payload too short: need ${speedAt + 1} bytes, got ${payload.size}" }
         return gear(value, (payload[speedAt].toInt() and 0xFF).toDouble(), ratios).toDouble()
+    }
+
+    /** Reverse and Park as gear values; shown as "R" and "P" (see [gearText]). */
+    const val GEAR_REVERSE = -1.0
+    const val GEAR_PARK = -2.0
+
+    /**
+     * The gear an automatic's TCM reports in the engine's `21 00` byte 108 (seen on the 2026-12-07 6AT drive):
+     * 1-6 engaged, 0 changing gear or neutral, 8 reverse and 9 park (both likely, from one short episode each).
+     * Null for anything else, including 0xFF on manual cars, so the RPM/speed estimate is used instead.
+     */
+    fun automaticGear(raw: Int): Double? = when (raw) {
+        in 0..6 -> raw.toDouble()
+        8 -> GEAR_REVERSE
+        9 -> GEAR_PARK
+        else -> null
+    }
+
+    /** "R" or "P" for those gear values, else null (the number is shown). */
+    fun gearText(value: Double): String? = when (value) {
+        GEAR_REVERSE -> "R"
+        GEAR_PARK -> "P"
+        else -> null
     }
 
     fun gearRatios(spec: DecodeSpec, transmission: Transmission): List<Double>? =

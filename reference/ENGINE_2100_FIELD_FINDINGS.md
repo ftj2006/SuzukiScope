@@ -118,13 +118,64 @@ catalog, then record the readings with the vehicle safely stationary, brake held
 The same TCM test got negative responses for `21 00`, `21 01`, `21 03`, `21 04`, `21 06` (NRC `12`) and `22 10 01`
 (NRC `11`). The broad `21 00`–`21 FF` table probe was addressed only to engine ECU `7E0`, not TCM `7E1`. Therefore the
 existing `engine.gear` estimate, which uses the primary car's manual gear ratios, is not validated for this automatic car;
-this stationary capture cannot be used to infer its actual gear or ratio.
+this stationary capture cannot be used to infer its actual gear or ratio. (Superseded 2026-12-07: engine `21 00` byte 108
+carries the TCM's own gear; see "Automatic-car drive" below.)
 
 P0113 is catalogued as intake-air-temperature sensor circuit high. The `21 00` channel labelled Intake Temp decoded around
 −22 to −21 °C at stationary idle, which is suspect in this context and consistent with investigating the stored P0113.
 Do not use this vehicle's intake-temperature field for density correction until the sensor reading and ECU-specific scale
 are checked. Other mapped values (including rail pressure and load) remain catalog-labelled readings, not independently
 validated for the 68R1 calibration.
+
+## Automatic-car drive (2026-12-07 08:11)
+
+Source: Google Drive `SuzukiScope/pj-suzukiscope-run-20261207-081113.csv` and the matching `-raw-` file. A 10.3-minute
+drive polling engine `21 00`, ABS `21 00` and BCM `21 08` (one engine reply every ~1.1 s; 564 replies). No VIN in the
+files, so it isn't confirmed to be the same automatic car as 1 Dec. Its intake-air temperature read a plausible 16–27 °C,
+unlike the −22 °C seen on 1 Dec. Compared against the primary (manual) car's 2026-12-04 raw capture (748 engine replies).
+
+**Conditions and values.**
+- Baro 83–84 kPa (about 1,600 m). Outside 16–17 °C.
+- Oil went from 43 to 89 °C and coolant from 54 to 95 °C over the drive.
+- Peak boost 1.14 bar relative (MAP 198 kPa) at ~3,900 rpm in 4th, easing to 1.08 bar by 4,300 rpm.
+- Peak MAF 102.5 g/s at 5,545 rpm in 2nd. A rough ×1.3 rule of thumb gives about 130–135 hp at the crank (estimated, unconfirmed).
+- Peak longitudinal acceleration 0.40 g, after a kickdown to 2nd at 48 km/h.
+- 11 stretches had the throttle plate at 70% or more.
+- **Most pulls shift at only 3,100–3,800 rpm with the plate at 99.6%**, so plate position alone doesn't mean full pedal on this
+  engine. The accelerator pedal wasn't recorded, so add it (and target throttle) to any future pull analysis.
+- The kickdown went 48 → 101 km/h in about 5 s, with the 2→3 shift at 5,545 rpm.
+- At that shift the plate briefly closed to 51% ("throttle cut vs pedal" 49%, the drive's only cut). That's shift torque
+  management, as on 1 Dec, not a sustained power reduction.
+- Long-term fuel trim was −9 to −16% only at idle and on the overrun (MAF ~2 g/s) and +1 to +4% at cruise. That's often
+  evaporative purge at idle; not a fault on its own.
+
+**Gear ratios.** RPM per km/h clusters at 22, 28, 38, 51 and 78–81 (6th to 2nd), matching the 6AT table already in
+`engine.gear`. 1st spreads from 100 to 180+ (converter slip at launch). 6th is used from ~58 km/h at 1,300–1,750 rpm.
+The ratio stays on its plateau on the overrun, so the converter is locked when coasting. The app's ratio estimate gave
+gear 0 for 56 of 413 moving samples; byte 108 below replaces it on automatics.
+
+### Automatic-specific bytes (tracker)
+
+Bytes that behave differently on the automatic, or exist only on it. Add new ones here as more automatic logs arrive.
+Status follows the rest of this file: **Confirmed** (used by the app), **Likely**, **Candidate**, **Unknown**.
+
+| Where | Manual car | Automatic car | Meaning | Status |
+|---|---|---|---|---|
+| Engine `21 00` byte 108 | always `FF` | 0–6, 8, 9 | Gear reported by the TCM: 1–6 engaged (1 also standing in D), 0 changing gear or neutral, 8 reverse, 9 park. Matched the RPM/speed gear in 57/57 (2nd), 129/131 (3rd), 76/76 (4th), 51/51 (5th), 8/8 (6th). The end of the drive reads D → 0 → R → 0 → D → P. | **Confirmed** for 1–6 and 0 (used as `engine.gear` since this drive). 8 = R and 9 = P **Likely** (one short episode each): confirm by moving the lever with the car stationary. |
+| Engine `21 00` byte 122 | always 144 | 122–150 | About 150 on the overrun, 122–127 under load, 133–135 stopped in D; fixed at 145 for the first ~2.5 cold minutes. Gearbox torque or lock-up related? | **Unknown** |
+| Engine `21 00` byte 113 | 66 | 58 | Constant per car; calibration or variant code. | **Candidate** |
+| Engine `21 00` byte 123 | 19 | 17 | Constant per car; calibration or variant code. | **Candidate** |
+| BCM `21 08` offset 47 | – | `44` only in P (8/8), else 0 | Selector in Park (shift-lock / key interlock input?). | **Candidate** |
+| BCM `21 08` offset 50 | – | 2 in P (6/8), else 0 | Selector in Park, second signal. | **Candidate** |
+| TCM `7E1 21 05` bytes 9–10, 11–12 | no TCM | 0.650 V / 4.335 V (1 Dec, one sample) | Selector position sensors #1/#2 (catalogue). | **Catalogue**: voltages per P/R/N/D still to record |
+
+The other differences between the two cars' `21 00` tables are none: every other byte varies (or stays fixed) the same way on
+both. On the **manual** car, byte 139 read 1 (else 3) only during one steady 42–52 km/h stretch in 4th: possibly cruise
+control or the speed limiter. Candidate, unchecked.
+
+**Still unknown:** gearbox oil temperature, lock-up state, shift-solenoid and line-pressure data. These would be in the TCM's
+own tables. Only `7E1 21 05` has been read so far (`21 00`, `01`, `03`, `04`, `06` were refused); a full `21 00`–`21 FF`
+sweep of `7E1` hasn't been done. See HANDOVER.md, "Automatic gearbox module read".
 
 ## Not found yet
 

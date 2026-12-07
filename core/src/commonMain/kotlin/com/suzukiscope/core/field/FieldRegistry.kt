@@ -313,7 +313,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     unit = "",
                     // RPM ÷ km/h per gear: 6MT learned from the 2026-11-17 drive, 6AT from the 2026-12-01 automatic car's
                     // plateaus (official 4.044/2.370/1.555/1.159/0.851/0.672 x 3.683 gives 130/76/50/37/27/22 on 195/45R17).
-                    // 0 = neutral, clutch, torque-converter slip or changing gear.
+                    // 0 = neutral, clutch, torque-converter slip or changing gear. Automatics report their real gear in
+                    // byte 108 (0xFF on manuals), used instead when present: R and P show as letters.
                     request = SUZUKI_ENGINE_00,
                     decode = DecodeSpec(
                         skipBytes = 37,
@@ -322,6 +323,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                         gearSpeedSkipBytes = 42,
                         gearRatios = listOf(127.0, 72.5, 53.8, 40.8, 32.3, 28.0),
                         automaticGearRatios = listOf(127.0, 78.5, 51.5, 38.5, 28.0, 22.0),
+                        automaticGearSkipBytes = 108,
                     ),
                     gaugeMin = 0.0,
                     gaugeMax = 6.0,
