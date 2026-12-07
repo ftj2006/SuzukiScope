@@ -161,7 +161,7 @@ Status follows the rest of this file: **Confirmed** (used by the app), **Likely*
 
 | Where | Manual car | Automatic car | Meaning | Status |
 |---|---|---|---|---|
-| Engine `21 00` byte 108 | always `FF` | 0–6, 8, 9 | Gear reported by the TCM: 1–6 engaged (1 also standing in D), 0 changing gear or neutral, 8 reverse, 9 park. Matched the RPM/speed gear in 57/57 (2nd), 129/131 (3rd), 76/76 (4th), 51/51 (5th), 8/8 (6th). The end of the drive reads D → 0 → R → 0 → D → P. | **Confirmed** for 1–6 and 0 (used as `engine.gear` since this drive). 8 = R and 9 = P **Likely** (one short episode each): confirm by moving the lever with the car stationary. |
+| Engine `21 00` byte 108 | always `FF` | 0–6, 8, 9 | Gear reported by the TCM: 1–6 engaged (1 also standing in D), 0 changing gear or neutral, 8 reverse, 9 park. Matched the RPM/speed gear in 57/57 (2nd), 129/131 (3rd), 76/76 (4th), 51/51 (5th), 8/8 (6th). The end of the drive reads D → 0 → R → 0 → D → P. | **Confirmed** for 1–6 and 0 (used as `engine.gear` since this drive). 8 = R confirmed; 9 = P **or N** (lever check, 17:28 below). |
 | Engine `21 00` byte 122 | always 144 | 122–150 | About 150 on the overrun, 122–127 under load, 133–135 stopped in D; fixed at 145 for the first ~2.5 cold minutes. Gearbox torque or lock-up related? | **Unknown** |
 | Engine `21 00` byte 113 | 66 | 58 | Constant per car; calibration or variant code. | **Candidate** |
 | Engine `21 00` byte 123 | 19 | 17 | Constant per car; calibration or variant code. | **Candidate** |
@@ -176,6 +176,42 @@ control or the speed limiter. Candidate, unchecked.
 **Still unknown:** gearbox oil temperature, lock-up state, shift-solenoid and line-pressure data. These would be in the TCM's
 own tables. Only `7E1 21 05` has been read so far (`21 00`, `01`, `03`, `04`, `06` were refused); a full `21 00`–`21 FF`
 sweep of `7E1` hasn't been done. See HANDOVER.md, "Automatic gearbox module read".
+
+## Automatic-car lever check and drive (2026-12-07 17:28)
+
+The owner moved the lever P, R, N, D, N, R, P while stationary, then drove, using manual mode near the end. The raw file
+has 780 `7E1 21 05` replies (about 0.7 Hz) beside engine `21 00`. Offsets below count from the start of the reply.
+
+| Where | Reading | Status |
+|---|---|---|
+| Engine byte 108, TCM byte 84 | 9 in **both P and N**, 8 reverse, 1-6 gear, 0 changing/engaging. 9 is not "park" alone. | **Confirmed** |
+| TCM byte 83 | Lever: 8 = R, 9 = N, 10 = P, 11 = D, 14 = manual (14 also appears in D for some samples). | **Confirmed** for P, R, N, M; D reads 11 or 14 |
+| TCM bytes 9-10 / 11-12 (selector sensors, V) | P 0.66/4.33, R 1.66/3.33, N 2.16/2.83, D 2.66/2.33, M 3.18/1.81 | **Confirmed** |
+| TCM bytes 2-3 / 4-5 (input / output shaft, rpm x 0.25) | Median ratios 4.046, 2.372, 1.555, 1.159, 0.852, 0.673 for gears 1-6 | **Confirmed** |
+| TCM byte 127 bit 5 / bit 4 | Reverse lamp (R only) / start permitted (P and N) | **Confirmed** |
+| TCM byte 109 "vehicle speed (Engine CM)" | Always 255 on this car | Not usable |
+| TCM byte 116 paddles | Down seen twice, up never (presses can fall between samples) | Unconfirmed |
+
+**Bytes SZ Viewer does not map** (same recording):
+
+| TCM bytes | Reading | Status |
+|---|---|---|
+| 6 | Gearbox oil temperature, °C = raw - 40. Rose smoothly 32 to 84 °C in 18 minutes, lagging coolant (50 to 92 °C). | **Likely**: confirm from a cold start, where it should begin near ambient |
+| 59 | Coolant temperature, °C = raw - 40 (within 2 °C of the engine's value in 767 of 780 samples) | **Confirmed** |
+| 50-51 | Engine speed, rpm = raw x 0.25 | **Confirmed** |
+| 106 | Vehicle speed, km/h | **Likely** |
+| 55-56, 57-58, 102-103 | Torque signals: about 790 at idle, 715 on the overrun, 1600 at full pedal. Nm = raw / 4 - 200 fits | **(estimated)** scale |
+
+Lock-up: with TCC solenoid current (bytes 29-30) of 500 mA or more, engine speed minus input shaft speed has a median of
+0 to 5 rpm in gears 2-6, so slip and lock-up state can be shown.
+
+Full pedal in manual mode was only seen between about 4,300 and 5,760 rpm, so the forced-downshift point was not tested.
+The 2-3 upshift followed 5,760 rpm; the log can't show whether the driver or the gearbox asked for it.
+
+Gearbox snapshot: only tables `05`, `30`, `31`, `32`, `60`, `61`, `7F`, `80` answered. `1A 8A` reads `3E120-68R7`,
+programming date 2019-09-02; `21 80` is the text `89503FK00G2` (meaning unconfirmed). `30`-`32` hold
+repeating 34-byte records that look like samples around a stored event (rpm-like pairs, a temperature-like first byte);
+`60`-`61` look like 32-bit lifetime counters. Both **unconfirmed**: compare with a second snapshot after more driving.
 
 ## Not found yet
 

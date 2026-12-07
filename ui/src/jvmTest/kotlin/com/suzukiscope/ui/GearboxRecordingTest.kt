@@ -33,4 +33,14 @@ class GearboxRecordingTest {
         assertEquals(fromCatalogue.request, builtIn.request)
         assertEquals(fromCatalogue.decode, builtIn.decode)
     }
+
+    @Test
+    fun theLeverPositionIsReadFromTheGearboxOnlyWhenNeeded() {
+        val polled = all.filter { it.id == "engine.rpm" }
+        assertEquals(polled, withLeverPosition(polled, need = false))
+        val lever = withLeverPosition(polled, need = true).single { it.id == GEAR_LEVER_FIELD_ID }
+        assertEquals(0x7E1, lever.request.targetAddress)
+        assertEquals(listOf(0x21, 0x05), listOf(lever.request.mode) + lever.request.params)
+        assertEquals(83, lever.decode.skipBytes)
+    }
 }

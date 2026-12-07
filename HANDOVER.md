@@ -149,7 +149,11 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   10SW023195) are in the same findings doc. No public data on the body-module part numbers; SZ Viewer has no
   part-specific lists for them.
 - Writes, security access and hidden settings are parked until Paul raises them again.
-- Waiting on the automatic's owner: gearbox snapshot + raw recording with P/R/N/D changes (steps sent 7 Dec).
+- Automatic's snapshot and lever-check drive received 7 Dec 17:28 (findings doc). Byte 108 = 9 is P **or** N;
+  TCM `21 05` byte 83 tells them apart. Recordings read `21 05` at
+  about 0.7 Hz, not the 2 Hz asked for. Park/neutral now reads `21 05` byte 83 (uncommitted, not released).
+  New candidates (findings doc): gearbox oil temp byte 6, coolant 59, engine rpm 50-51, torque, lock-up slip. Fields
+  `at.oil_temp` (Unconfirmed) and `at.converter_slip`, `at.lever_position`, `at.torque` (estimated) added, disabled, not released. Wanted from the owner: a recording from a cold start, and a second gearbox snapshot in a few days.
 
 **App checks:**
 - 1.6.43–1.6.49 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and 1.6.49's Module

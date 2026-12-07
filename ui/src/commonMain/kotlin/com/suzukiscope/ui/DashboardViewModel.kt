@@ -143,8 +143,14 @@ class DashboardViewModel(
         }
         val recordGearbox = _isLogging.value && _rawRepliesEnabled.value &&
             _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC
-        return withGearboxTable(polled, fields.value, recordGearbox)
+        // The gearbox is only asked for the lever position while the engine reports park-or-neutral.
+        val needLever = _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC &&
+            polled.any { it.id == GEAR_FIELD_ID } && isParkOrNeutral(_values.value[GEAR_FIELD_ID])
+        return withLeverPosition(withGearboxTable(polled, fields.value, recordGearbox), needLever)
     }
+
+    private var leverPosition: Int? = null
+    private var leverAtMs = 0L
     private var currentIoLog = (source as? Elm327LiveDataSource)?.ioLog
     private var currentIoLogId: String? = null
     private var currentConnectionEstablished = false
@@ -205,7 +211,22 @@ class DashboardViewModel(
         }
     }
 
-    private fun handleReading(reading: Reading) {
+    private fun handleReading(incoming: Reading) {
+        if (incoming.fieldId == GEAR_LEVER_FIELD_ID) {
+            leverPosition = incoming.value.toInt()
+            leverAtMs = currentTimeMillis()
+            // Update a gear already on screen straight away, without waiting for the next engine reply.
+            if (isParkOrNeutral(_values.value[GEAR_FIELD_ID])) {
+                _values.value = _values.value + (GEAR_FIELD_ID to com.suzukiscope.core.field.FieldCodec.parkOrNeutral(leverPosition))
+            }
+            return
+        }
+        val reading = if (incoming.fieldId == GEAR_FIELD_ID && incoming.value == com.suzukiscope.core.field.FieldCodec.GEAR_PARK_OR_NEUTRAL) {
+            val fresh = leverPosition?.takeIf { currentTimeMillis() - leverAtMs < LEVER_FRESH_MS }
+            incoming.copy(value = com.suzukiscope.core.field.FieldCodec.parkOrNeutral(fresh))
+        } else {
+            incoming
+        }
         lastReadingAtMs = currentTimeMillis()
         fieldReadingAtMs[reading.fieldId] = lastReadingAtMs
         _values.value = _values.value + (reading.fieldId to reading.value)
@@ -224,7 +245,8 @@ class DashboardViewModel(
         }
         // Peak = highest value since connecting (or since recording started), shown on every gauge.
         val peak = _peaks.value[reading.fieldId]
-        if (peak == null || reading.value > peak) {
+        // A highest lever position means nothing, so coded values have no peak.
+        if (registry.get(reading.fieldId)?.decode?.valueLabels == null && (peak == null || reading.value > peak)) {
             _peaks.value = _peaks.value + (reading.fieldId to reading.value)
         }
         if (reading.fieldId == GForceFieldIds.LATERAL || reading.fieldId == GForceFieldIds.LONGITUDINAL) {
@@ -509,8 +531,10 @@ class DashboardViewModel(
      */
     private fun learnRange(id: String, value: Double) {
         val field = registry.get(id) ?: return
-        // Reverse and Park are coded below zero; they aren't part of the gear gauge's range.
+        // Reverse, Park and Neutral are coded below zero; they aren't part of the gear gauge's range.
         if (field.decode.automaticGearSkipBytes != null && value < 0) return
+        // Coded values (lever position) have a fixed scale.
+        if (field.decode.valueLabels != null) return
         val lo = field.learnedMin
         val hi = field.learnedMax
         val newLow = sustainedOutOfRange("$id:min", lo == null || value < lo)
@@ -691,6 +715,7 @@ class DashboardViewModel(
         miLampJob?.cancel()
         miLampHolders.clear()
         fieldReadingAtMs.clear()
+        leverPosition = null
         lastReadingAtMs = currentTimeMillis()
         if (startPolling ?: (wasRunning || newSource is Elm327LiveDataSource)) start()
     }
@@ -1231,6 +1256,26 @@ private val GEARBOX_TABLE_FIELD = FieldDefinition(
     request = com.suzukiscope.core.field.RequestSpec(targetAddress = 0x7E1, mode = 0x21, params = listOf(0x05), responsePrefixBytes = 0, responseSuffixBytes = 0),
     decode = com.suzukiscope.core.field.DecodeSpec(skipBytes = 2, byteLength = 2, scale = 0.25),
     enabled = false,
+)
+
+private const val GEAR_FIELD_ID = "engine.gear"
+internal const val GEAR_LEVER_FIELD_ID = "gearbox.lever"
+private const val LEVER_FRESH_MS = 2_000L
+
+private fun isParkOrNeutral(gear: Double?) = gear == com.suzukiscope.core.field.FieldCodec.GEAR_PARK ||
+    gear == com.suzukiscope.core.field.FieldCodec.GEAR_NEUTRAL ||
+    gear == com.suzukiscope.core.field.FieldCodec.GEAR_PARK_OR_NEUTRAL
+
+/** Adds the hidden lever-position read (`7E1 21 05` byte 83), which tells park from neutral. Never a gauge. */
+internal fun withLeverPosition(polled: List<FieldDefinition>, need: Boolean): List<FieldDefinition> =
+    if (need) polled + LEVER_FIELD else polled
+
+private val LEVER_FIELD = GEARBOX_TABLE_FIELD.copy(
+    id = GEAR_LEVER_FIELD_ID,
+    label = "Gear lever",
+    unit = "",
+    decode = com.suzukiscope.core.field.DecodeSpec(skipBytes = 83, byteLength = 1),
+    updateEveryMs = GEARBOX_TABLE_EVERY_MS,
 )
 
 private fun com.suzukiscope.core.field.RequestSpec.isGearboxTable() =

@@ -134,4 +134,6 @@ data class DecodeSpec(
      * holds a known value it's used instead of the RPM/speed estimate; see [FieldCodec.automaticGear].
      */
     val automaticGearSkipBytes: Int? = null,
+    /** Names for coded values (a lever position, say), shown instead of the number. */
+    val valueLabels: Map<Int, String>? = null,
 )

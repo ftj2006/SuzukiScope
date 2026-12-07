@@ -56,6 +56,10 @@ private val CHIP_LABELS = mapOf(
     "Intake air temperature" to "IAT",
     "Lateral G" to "Lat G",
     "Longitudinal G" to "Long G",
+    "Unconfirmed: Gearbox oil temperature" to "Gbox oil?",
+    "Converter slip" to "Slip",
+    "Lever position" to "Lever",
+    "Gearbox torque (estimated)" to "Torque~",
 )
 
 fun chipLabel(label: String): String =
@@ -94,9 +98,10 @@ fun chipText(
 ): String =
     "${if (labelIsShort) label else chipLabel(label)}: ${chipValue(unit, value, decimals, available, text)}"
 
-/** A field's reading as text: "R" or "P" on an automatic's gear, otherwise the number. */
+/** A field's reading as text: "R", "P" or "N" on an automatic's gear, otherwise the number. */
 fun valueText(field: com.suzukiscope.core.field.FieldDefinition, value: Double): String =
     (if (field.decode.automaticGearSkipBytes != null) com.suzukiscope.core.field.FieldCodec.gearText(value) else null)
+        ?: field.decode.valueLabels?.get(value.toInt())
         ?: formatValue(value, field.decimals)
 
 /**

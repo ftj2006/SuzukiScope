@@ -18,26 +18,41 @@ object FieldCodec {
         return gear(value, (payload[speedAt].toInt() and 0xFF).toDouble(), ratios).toDouble()
     }
 
-    /** Reverse and Park as gear values; shown as "R" and "P" (see [gearText]). */
+    /** Non-numbered gears, coded below zero and shown as letters (see [gearText]). */
     const val GEAR_REVERSE = -1.0
     const val GEAR_PARK = -2.0
+    const val GEAR_NEUTRAL = -3.0
+    const val GEAR_PARK_OR_NEUTRAL = -4.0
+
+    /** Lever positions in the automatic gearbox's `7E1 21 05` byte 83 (lever check, 2026-12-07). */
+    const val LEVER_NEUTRAL = 9
+    const val LEVER_PARK = 10
 
     /**
-     * The gear an automatic's TCM reports in the engine's `21 00` byte 108 (seen on the 2026-12-07 6AT drive):
-     * 1-6 engaged, 0 changing gear or neutral, 8 reverse and 9 park (both likely, from one short episode each).
+     * The gear an automatic's TCM reports in the engine's `21 00` byte 108: 1-6 engaged, 0 changing gear,
+     * 8 reverse, 9 park **or** neutral (only the gearbox's lever byte tells those apart; see [parkOrNeutral]).
      * Null for anything else, including 0xFF on manual cars, so the RPM/speed estimate is used instead.
      */
     fun automaticGear(raw: Int): Double? = when (raw) {
         in 0..6 -> raw.toDouble()
         8 -> GEAR_REVERSE
-        9 -> GEAR_PARK
+        9 -> GEAR_PARK_OR_NEUTRAL
         else -> null
     }
 
-    /** "R" or "P" for those gear values, else null (the number is shown). */
+    /** Park or neutral from the gearbox's lever byte; stays "either" when that isn't known. */
+    fun parkOrNeutral(lever: Int?): Double = when (lever) {
+        LEVER_PARK -> GEAR_PARK
+        LEVER_NEUTRAL -> GEAR_NEUTRAL
+        else -> GEAR_PARK_OR_NEUTRAL
+    }
+
+    /** "R", "P", "N" or "P/N" for those gear values, else null (the number is shown). */
     fun gearText(value: Double): String? = when (value) {
         GEAR_REVERSE -> "R"
         GEAR_PARK -> "P"
+        GEAR_NEUTRAL -> "N"
+        GEAR_PARK_OR_NEUTRAL -> "P/N"
         else -> null
     }
 

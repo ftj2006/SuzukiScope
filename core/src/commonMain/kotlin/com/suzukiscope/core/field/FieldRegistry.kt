@@ -172,6 +172,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         // The OBD-II fuel trims were removed: this car's engine ECU rejects OBD mode 01, so they never returned data.
         private val RETIRED_OBD_FIELD_IDS = setOf("engine.fuel_trim_short_obd", "engine.fuel_trim_long_obd")
         private const val ESTIMATED_LATERAL_G_ID = GForceFieldIds.LATERAL
+        private val TCM_05 = RequestSpec(targetAddress = 0x7E1, mode = 0x21, params = listOf(0x05), responsePrefixBytes = 0, responseSuffixBytes = 0)
         private val ABS_00 = RequestSpec(targetAddress = 0x261, mode = 0x21, params = listOf(0x00), responsePrefixBytes = 0, responseSuffixBytes = 0)
 
         // Suzuki engine block (mode 0x21, local id 0x00): 210 bytes in 31 CAN frames, about 200 ms per read.
@@ -314,7 +315,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     // RPM ÷ km/h per gear: 6MT learned from the 2026-11-17 drive, 6AT from the 2026-12-01 automatic car's
                     // plateaus (official 4.044/2.370/1.555/1.159/0.851/0.672 x 3.683 gives 130/76/50/37/27/22 on 195/45R17).
                     // 0 = neutral, clutch, torque-converter slip or changing gear. Automatics report their real gear in
-                    // byte 108 (0xFF on manuals), used instead when present: R and P show as letters.
+                    // byte 108 (0xFF on manuals), used instead when present: R, P and N show as letters.
                     request = SUZUKI_ENGINE_00,
                     decode = DecodeSpec(
                         skipBytes = 37,
@@ -329,6 +330,63 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     gaugeMax = 6.0,
                     decimals = 0,
                     enabled = false,
+                ),
+                // Automatic gearbox, `7E1 21 05`; both worked out from the 2026-12-07 6AT recording.
+                FieldDefinition(
+                    id = "at.oil_temp",
+                    label = "Unconfirmed: Gearbox oil temperature",
+                    unit = "\u00B0C",
+                    request = TCM_05,
+                    decode = DecodeSpec(skipBytes = 6, byteLength = 1, offset = -40.0),
+                    gaugeMin = 0.0,
+                    gaugeMax = 140.0,
+                    decimals = 0,
+                    updateEveryMs = 2_000,
+                    enabled = false,
+                    searchTerms = listOf("atf", "transmission fluid temperature", "gearbox", "automatic"),
+                ),
+                FieldDefinition(
+                    id = "at.converter_slip",
+                    label = "Converter slip",
+                    unit = "rpm",
+                    // Engine speed (bytes 50-51) minus gearbox input shaft speed (bytes 2-3); about 0 when locked up.
+                    request = TCM_05,
+                    decode = DecodeSpec(skipBytes = 50, byteLength = 2, scale = 0.25, subtractSkipBytes = 2),
+                    gaugeMin = -500.0,
+                    gaugeMax = 1500.0,
+                    decimals = 0,
+                    enabled = false,
+                    searchTerms = listOf("torque converter", "lock-up", "lockup", "tcc", "gearbox", "automatic"),
+                ),
+                FieldDefinition(
+                    id = "at.lever_position",
+                    label = "Lever position",
+                    unit = "",
+                    // 14 is manual mode; it also shows for a few seconds at a time with the lever in D (paddle use, unconfirmed).
+                    request = TCM_05,
+                    decode = DecodeSpec(
+                        skipBytes = 83,
+                        byteLength = 1,
+                        valueLabels = mapOf(8 to "R", 9 to "N", 10 to "P", 11 to "D", 14 to "M"),
+                    ),
+                    gaugeMin = 8.0,
+                    gaugeMax = 14.0,
+                    decimals = 0,
+                    enabled = false,
+                    searchTerms = listOf("selector", "range", "gearbox", "automatic"),
+                ),
+                FieldDefinition(
+                    id = "at.torque",
+                    label = "Gearbox torque (estimated)",
+                    unit = "Nm",
+                    // Bytes 55-56: about 790 at idle, 715 on the overrun, 1600 at full pedal; the scale is a fit.
+                    request = TCM_05,
+                    decode = DecodeSpec(skipBytes = 55, byteLength = 2, scale = 0.25, offset = -200.0),
+                    gaugeMin = -50.0,
+                    gaugeMax = 300.0,
+                    decimals = 0,
+                    enabled = false,
+                    searchTerms = listOf("torque", "gearbox", "automatic"),
                 ),
                 FieldDefinition(
                     id = "engine.battery_voltage",
