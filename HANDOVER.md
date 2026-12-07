@@ -20,12 +20,13 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   version with Update / What's new, the no-data toggle with Re-check, three logging/testing toggles, and a folded
   "Engine ECU tools" (snapshot, power reference). The search box says "Search fields", with a counts line and an ⓘ
   help dialog. "+ Add row" sits under the last row, and an empty row's header has Remove.
-- Latest release: **1.6.48-alpha (113)**, internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
+- In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Unreleased on `main` (7 Dec): Diagnostics → **Module identity** (reads `1A 80`-`9F` part/software numbers from the
-  engine and each CAN module, shareable as text); table tags numbered per bus with single reads unnumbered (BCM, IPC,
-  not BCM1); probe `discover` command. Next release would be 1.6.49.
+- Latest release: **1.6.49-alpha (114)**, internal track, 7 Dec 2026, commit f3b5c7a, tag `v1.6.49-alpha-build114`:
+  Diagnostics → **Module identity** (reads `1A 80`-`9F` part/software numbers from the engine and each CAN module,
+  shareable as text) and table tags numbered per bus with single reads unnumbered (BCM, IPC, not BCM1). Also on
+  `main`: the probe `discover` command.
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics**. Output tests (engine
   actuator tests and the power-balance test) open from Diagnostics → Engine. Android Auto has the dashboard
   plus an Actions screen (Connect, Record, Clear codes) behind the single "…" button.
@@ -151,7 +152,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 - Waiting on the automatic's owner: gearbox snapshot + raw recording with P/R/N/D changes (steps sent 7 Dec).
 
 **App checks:**
-- 1.6.43–1.6.48 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and the unreleased Module
+- 1.6.43–1.6.49 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and 1.6.49's Module
   identity card have only been compile- and unit-tested; check them on the phone and in the car.
 - Play visibility: Paul didn't see 107/108 on the phone at first although the Play API showed them released;
   recheck on the device.
