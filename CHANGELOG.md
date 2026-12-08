@@ -2,6 +2,11 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.57-alpha (122)
+- Part and software numbers now live in each module's row on Faults
+- Scan all can read part numbers too
+- Share can include part numbers
+
 ## 1.6.56-alpha (121)
 - Faults: one list with Read and Clear on each module
 - Engine codes read and clear without a full scan

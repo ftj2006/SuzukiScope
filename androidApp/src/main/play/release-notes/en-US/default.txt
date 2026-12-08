@@ -1,4 +1,3 @@
-- Faults: one list with Read and Clear on each module
-- Engine codes read and clear without a full scan
-- Scan all and Clear all run every module in turn
-- Each module shows when it was last read
+- Part and software numbers now live in each module's row on Faults
+- Scan all can read part numbers too
+- Share can include part numbers
