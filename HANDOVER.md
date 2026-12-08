@@ -23,7 +23,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.58-alpha (123)**, internal track, 8 Dec 2026, commit f4849cc, tag `v1.6.58-alpha-build123`:
+- Latest release: **1.6.59-alpha (124)**, internal track, 8 Dec 2026, commit 9d05111, tag `v1.6.59-alpha-build124`:
+  consistent Diagnostics pages and new tab icons. Not yet checked on a phone.
+- 1.6.58-alpha (123), internal track, 8 Dec 2026, commit f4849cc, tag `v1.6.58-alpha-build123`:
   drive summaries, saved values in the Vehicle section, test data fix. Not yet checked on a phone.
 - 1.6.57-alpha (122), internal track, 8 Dec 2026, commit 555ac68, tag `v1.6.57-alpha-build122`:
   part numbers in each Faults row. Not yet checked on a phone.
@@ -187,7 +189,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
-- **Page consistency (after 1.6.58):** Diagnostics pages all use `SectionCard` (single cards don't fold); the output
+- **Page consistency (in 1.6.59):** Diagnostics pages all use `SectionCard` (single cards don't fold); the output
   screen is titled "Output tests"; tab icons are gauge, sliders and car.
 - **Drives and last-read values (in 1.6.58):** `DriveTracker` (core/drive) builds drives from engine
   `21 00` replies (a drive ends 2 min after the engine stops or goes quiet; under 0.3 km is dropped) and keeps each
