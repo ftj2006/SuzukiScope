@@ -23,7 +23,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.53-alpha (118)**, internal track, 8 Dec 2026, commit 6b59684, tag `v1.6.53-alpha-build118`:
+- Latest release: **1.6.54-alpha (119)**, internal track, 8 Dec 2026, commit 090b6a6, tag `v1.6.54-alpha-build119`:
+  total trim in the default text row, short and long term trim parked, reset and row width button fixes. Not yet
+  checked on a phone.
+- 1.6.53-alpha (118), internal track, 8 Dec 2026, commit 6b59684, tag `v1.6.53-alpha-build118`:
   estimated power gauge in kW; power reduction shows as "Power loss". Not yet tried in the car.
 - 1.6.52-alpha (117), internal track, 8 Dec 2026, commit fa95626, tag `v1.6.52-alpha-build117`:
   new default dashboard and "Reset to default", Diagnostics sub-tabs, fuel tracking setting and pump litres, update
@@ -175,7 +178,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
-- **Not released:** total fuel trim is in the default text row (was parked); short and long term trim are parked and
+- **In 1.6.54:** total fuel trim is in the default text row (was parked); short and long term trim are parked and
   absolute boost no longer is. The text row fills slots 1-5 with the sixth open. Reset now places outside temperature
   even if another variant of it had been picked, and the row width − / + buttons are narrower (+ was cut off).
 - **Power (estimated), in 1.6.53:** `engine.power_estimate` = air flow (g/s) x 0.96 kW (`PowerEstimate`), median of
