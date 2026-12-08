@@ -132,7 +132,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 ?: withCatalogDefaults(field)
             if (field.id !in defaultRanges) defaultRanges[field.id] = field.gaugeMin to field.gaugeMax
         }
-        val removable = { field: FieldDefinition -> isCatalogId(field.id) && !field.enabled }
+        // The default layout's ids are never the duplicate that goes, or a reset couldn't place them.
+        val removable = { field: FieldDefinition -> isCatalogId(field.id) && !field.enabled && field.id !in DEFAULT_LAYOUT_IDS }
         val seen = _fields.values.filterNot(removable).flatMapTo(HashSet()) { dataKeys(it) }
         _fields.values.removeAll { field ->
             if (!removable(field)) return@removeAll false
@@ -628,13 +629,14 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         private const val BATTERY_ID = "engine.battery_voltage"
         private const val GEARBOX_OIL_ID = "at.oil_temp"
 
-        // A new install's dashboard as row to slot: a text row above two rows of gauges, the most important on the
-        // right, nearest the driver. Some ids are catalogue fields, placed once the catalogue is merged.
+        // A new install's dashboard as row to slot: a text row (its last slot left open) above two rows of gauges, the
+        // most important on the right, nearest the driver. Some ids are catalogue fields, placed once the catalogue is merged.
         private val DEFAULT_LAYOUT: Map<String, Pair<Int, Int>> = mapOf(
-            "bcm.can.08.outside_temperature_p0" to (0 to 2),
-            "engine.fuel_litres" to (0 to 3),
-            "engine.speed" to (0 to 4),
-            "engine.gear" to (0 to 5),
+            "bcm.can.08.outside_temperature_p0" to (0 to 0),
+            "engine.fuel_litres" to (0 to 1),
+            "engine.can.00.bank_1_p21" to (0 to 2),
+            "engine.speed" to (0 to 3),
+            "engine.gear" to (0 to 4),
             GForceFieldIds.METER to (1 to 0),
             "engine.power_estimate" to (1 to 1),
             "engine.can.00.advance_angle_p27" to (1 to 2),
@@ -648,9 +650,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         )
         private val DEFAULT_PARKED_IDS = setOf(
             "engine.can.00.air_flow_p38",
-            "engine.can.00.bank_1_p21",
             "engine.can.00.fuel_rail_pressure_p28",
-            "engine.boost_pressure",
+            "engine.can.00.bank_1_p17",
+            "engine.can.00.bank_1_p18",
             "engine.throttle",
         )
 
@@ -665,6 +667,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             "engine.can.00.intake_air_temperature_p145" to ((-40.0 to 215.0) to (0.0 to 100.0)),
             "engine.can.00.air_flow_p38" to (UNSET_SCALE to (0.0 to 160.0)),
             "engine.can.00.advance_angle_p27" to (UNSET_SCALE to (-20.0 to 60.0)),
+            "engine.can.00.bank_1_p17" to (UNSET_SCALE to (-30.0 to 30.0)),
+            "engine.can.00.bank_1_p18" to (UNSET_SCALE to (-30.0 to 30.0)),
             "engine.can.00.bank_1_p21" to (UNSET_SCALE to (-30.0 to 30.0)),
             "engine.can.00.fuel_rail_pressure_p28" to (UNSET_SCALE to (0.0 to 25_000.0)),
         )

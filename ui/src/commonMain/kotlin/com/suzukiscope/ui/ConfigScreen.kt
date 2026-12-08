@@ -929,7 +929,7 @@ private fun AutoRowHeader(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 4.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 4.dp, bottom = 4.dp),
             ) {
                 for ((size, name) in listOf(TileSize.EXTRA_LARGE to "X-Large", TileSize.LARGE to "Large", TileSize.TEXT to "Text")) {
                     androidx.compose.material3.FilterChip(
@@ -940,12 +940,28 @@ private fun AutoRowHeader(
                 }
                 Box(Modifier.weight(1f))
                 onRemove?.let { SmallAction("Remove", onClick = it) }
-                TextButton(onClick = { onChange(row.copy(width = row.width - 1)) }, enabled = row.width > minWidth) { Text("\u2212") }
+                StepButton("\u2212", enabled = row.width > minWidth) { onChange(row.copy(width = row.width - 1)) }
                 Text("${row.width}", style = typography.labelLarge)
                 // No upper limit: gauge rows wrap on the car screen; text rows stay on one line.
-                TextButton(onClick = { onChange(row.copy(width = row.width + 1)) }) { Text("+") }
+                StepButton("+") { onChange(row.copy(width = row.width + 1)) }
             }
         }
+    }
+}
+
+/** A narrow − or + button: a normal text button is too wide to fit beside the size chips. */
+@Composable
+private fun StepButton(symbol: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    Box(
+        Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            symbol,
+            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+            color = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f),
+        )
     }
 }
 

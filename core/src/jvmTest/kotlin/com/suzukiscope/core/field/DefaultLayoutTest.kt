@@ -20,13 +20,13 @@ class DefaultLayoutTest {
     @Test
     fun everyDefaultGaugeExistsAndSitsWhereAgreed() {
         assertEquals(emptyList(), FieldRegistry.DEFAULT_LAYOUT_IDS.filter { registry.get(it) == null })
-        assertEquals(listOf("Outside temperature", "Fuel in tank", "Speed", "Gear"), row(0))
+        assertEquals(listOf("Outside temperature", "Fuel in tank", "Total fuel trim", "Speed", "Gear"), row(0))
         assertEquals(listOf("G-meter", "Power (estimated)", "Timing advance", "Engine RPM", "Boost (relative)"), row(1))
         assertEquals(
             listOf("Power reduction", "Intake air temperature (B)", "Battery Voltage", "Water Temperature", "Oil Temperature"),
             row(2),
         )
-        assertEquals(setOf("Mass air flow", "Total fuel trim", "Fuel rail pressure", "Boost (absolute)", "Throttle plate (actual)"), parked())
+        assertEquals(setOf("Mass air flow", "Fuel rail pressure", "Short term fuel trim", "Long term fuel trim", "Throttle plate (actual)"), parked())
     }
 
     @Test
@@ -55,5 +55,18 @@ class DefaultLayoutTest {
         registry.applyDefaultLayout()
         assertEquals(105.0, registry.get("engine.oil_temp")!!.criticalThreshold)
         assertEquals(false, registry.get("engine.knock_events")!!.enabled)
+    }
+}
+
+class DefaultLayoutOverVariantsTest {
+    @Test
+    fun resetStillFindsOutsideTemperatureWhenAnotherVariantWasPicked() {
+        val catalog = FieldCatalogLoader.loadFullCatalog()
+        val variant = catalog.first { it.id == "bcm.can.gv32_08.outside_temperature_p0" }
+        val registry = FieldRegistry.withExampleDefaults()
+        registry.add(variant.copy(enabled = true))
+        registry.mergeCatalog(catalog)
+        registry.applyDefaultLayout()
+        assertEquals(0, registry.get("bcm.can.08.outside_temperature_p0")?.autoRow)
     }
 }

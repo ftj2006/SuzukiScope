@@ -13,3 +13,4 @@ reference/sz-viewer/
 
 # Probe CLI output (raw module dumps; curate findings into reference/)
 probe-out/
+__pycache__/

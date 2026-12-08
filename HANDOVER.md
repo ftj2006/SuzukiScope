@@ -175,6 +175,9 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
+- **Not released:** total fuel trim is in the default text row (was parked); short and long term trim are parked and
+  absolute boost no longer is. The text row fills slots 1-5 with the sixth open. Reset now places outside temperature
+  even if another variant of it had been picked, and the row width − / + buttons are narrower (+ was cut off).
 - **Power (estimated), in 1.6.53:** `engine.power_estimate` = air flow (g/s) x 0.96 kW (`PowerEstimate`), median of
   three replies, 0 on fuel cut. It takes mass air flow's place on the default dashboard (air flow parked). A rule of
   thumb, not a dyno figure; Paul's logs peak at ~116 kW (121 g/s, 17 and 21 Nov).

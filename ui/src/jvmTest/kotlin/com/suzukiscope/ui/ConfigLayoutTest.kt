@@ -91,14 +91,14 @@ class ConfigLayoutTest {
         assertEquals(setOf("engine.oil_temp", "engine.water_temp", "engine.rpm"), vm.dashboardFields().map { it.id }.toSet())
         // Parked gauges (enabled, no row) are listed under the Parked header, not shown.
         val parkedHeader = entries(vm).first { it is ListEntry.Header && it.row == null } as ListEntry.Header
-        assertTrue(parkedHeader.members.any { it.id == "engine.boost_pressure" })
-        assertTrue(vm.dashboardFields().none { it.id == "engine.boost_pressure" })
+        assertTrue(parkedHeader.members.any { it.id == "engine.throttle" })
+        assertTrue(vm.dashboardFields().none { it.id == "engine.throttle" })
     }
 
     @Test
     fun freshInstallDefaultsAreInRowsApartFromTheParkedOnes() {
         val registry = FieldRegistry.withExampleDefaults()
-        val parked = setOf("engine.throttle", "engine.boost_pressure")
+        val parked = setOf("engine.throttle")
         val enabled = registry.fields.filter { it.enabled && it.id !in parked }.map { it.id }
         assertEquals(enabled, AutoLayoutConfig().shownFields(registry.fields).map { it.id })
     }
