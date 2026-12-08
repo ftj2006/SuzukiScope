@@ -8,26 +8,49 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class ScanCode(val code: String, val status: Int? = null, val description: String? = null)
 
-/** One module's part of a scan: its codes, or why it couldn't be read. [answered] is false when it stayed silent. */
+/**
+ * One module's part of a scan: its codes, or why it couldn't be read. [answered] is false when it stayed silent.
+ * [readAtMs] is set when the module was read again on its own after the scan. [clearedAtMs] and [clearedCodes]
+ * record a clear: the codes the module showed before it, while [codes] holds what was read back afterwards.
+ */
 @Serializable
-data class ScanModule(val name: String, val codes: List<ScanCode>, val answered: Boolean, val error: String? = null)
+data class ScanModule(
+    val name: String,
+    val codes: List<ScanCode>,
+    val answered: Boolean,
+    val error: String? = null,
+    val readAtMs: Long? = null,
+    val clearedAtMs: Long? = null,
+    val clearedCodes: List<ScanCode> = emptyList(),
+)
 
-/** A whole-car fault scan: every module read in one go, stamped with time, VIN and odometer. */
+/**
+ * A fault scan, stamped with time, VIN and odometer. A full scan reads every module in one go; reading one module
+ * afterwards replaces just that module's entry. [partial] marks a report started by a single read, with no full
+ * scan behind it, so it isn't used to tell new codes from old.
+ */
 @Serializable
 data class DtcScanReport(
     val timeMs: Long,
     val vin: String? = null,
     val odometerKm: Int? = null,
     val modules: List<ScanModule>,
+    val partial: Boolean = false,
 ) {
     val totalCodes: Int get() = modules.sumOf { it.codes.size }
+
+    /** This report with [module] in place of the entry of the same name, or added at the end. */
+    fun withModule(module: ScanModule): DtcScanReport {
+        val at = modules.indexOfFirst { it.name == module.name }
+        return copy(modules = if (at < 0) modules + module else modules.toMutableList().apply { set(at, module) })
+    }
 
     /** Module-and-code keys, so two scans can be compared. */
     fun codeKeys(): Set<String> = modules.flatMap { m -> m.codes.map { "${m.name}|${it.code}" } }.toSet()
 
     /** Plain-text report for sharing, e.g. with a garage; [time] is the scan time already formatted. */
-    fun toText(time: String): String = buildString {
-        appendLine("SuzukiScope fault scan")
+    fun toText(time: String, formatTime: (Long) -> String = { it.toString() }): String = buildString {
+        appendLine(if (partial) "SuzukiScope fault read (not a full scan)" else "SuzukiScope fault scan")
         appendLine("Date: $time")
         vin?.let { appendLine("VIN: $it") }
         odometerKm?.let { appendLine("Odometer: %,d km".format(it)) }
@@ -40,8 +63,11 @@ data class DtcScanReport(
                     module.error != null -> module.error
                     module.codes.isEmpty() -> "no codes"
                     else -> "${module.codes.size} code(s)"
-                },
+                } + (module.readAtMs?.let { " (read again ${formatTime(it)})" } ?: ""),
             )
+            module.clearedAtMs?.let { at ->
+                appendLine("  Cleared ${formatTime(at)}; before that it showed: " + module.clearedCodes.joinToString(" ") { it.code }.ifEmpty { "no codes" })
+            }
             for (code in module.codes) {
                 append("  ${code.code}  ${code.description ?: "No description in the Suzuki list"}")
                 code.status?.let { append(" - ${plainDtcStatus(it)}") }

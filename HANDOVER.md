@@ -181,6 +181,11 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
+- **Faults screen (after 1.6.55):** one list (Engine first, then answering modules), each row with Read, Clear and its
+  own last-read time. A single read or clear replaces only that module's entry in the latest saved scan of the same
+  car (`DtcScanReport.withModule`; a clear keeps `clearedCodes`). Scan all / Clear all run the modules in turn. The
+  separate Engine and Other modules cards and the "Scan modules" probe button are gone; ticking "Include modules that
+  didn't answer" re-tries silent ones.
 - **In 1.6.55:** temperature gauges show blue below a per-field "Cold below" limit (engine oil and water 70 °C,
   gearbox oil 50 °C). Each field's critical alert can use the engine light, a chime and/or speech, played as navigation
   audio (car speakers over Android Auto; not yet heard in the car). "Engine cold" is spoken when oil is below its cold

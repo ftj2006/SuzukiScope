@@ -55,19 +55,6 @@ class DtcViewModel(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    /** Engine results per read method; null until the engine has been read this session. */
-    private val _engineResults = MutableStateFlow<List<DtcReadResult>?>(null)
-    val engineResults: StateFlow<List<DtcReadResult>?> = _engineResults.asStateFlow()
-
-    private val _engineStatus = MutableStateFlow("Not read yet")
-    val engineStatus: StateFlow<String> = _engineStatus.asStateFlow()
-
-    private val _codes = MutableStateFlow<List<DtcCode>>(emptyList())
-    val codes: StateFlow<List<DtcCode>> = _codes.asStateFlow()
-
-    private val _status = MutableStateFlow("Not connected")
-    val status: StateFlow<String> = _status.asStateFlow()
-
     /** Module keys (see [moduleKey]) confirmed not to respond on this vehicle, so the module
      * picker can hide them by default without losing them for other vehicle variants. */
     private val _unresponsiveModules = MutableStateFlow<Set<String>>(emptySet())
@@ -121,37 +108,148 @@ class DtcViewModel(
         if (_scan.value == null) _scan.value = _scanHistory.value.firstOrNull()
     }
 
-    /** What happened when a module's codes were cleared, by module name, shown under that module. */
+    /** What happened when a module's codes were cleared, or why a read failed, by module name, shown under that module. */
     private val _clearOutcomes = MutableStateFlow<Map<String, String>>(emptyMap())
     val clearOutcomes: StateFlow<Map<String, String>> = _clearOutcomes.asStateFlow()
 
+    /** The module being read or cleared on its own, by name, so its row can say so; null otherwise. */
+    private val _working = MutableStateFlow<String?>(null)
+    val working: StateFlow<String?> = _working.asStateFlow()
+
+    /** Reads [module] on its own and puts the result in place of its entry in the latest scan. */
+    suspend fun readModule(module: ModuleOption, vin: String?, odometerKm: Int?, nowMs: Long) =
+        withSession({ _clearOutcomes.value += (module.label to "Connect to the adapter first") }) { s ->
+            _working.value = module.label
+            try {
+                _clearOutcomes.value -= module.label
+                record(readOne(s, module).copy(readAtMs = nowMs), vin, odometerKm, nowMs)
+                persistUnresponsiveModules(_unresponsiveModules.value)
+            } finally {
+                _working.value = null
+            }
+        }
+
     /**
-     * Clears one module's codes with Suzuki service 14 (`14 FF 00`, as SZ Viewer does per module), then reads
-     * them back so the outcome shows whether they went. The scan history keeps the codes as they were found.
+     * Clears one module's codes, then reads them back so the outcome shows whether they went. The engine uses its
+     * own clear and can save a snapshot first; the others get Suzuki service 14 (`14 FF 00`, as SZ Viewer does).
+     * The latest scan keeps the codes the module showed before the clear alongside what was read back.
      */
-    suspend fun clearModule(module: ModuleOption) = withSession({ _clearOutcomes.value += (module.label to "Connect to the adapter first") }) { s ->
-        _clearOutcomes.value += (module.label to "Clearing\u2026")
-        val outcome = try {
-            s.clearDtcs(module.targetAddress, module.isFunctionalAddress, module.isCan)
-            delay(CLEAR_SETTLE_MS)
-            val left = s.readDtcs(module.targetAddress, module.isFunctionalAddress, module.isCan)
-            _codes.value = left
-            if (left.isEmpty()) "Cleared: no codes left" else "Cleared, but ${left.size} code(s) came straight back (${left.joinToString(" ") { it.code }}): the fault is still present"
+    suspend fun clearModule(module: ModuleOption, vin: String?, odometerKm: Int?, nowMs: Long, snapshotFirst: Boolean = true) =
+        withSession({ _clearOutcomes.value += (module.label to "Connect to the adapter first") }) { s ->
+            clearOne(s, module, vin, odometerKm, nowMs, snapshotFirst)
+        }
+
+    /** Clears every module in [modules] that showed codes in the latest scan, one after another. */
+    suspend fun clearAll(modules: List<ModuleOption>, vin: String?, odometerKm: Int?, nowMs: Long, snapshotFirst: Boolean) =
+        withSession({ _scanStatus.value = "Connect to the adapter first" }) { s ->
+            val targets = modulesWithCodes(modules)
+            for ((index, module) in targets.withIndex()) {
+                _scanStatus.value = "Clearing ${module.label} (${index + 1}/${targets.size})"
+                clearOne(s, module, vin, odometerKm, nowMs, snapshotFirst)
+            }
+            _scanStatus.value = "Cleared ${targets.size} module(s); ${_scan.value?.totalCodes ?: 0} code(s) left"
+        }
+
+    /** The modules among [modules] (the engine included) that showed codes in the latest scan, in scan order. */
+    fun modulesWithCodes(modules: List<ModuleOption>): List<ModuleOption> {
+        val byName = (listOf(ENGINE) + modules).associateBy { it.label }
+        return latestReport()?.modules.orEmpty().filter { it.codes.isNotEmpty() }.mapNotNull { byName[it.name] }
+    }
+
+    /** Clears the engine codes, optionally saving an engine snapshot first; used from Android Auto too. */
+    suspend fun clearEngine(snapshotFirst: Boolean) =
+        clearModule(ENGINE, latestReport()?.vin, latestReport()?.odometerKm, System.currentTimeMillis(), snapshotFirst)
+
+    private suspend fun clearOne(s: DtcSession, module: ModuleOption, vin: String?, odometerKm: Int?, nowMs: Long, snapshotFirst: Boolean) {
+        _working.value = module.label
+        val before = latestReport()?.takeIf { it.vin == vin }?.modules?.firstOrNull { it.name == module.label }?.codes.orEmpty()
+        fun say(text: String) { _clearOutcomes.value += (module.label to text) }
+        try {
+            var saved: String? = null
+            if (module == ENGINE && snapshotFirst) {
+                say("Saving a snapshot before clearing\u2026")
+                saved = try {
+                    snapshot("-before-clear")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    say("Not cleared: the snapshot before clearing failed (${DtcSession.reason(e)})")
+                    return
+                }
+            }
+            say("Clearing\u2026")
+            val outcome = try {
+                if (module == ENGINE) s.clearEngine() else s.clearDtcs(module.targetAddress, module.isFunctionalAddress, module.isCan)
+                delay(CLEAR_SETTLE_MS)
+                val left = readOne(s, module)
+                record(left.copy(readAtMs = nowMs, clearedAtMs = nowMs, clearedCodes = before), vin, odometerKm, nowMs)
+                when {
+                    left.error != null -> "Cleared, but reading back failed: ${left.error}"
+                    left.codes.isEmpty() -> "Cleared: no codes left"
+                    else -> "Cleared, but ${left.codes.size} code(s) came straight back (${left.codes.joinToString(" ") { it.code }}): the fault is still present"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DtcRefusedException) {
+                "The module refused the clear (${e.message})"
+            } catch (e: Exception) {
+                "Clear failed: ${DtcSession.reason(e)}"
+            }
+            say(outcome + (saved?.let { ". Snapshot: $it" } ?: ""))
+        } finally {
+            _working.value = null
+        }
+    }
+
+    /** Reads one module's codes as a scan entry; a silent module is remembered as unresponsive, as in a scan. */
+    private suspend fun readOne(s: DtcSession, module: ModuleOption): ScanModule {
+        fun scanCodes(codes: List<DtcCode>) = codes.map { ScanCode(it.code, it.statusByte, it.description ?: DtcDescriptions.describe(it.code)) }
+        if (module == ENGINE) return try {
+            val engine = s.readEngine()
+            // The same code can come back from several read methods; keep one, preferring one with a status.
+            val codes = engine.flatMap { it.codes }.groupBy { it.code }.map { (_, same) -> same.firstOrNull { it.statusByte != null } ?: same.first() }
+            ScanModule(
+                module.label,
+                scanCodes(codes),
+                answered = engine.any { it.error == null },
+                error = if (engine.all { it.error != null }) engine.first().error else null,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ScanModule(module.label, emptyList(), answered = false, error = DtcSession.reason(e))
+        }
+        val key = moduleKey(module)
+        return try {
+            val codes = s.readDtcs(module.targetAddress, module.isFunctionalAddress, module.isCan)
+            _unresponsiveModules.value -= key
+            ScanModule(module.label, scanCodes(codes), answered = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: DtcRefusedException) {
-            "The module refused the clear (${e.message})"
+            _unresponsiveModules.value -= key
+            ScanModule(module.label, emptyList(), answered = true, error = "Doesn't support reading codes")
         } catch (e: Exception) {
-            "Clear failed: ${DtcSession.reason(e)}"
+            _unresponsiveModules.value += key
+            ScanModule(module.label, emptyList(), answered = false, error = DtcSession.reason(e))
         }
-        _clearOutcomes.value += (module.label to outcome)
-        _status.value = outcome
     }
 
-    /** Drops the single-module result when another module is picked, so its Clear button can't act on stale codes. */
-    fun forgetModuleCodes() {
-        _codes.value = emptyList()
-        _status.value = "Ready"
+    private fun latestReport(): DtcScanReport? = _scanHistory.value.firstOrNull()
+
+    /**
+     * Puts a single module's result in place of its entry in the latest scan of the same car. With no such scan, it
+     * starts a partial report holding just this module.
+     */
+    private fun record(module: ScanModule, vin: String?, odometerKm: Int?, nowMs: Long) {
+        val latest = latestReport()
+        _scanHistory.value = if (latest != null && latest.vin == vin) {
+            listOf(latest.withModule(module)) + _scanHistory.value.drop(1)
+        } else {
+            (listOf(DtcScanReport(nowMs, vin, odometerKm, listOf(module), partial = true)) + _scanHistory.value).take(MAX_SCANS)
+        }
+        _scan.value = _scanHistory.value.first()
+        scanHistorySink?.invoke(_scanHistory.value)
     }
 
     /** Shows an earlier scan in place of the latest one. */
@@ -175,49 +273,12 @@ class DtcViewModel(
         withSession({ _scanStatus.value = "Connect to the adapter first" }) { s ->
             val results = ArrayList<ScanModule>()
             _clearOutcomes.value = emptyMap()
-            _scanStatus.value = "Reading Engine (1/${modules.size + 1})"
-            try {
-                val engine = s.readEngine()
-                _engineResults.value = engine
-                val total = engine.sumOf { it.codes.size }
-                _engineStatus.value = when {
-                    engine.all { it.error != null } -> "The engine ECU didn't answer any code request"
-                    total == 0 -> "No codes found"
-                    else -> "$total code(s) found"
-                }
-                // The same code can come back from several read methods; keep one, preferring one with a status.
-                val codes = engine.flatMap { it.codes }.groupBy { it.code }.map { (_, same) -> same.firstOrNull { it.statusByte != null } ?: same.first() }
-                results += ScanModule(
-                    "Engine",
-                    codes.map { ScanCode(it.code, it.statusByte, it.description ?: DtcDescriptions.describe(it.code)) },
-                    answered = engine.any { it.error == null },
-                    error = if (engine.all { it.error != null }) engine.first().error else null,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                results += ScanModule("Engine", emptyList(), answered = false, error = DtcSession.reason(e))
+            val all = listOf(ENGINE) + modules
+            for ((index, module) in all.withIndex()) {
+                _scanStatus.value = "Reading ${module.label} (${index + 1}/${all.size})"
+                results += readOne(s, module)
             }
-            val unresponsive = _unresponsiveModules.value.toMutableSet()
-            for ((index, module) in modules.withIndex()) {
-                _scanStatus.value = "Reading ${module.label} (${index + 2}/${modules.size + 1})"
-                val key = moduleKey(module)
-                results += try {
-                    val codes = s.readDtcs(module.targetAddress, module.isFunctionalAddress, module.isCan)
-                    unresponsive.remove(key)
-                    ScanModule(module.label, codes.map { ScanCode(it.code, it.statusByte, it.description ?: DtcDescriptions.describe(it.code)) }, answered = true)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: DtcRefusedException) {
-                    unresponsive.remove(key)
-                    ScanModule(module.label, emptyList(), answered = true, error = "Doesn't support reading codes")
-                } catch (e: Exception) {
-                    unresponsive.add(key)
-                    ScanModule(module.label, emptyList(), answered = false, error = DtcSession.reason(e))
-                }
-            }
-            _unresponsiveModules.value = unresponsive
-            persistUnresponsiveModules(unresponsive)
+            persistUnresponsiveModules(_unresponsiveModules.value)
             val report = DtcScanReport(nowMs, vin, odometerKm, results)
             _scan.value = report
             _scanHistory.value = (listOf(report) + _scanHistory.value).take(MAX_SCANS)
@@ -230,7 +291,6 @@ class DtcViewModel(
         ioLog = log
         outputClient = client
         session = DtcSession(client, DtcDescriptions::describe) { line -> ioLog(line); heartbeat() }
-        _status.value = "Ready"
     }
 
     /**
@@ -389,64 +449,6 @@ class DtcViewModel(
         }
     }
 
-    suspend fun readEngine() = withSession({ _engineStatus.value = "Connect to the adapter first" }) { s ->
-        _engineStatus.value = "Reading engine codes..."
-        try {
-            val results = s.readEngine()
-            _engineResults.value = results
-            val total = results.sumOf { it.codes.size }
-            _engineStatus.value = when {
-                results.all { it.error != null } -> "The engine ECU didn't answer any code request"
-                total == 0 -> "No codes found"
-                else -> "$total code(s) found"
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _engineStatus.value = "Read failed: ${DtcSession.reason(e)}"
-        }
-    }
-
-    /** Clears the engine codes, optionally saving an engine snapshot first, then re-reads them. */
-    suspend fun clearEngine(snapshotFirst: Boolean) = withSession({ _engineStatus.value = "Connect to the adapter first" }) { s ->
-        val before = if (!snapshotFirst) null else {
-            _engineStatus.value = "Saving a snapshot before clearing..."
-            try {
-                snapshot("-before-clear")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _engineStatus.value = "Not cleared: the snapshot before clearing failed (${DtcSession.reason(e)})"
-                return@withSession
-            }
-        }
-        try {
-            _engineStatus.value = "Clearing engine codes..."
-            val outcome = s.clearEngine()
-            delay(CLEAR_SETTLE_MS)
-            _engineResults.value = s.readEngine()
-            _engineStatus.value = outcome + (before?.let { ". Snapshot: $it" } ?: "")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _engineStatus.value = "Clear failed: ${DtcSession.reason(e)}"
-        }
-    }
-
-    suspend fun readCodes(targetAddress: Int, isFunctionalAddress: Boolean = false, isCan: Boolean = false) =
-        withSession({ _status.value = "Connect to the adapter first" }) { s ->
-            _status.value = "Reading codes..."
-            try {
-                _codes.value = s.readDtcs(targetAddress, isFunctionalAddress, isCan)
-                _status.value = if (_codes.value.isEmpty()) "No codes found" else "${_codes.value.size} code(s) found"
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _codes.value = emptyList()
-                _status.value = "Read failed: ${DtcSession.reason(e)}"
-            }
-        }
-
     /**
      * Attempts a DTC read on every module in [modules] and records which ones answered (a refusal
      * still proves the module is there) so the picker can hide the silent ones by default.
@@ -480,6 +482,8 @@ class DtcViewModel(
         const val MAX_SCANS = 20
         /** Engine ECU CAN request address for output-control tests. */
         const val ENGINE_ECU_ADDRESS = 0x7E0
+        /** The engine as a module, so it reads and clears from the same list as the others. */
+        val ENGINE = ModuleOption("Engine", DtcSession.ENGINE_ECU, isFunctionalAddress = false, isCan = true)
         fun moduleKey(module: ModuleOption): String = "${module.targetAddress}:${module.isCan}"
     }
 }

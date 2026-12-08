@@ -42,8 +42,8 @@ import com.suzukiscope.core.dtc.toReportText
 import com.suzukiscope.core.ecu.EcuTables
 
 /**
- * Fault codes: the engine ECU (read every way it might answer, with a confirmed clear), the stored
- * fault history from the last ECU snapshot, and the other modules found in the field catalogue.
+ * Fault codes: one list of the engine and the other modules, each read or cleared on its own or all together,
+ * plus the stored fault history from the last ECU snapshot.
  */
 @Composable
 fun DtcScreen(
@@ -75,39 +75,33 @@ fun DtcScreen(
     var includeSilent by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var earlierOpen by remember { mutableStateOf(false) }
     val clearOutcomes by viewModel.clearOutcomes.collectAsState()
+    val working by viewModel.working.collectAsState()
     /** The module waiting for the user to confirm a clear, with how many codes it showed. */
     var pendingClear by remember { mutableStateOf<Pair<ModuleOption, Int>?>(null) }
+    var clearAllAsked by remember { mutableStateOf(false) }
     val busy by viewModel.busy.collectAsState()
-    val engineResults by viewModel.engineResults.collectAsState()
-    val engineStatus by viewModel.engineStatus.collectAsState()
-    val codes by viewModel.codes.collectAsState()
-    val status by viewModel.status.collectAsState()
     val unresponsiveModules by viewModel.unresponsiveModules.collectAsState()
-    val probeStatus by viewModel.probeStatus.collectAsState()
-    var engineExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var historyExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var modulesExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var idsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val moduleIds by viewModel.moduleIds.collectAsState()
     val moduleIdStatus by viewModel.moduleIdStatus.collectAsState()
-    var confirmClear by remember { mutableStateOf(false) }
-    var showUnresponsive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    // The engine has its own card; on CAN the catalogue's engine entry is the same ECU.
+    var openRows by remember { mutableStateOf(emptySet<String>()) }
+    // On CAN the catalogue's engine entry is the same ECU as the engine row.
     val otherModules = moduleOptions.filterNot { it.isCan && it.targetAddress == DtcSession.ENGINE_ECU }
     val answering = otherModules.filter { DtcViewModel.moduleKey(it) !in unresponsiveModules }
-    val visibleModules = if (showUnresponsive) otherModules else answering
-    var selectedIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-    var menuOpen by remember { mutableStateOf(false) }
-    val selected = visibleModules.getOrNull(selectedIndex)
-
-    if (confirmClear) {
-        ClearCodesDialog(
-            onDismiss = { confirmClear = false },
-            onConfirm = { snapshotFirst -> confirmClear = false; viewModel.launch { clearEngine(snapshotFirst) } },
-        )
-    }
+    val withCodes = scan?.let { viewModel.modulesWithCodes(otherModules) }.orEmpty()
 
     pendingClear?.let { (module, count) ->
+        if (module == DtcViewModel.ENGINE) {
+            ClearCodesDialog(
+                onDismiss = { pendingClear = null },
+                onConfirm = { snapshotFirst ->
+                    pendingClear = null
+                    viewModel.launch { clearModule(module, vin, odometerKm, nowMs(), snapshotFirst) }
+                },
+            )
+            return@let
+        }
         AlertDialog(
             onDismissRequest = { pendingClear = null },
             title = { Text("Clear ${module.label} codes?") },
@@ -121,10 +115,21 @@ fun DtcScreen(
             confirmButton = {
                 TextButton(onClick = {
                     pendingClear = null
-                    viewModel.launch { clearModule(module) }
+                    viewModel.launch { clearModule(module, vin, odometerKm, nowMs()) }
                 }) { Text("Clear codes") }
             },
             dismissButton = { TextButton(onClick = { pendingClear = null }) { Text("Cancel") } },
+        )
+    }
+    if (clearAllAsked) {
+        ClearAllDialog(
+            modules = withCodes.map { module -> module.label to (scan?.modules?.firstOrNull { it.name == module.label }?.codes?.size ?: 0) },
+            includesEngine = DtcViewModel.ENGINE in withCodes,
+            onDismiss = { clearAllAsked = false },
+            onConfirm = { snapshotFirst ->
+                clearAllAsked = false
+                viewModel.launch { clearAll(otherModules, vin, odometerKm, nowMs(), snapshotFirst) }
+            },
         )
     }
     if (earlierOpen) {
@@ -150,112 +155,106 @@ fun DtcScreen(
     Column(Modifier.fillMaxWidth().weight(1f).padding(12.dp).verticalScroll(scroll)) {
         if (shownPage == DiagnosticsPage.FUEL) fuelPage?.invoke()
         if (shownPage == DiagnosticsPage.FAULTS) {
-        // Whole-car scan first: the one button most visits need.
-        val scanModules = (if (includeSilent) otherModules else answering)
+        // One list of modules: read or clear any one of them, or all at once.
+        val scanModules = if (includeSilent) otherModules else answering
+        val listed = listOf(DtcViewModel.ENGINE) + (if (includeSilent) otherModules else answering) +
+            otherModules.filter { m -> m !in answering && !includeSilent && scan?.modules?.any { it.name == m.label } == true }
         SectionCard(
             icon = Icons.Outlined.Search,
-            title = "Full scan",
-            summary = scanStatus ?: scan?.let { "${it.totalCodes} code(s) \u00B7 ${formatTime(it.timeMs)}" } ?: "Read every module in one go",
+            title = "Faults",
+            summary = scanStatus ?: scan?.let { "${it.totalCodes} code(s) \u00B7 ${formatTime(it.timeMs)}" } ?: "Read every module, or one at a time",
             expanded = scanExpanded,
             onToggle = { scanExpanded = !scanExpanded },
         ) {
-            Text(
-                "Reads the engine and ${scanModules.size} other module(s)${if (includeSilent) "" else " that answer on this car"}. Live data pauses while it runs.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            ToggleRow("Include modules that didn't answer before (slower)", includeSilent) { includeSilent = it }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = { viewModel.launch { scanAll(scanModules, vin, odometerKm, nowMs()) } },
-                    enabled = !busy,
-                ) { Text("Scan all modules") }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Button(onClick = { viewModel.launch { scanAll(scanModules, vin, odometerKm, nowMs()) } }, enabled = !busy) { Text("Scan all") }
+                OutlinedButton(
+                    onClick = { clearAllAsked = true },
+                    enabled = !busy && withCodes.isNotEmpty(),
+                    modifier = Modifier.padding(start = 8.dp),
+                ) { Text("Clear all") }
                 if (scan != null && onShareText != null) {
                     OutlinedButton(
-                        onClick = { scan?.let { onShareText(it.toText(formatTime(it.timeMs))) } },
+                        onClick = { scan?.let { onShareText(it.toText(formatTime(it.timeMs), formatTime)) } },
                         modifier = Modifier.padding(start = 8.dp),
-                    ) { Text("Share report") }
+                    ) { Text("Share") }
                 }
             }
-            scan?.let { report ->
-                // Compared with the scan before it, so a code can be marked new.
-                val older = scanHistory.filter { it.timeMs < report.timeMs }
-                val previousKeys = older.firstOrNull()?.codeKeys()
+            ToggleRow("Include modules that didn't answer before (slower)", includeSilent) { includeSilent = it }
+            Text(
+                "Scan all reads the engine and ${scanModules.size} other module(s). Read on a row reads just that module. " +
+                    "Live data pauses while either runs.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val report = scan
+            // New codes are judged against the full scan before this one.
+            val older = report?.let { r -> scanHistory.filter { it.timeMs < r.timeMs && !it.partial } }.orEmpty()
+            val previousKeys = older.firstOrNull()?.codeKeys()
+            if (report != null) {
                 Text(
-                    "Scan of ${formatTime(report.timeMs)}" + (report.odometerKm?.let { " at %,d km".format(it) } ?: ""),
+                    (if (report.partial) "First read " else "Last full scan ") + formatTime(report.timeMs) +
+                        (report.odometerKm?.let { " at %,d km".format(it) } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                for (module in report.modules) {
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(module.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            }
+            for (option in listed) {
+                val entry = report?.modules?.firstOrNull { it.name == option.label }
+                val open = option.label in openRows
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 6.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = entry != null) {
+                        openRows = if (open) openRows - option.label else openRows + option.label
+                    }.padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(option.label, style = MaterialTheme.typography.titleSmall)
                         Text(
                             when {
-                                !module.answered -> "Didn't answer"
-                                module.error != null -> module.error!!
-                                module.codes.isEmpty() -> "No codes"
-                                else -> "${module.codes.size} code(s)"
-                            },
+                                working == option.label -> "Working\u2026"
+                                entry == null -> "Not read yet"
+                                !entry.answered -> "Didn't answer"
+                                entry.error != null -> entry.error!!
+                                entry.codes.isEmpty() -> "No codes"
+                                else -> "${entry.codes.size} code(s)" + if (open) "" else " \u203A"
+                            } + (entry?.let { " \u00B7 ${formatTime(it.readAtMs ?: report.timeMs)}" } ?: ""),
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (module.codes.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (entry?.codes?.isNotEmpty() == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (module.codes.isNotEmpty()) {
-                        // Engine codes go through the engine's own clear (with the snapshot option); others one module at a time.
-                        val option = otherModules.firstOrNull { it.label == module.name }
-                        if (module.name == "Engine" || option != null) {
-                            TextButton(
-                                onClick = { if (option == null) confirmClear = true else pendingClear = option to module.codes.size },
-                                enabled = !busy,
-                            ) { Text("Clear ${module.name} codes") }
-                        }
+                    TextButton(onClick = { viewModel.launch { readModule(option, vin, odometerKm, nowMs()) } }, enabled = !busy) { Text("Read") }
+                    if (entry?.codes?.isNotEmpty() == true) {
+                        TextButton(onClick = { pendingClear = option to entry.codes.size }, enabled = !busy) { Text("Clear") }
                     }
-                    clearOutcomes[module.name]?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                clearOutcomes[option.label]?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (open && entry != null) {
+                    entry.clearedAtMs?.let { at ->
+                        Text(
+                            "Cleared ${formatTime(at)}; before that: " + entry.clearedCodes.joinToString(" ") { it.code }.ifEmpty { "no codes" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
                     }
-                    for (code in module.codes) {
-                        val key = "${module.name}|${code.code}"
-                        val seenBefore = older.count { key in it.codeKeys() }
+                    for (code in entry.codes) {
+                        val key = "${option.label}|${code.code}"
                         ScanCodeRow(
                             code = code,
                             note = when {
                                 previousKeys == null -> null
                                 key !in previousKeys -> "New since the last scan"
-                                else -> "Also in $seenBefore earlier scan(s)"
+                                else -> "Also in ${older.count { key in it.codeKeys() }} earlier scan(s)"
                             },
                         )
                     }
                 }
-                if (scanHistory.size > 1) {
-                    TextButton(onClick = { earlierOpen = true }) { Text("Earlier scans (${scanHistory.size})") }
-                }
             }
-        }
-
-        val engineCodeCount = engineResults?.sumOf { it.codes.size }
-        SectionCard(
-            icon = Icons.Outlined.Warning,
-            title = "Engine",
-            summary = if (engineCodeCount == null) engineStatus else "$engineCodeCount code(s) \u00B7 $engineStatus",
-            expanded = engineExpanded,
-            onToggle = { engineExpanded = !engineExpanded },
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Button(onClick = { viewModel.launch { readEngine() } }, enabled = !busy) { Text("Read codes") }
-                OutlinedButton(
-                    onClick = { confirmClear = true },
-                    enabled = !busy && engineResults != null,
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text("Clear codes") }
-            }
-            engineResults?.forEach { result ->
-                SubHeading(result.source.label + if (result.error == null) " (${result.codes.size})" else "")
-                val error = result.error
-                when {
-                    error != null -> Text(error.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
-                    result.codes.isEmpty() -> Text("None", style = MaterialTheme.typography.bodySmall)
-                    else -> result.codes.forEach { CodeRow(it) }
-                }
+            if (scanHistory.size > 1) {
+                TextButton(onClick = { earlierOpen = true }) { Text("Earlier scans (${scanHistory.size})") }
             }
         }
 
@@ -294,49 +293,6 @@ fun DtcScreen(
                     }
                 }
             }
-        }
-
-        SectionCard(
-            icon = Icons.Outlined.Memory,
-            title = "Other modules",
-            summary = "${answering.size} of ${otherModules.size} answering",
-            expanded = modulesExpanded,
-            onToggle = { modulesExpanded = !modulesExpanded },
-        ) {
-            ActionRow("Try every module to find which ones answer on this car", "Scan modules", enabled = !busy) {
-                viewModel.launch { probeModules(otherModules) }
-            }
-            probeStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
-            ToggleRow("Show ${otherModules.size - answering.size} module(s) that didn't answer", showUnresponsive) {
-                showUnresponsive = it
-                selectedIndex = 0
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                OutlinedButton(onClick = { menuOpen = true }, enabled = visibleModules.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                    Text(selected?.label ?: "No answering modules \u2014 scan first")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                        visibleModules.forEachIndexed { index, option ->
-                            DropdownMenuItem(text = { Text(option.label) }, onClick = { selectedIndex = index; menuOpen = false; viewModel.forgetModuleCodes() })
-                        }
-                    }
-                }
-                Button(
-                    onClick = { selected?.let { viewModel.launch { readCodes(it.targetAddress, it.isFunctionalAddress, it.isCan) } } },
-                    enabled = !busy && selected != null,
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text("Read") }
-            }
-            if (selected != null && codes.isNotEmpty()) {
-                OutlinedButton(
-                    onClick = { pendingClear = selected to codes.size },
-                    enabled = !busy,
-                    modifier = Modifier.padding(top = 4.dp),
-                ) { Text("Clear ${selected.label} codes") }
-            }
-            Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
-            codes.forEach { CodeRow(it) }
         }
 
         }
@@ -420,13 +376,38 @@ internal fun ClearCodesDialog(onDismiss: () -> Unit, onConfirm: (snapshotFirst: 
     )
 }
 
+/** Confirms clearing every module that showed codes, listing them, with the engine's snapshot option. */
 @Composable
-private fun CodeRow(code: DtcCode) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(code.code, style = MaterialTheme.typography.titleSmall)
-        Text(code.description ?: "No description in the Suzuki list", style = MaterialTheme.typography.bodySmall)
-        code.statusByte?.let { Text(com.suzukiscope.core.dtc.plainDtcStatus(it), style = MaterialTheme.typography.labelSmall) }
-    }
+private fun ClearAllDialog(
+    modules: List<Pair<String, Int>>,
+    includesEngine: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (snapshotFirst: Boolean) -> Unit,
+) {
+    var snapshotFirst by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clear codes in ${modules.size} module(s)?") },
+        text = {
+            Column {
+                Text(modules.joinToString(", ") { (name, count) -> "$name ($count)" }, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Each module is cleared and read again in turn, which takes a few seconds each. Codes for faults that " +
+                        "are still present will come back." +
+                        if (includesEngine) " Clearing the engine also erases freeze-frame data and resets the readiness monitors." else "",
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (includesEngine) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Checkbox(checked = snapshotFirst, onCheckedChange = { snapshotFirst = it })
+                        Text("Save an ECU snapshot first")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(snapshotFirst) }) { Text("Clear all") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** One code in a scan: code, description, plain status and whether it's new since the previous scan. */

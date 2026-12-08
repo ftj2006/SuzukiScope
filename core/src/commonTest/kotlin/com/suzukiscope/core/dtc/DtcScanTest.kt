@@ -35,4 +35,21 @@ class DtcScanTest {
         assertEquals(1, report.totalCodes)
         assertEquals(setOf("Engine|P0171"), report.codeKeys())
     }
+
+    @Test
+    fun aSingleReadReplacesOnlyItsOwnModule() {
+        val reread = ScanModule("ABS / Brakes", listOf(ScanCode("C1021")), answered = true, readAtMs = 5_000L)
+        val updated = report.withModule(reread)
+        assertEquals(listOf("Engine", "ABS / Brakes", "Body Control Module"), updated.modules.map { it.name })
+        assertEquals(reread, updated.modules[1])
+        assertEquals(report.modules[0], updated.modules[0])
+        assertEquals(1_000L, updated.timeMs)
+        assertTrue("ABS / Brakes: 1 code(s) (read again 5000)" in updated.toText("t"))
+    }
+
+    @Test
+    fun aClearShowsWhatWasThereBefore() {
+        val cleared = report.modules[0].copy(codes = emptyList(), clearedAtMs = 7_000L, clearedCodes = report.modules[0].codes)
+        assertTrue("Cleared 7000; before that it showed: P0171" in report.withModule(cleared).toText("t"))
+    }
 }
