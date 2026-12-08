@@ -1,2 +1,3 @@
-- Automatic cars: the gear gauge now tells park (P) and neutral (N) apart.
-- Automatic cars: new optional gauges for gearbox oil temperature (unconfirmed), converter slip, lever position and torque (estimated). Search "gearbox" in Configure fields.
+- Refills are now detected, with the mileage, and kept for each vehicle. A notice shows what the last tank did (estimates from the fuel level sensor).
+- New optional "Fuel in tank" gauge in litres, smoothed.
+- After each refill the fuel history is saved as a CSV file you can share and check on a PC.
