@@ -23,7 +23,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.57-alpha (122)**, internal track, 8 Dec 2026, commit 555ac68, tag `v1.6.57-alpha-build122`:
+- Latest release: **1.6.58-alpha (123)**, internal track, 8 Dec 2026, commit f4849cc, tag `v1.6.58-alpha-build123`:
+  drive summaries, saved values in the Vehicle section, test data fix. Not yet checked on a phone.
+- 1.6.57-alpha (122), internal track, 8 Dec 2026, commit 555ac68, tag `v1.6.57-alpha-build122`:
   part numbers in each Faults row. Not yet checked on a phone.
 - 1.6.56-alpha (121), internal track, 8 Dec 2026, commit e5cc3e2, tag `v1.6.56-alpha-build121`:
   one Faults list with per-module read and clear. Not yet checked on a phone.
@@ -185,7 +187,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
-- **Drives and last-read values (after 1.6.57, not released):** `DriveTracker` (core/drive) builds drives from engine
+- **Drives and last-read values (in 1.6.58):** `DriveTracker` (core/drive) builds drives from engine
   `21 00` replies (a drive ends 2 min after the engine stops or goes quiet; under 0.3 km is dropped) and keeps each
   car's last fuel, battery and long term trim, saved in `drives.json`. Diagnostics has a Drives tab, a notification
   follows each drive, and the dashboard's Vehicle section shows the saved values and peak kW. Also: the test data
