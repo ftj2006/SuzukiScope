@@ -23,7 +23,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.50-alpha (115)**, internal track, 7 Dec 2026, commit 793c5c9, tag `v1.6.50-alpha-build115`:
+- Latest release: **1.6.51-alpha (116)**, internal track, 8 Dec 2026, commit 60e4b57, tag `v1.6.51-alpha-build116`:
+  fuel tracking (refill detection, per-VIN records, CSV export, notice, litres gauge). Not tried across a refill.
+- 1.6.50-alpha (115), commit 793c5c9:
   automatic park/neutral from the gearbox lever byte, plus optional gearbox oil temperature (unconfirmed), converter
   slip, lever position and torque (estimated) gauges. Not yet tried in the car.
 - 1.6.49-alpha (114), commit f3b5c7a:
@@ -160,7 +162,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   recording with the outside temperature, a stationary paddle-hold recording, a drive in D before and after one paddle
   tap (does D show manual for a while?), and a second gearbox snapshot in a few days.
 
-**Fuel tracking (8 Dec, not released):** `core/fuel/FuelTracker.kt` smooths engine `21 00` byte 101 (37 L tank) and
+**Fuel tracking (released in 1.6.51):** `core/fuel/FuelTracker.kt` smooths engine `21 00` byte 101 (37 L tank) and
 logs a refill when a session's settled level is 5 L or more above the saved one. Records are per VIN in the vehicle
 profile; each refill writes the whole list to `pj-suzukiscope-fuel-<VIN end>-<id>.csv`. Paul chose no in-app list or
 litres override; corrections happen on the PC and aren't read back. Not yet tested across a real refill.
