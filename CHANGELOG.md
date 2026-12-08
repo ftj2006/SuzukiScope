@@ -2,6 +2,16 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.52-alpha (117)
+- New default dashboard, plus Reset to default in Settings
+- Diagnostics tabs: Faults, Vehicle and Fuel; fuel tracking is now a setting
+- Tap a refill to enter the litres from the pump
+- Update check says when a newer build is waiting on Play
+- Optional knock event counter (estimated)
+- Critical alerts no longer repeat when a reading hovers at the limit
+- Automatics: no more P/N flicker
+- Saved files now include part of the VIN
+
 ## 1.6.51-alpha (116)
 - Refills are now detected, with the mileage, and kept for each vehicle. A notice shows what the last tank did (estimates from the fuel level sensor).
 - New optional "Fuel in tank" gauge in litres, smoothed.
