@@ -2,6 +2,11 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.53-alpha (118)
+- New Power (estimated) gauge in kW, worked out from air flow
+- It is on the default dashboard in place of mass air flow
+- Power reduction now shows as Power loss
+
 ## 1.6.52-alpha (117)
 - New default dashboard, plus Reset to default in Settings
 - Diagnostics tabs: Faults, Vehicle and Fuel; fuel tracking is now a setting
