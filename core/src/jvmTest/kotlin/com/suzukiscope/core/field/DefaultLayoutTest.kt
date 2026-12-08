@@ -21,12 +21,12 @@ class DefaultLayoutTest {
     fun everyDefaultGaugeExistsAndSitsWhereAgreed() {
         assertEquals(emptyList(), FieldRegistry.DEFAULT_LAYOUT_IDS.filter { registry.get(it) == null })
         assertEquals(listOf("Outside temperature", "Fuel in tank", "Speed", "Gear"), row(0))
-        assertEquals(listOf("G-meter", "Mass air flow", "Timing advance", "Engine RPM", "Boost (relative)"), row(1))
+        assertEquals(listOf("G-meter", "Power (estimated)", "Timing advance", "Engine RPM", "Boost (relative)"), row(1))
         assertEquals(
             listOf("Power reduction", "Intake air temperature (B)", "Battery Voltage", "Water Temperature", "Oil Temperature"),
             row(2),
         )
-        assertEquals(setOf("Total fuel trim", "Fuel rail pressure", "Boost (absolute)", "Throttle plate (actual)"), parked())
+        assertEquals(setOf("Mass air flow", "Total fuel trim", "Fuel rail pressure", "Boost (absolute)", "Throttle plate (actual)"), parked())
     }
 
     @Test

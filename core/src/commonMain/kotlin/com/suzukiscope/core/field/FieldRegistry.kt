@@ -491,6 +491,19 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     derivedMetric = DerivedMetric.POWER_REDUCTION_LONG,
                 ),
                 FieldDefinition(
+                    id = "engine.power_estimate",
+                    label = "Power (estimated)",
+                    unit = "kW",
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 40, byteLength = 2),
+                    gaugeMin = 0.0,
+                    gaugeMax = 150.0,
+                    decimals = 0,
+                    enabled = false,
+                    searchTerms = listOf("kw", "horsepower", "hp", "power output", "air flow"),
+                    derivedMetric = DerivedMetric.POWER_ESTIMATE,
+                ),
+                FieldDefinition(
                     id = "engine.knock_events",
                     label = "Knock events (estimated)",
                     unit = "",
@@ -623,7 +636,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             "engine.speed" to (0 to 4),
             "engine.gear" to (0 to 5),
             GForceFieldIds.METER to (1 to 0),
-            "engine.can.00.air_flow_p38" to (1 to 1),
+            "engine.power_estimate" to (1 to 1),
             "engine.can.00.advance_angle_p27" to (1 to 2),
             "engine.rpm" to (1 to 3),
             "engine.boost_relative" to (1 to 4),
@@ -634,6 +647,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             "engine.oil_temp" to (2 to 4),
         )
         private val DEFAULT_PARKED_IDS = setOf(
+            "engine.can.00.air_flow_p38",
             "engine.can.00.bank_1_p21",
             "engine.can.00.fuel_rail_pressure_p28",
             "engine.boost_pressure",

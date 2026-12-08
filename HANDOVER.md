@@ -173,6 +173,9 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
+- **Power (estimated), not released:** `engine.power_estimate` = air flow (g/s) x 0.96 kW (`PowerEstimate`), median of
+  three replies, 0 on fuel cut. It takes mass air flow's place on the default dashboard (air flow parked). A rule of
+  thumb, not a dyno figure; Paul's logs peak at ~116 kW (121 g/s, 17 and 21 Nov).
 - **Read speed (to try in the car):** with the G-meter on, a round is about 470 ms: ABS `21 00` ~170 ms (8 frames), engine
   ~150 ms (31 frames), ~50 ms of `AT` switching per module. `tools/probe/probe.sh speed` times the alternatives; the app
   is unchanged until its results are in.

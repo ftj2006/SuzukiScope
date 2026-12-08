@@ -370,6 +370,7 @@ class DashboardViewModel(
         }
     }
 
+    private val powerEstimate = com.suzukiscope.core.session.PowerEstimate()
     private var knockEvents = 0
     private var knockVin: String? = null
     private var knockLastReplyMs = 0L
@@ -402,6 +403,7 @@ class DashboardViewModel(
             baroKpa = u(46).toDouble(),
             actualThrottlePercent = u(66) / 2.55,
         )
+        val powerKw = powerEstimate.observe(timeMs, sample.airflowGps, sample.fuelCut)
         val vin = currentVin
         val detector = vin?.let { powerReferences.detectorFor(it) } ?: unidentifiedDetector
         val result = detector.observe(sample, learn = vin != null)
@@ -426,6 +428,7 @@ class DashboardViewModel(
                 com.suzukiscope.core.field.DerivedMetric.BOOST_DEFICIT -> result?.boostDeficitKpa
                 com.suzukiscope.core.field.DerivedMetric.FUEL_LITRES -> fuelLitres
                 com.suzukiscope.core.field.DerivedMetric.KNOCK_EVENTS -> knockEvents.toDouble()
+                com.suzukiscope.core.field.DerivedMetric.POWER_ESTIMATE -> powerKw
                 com.suzukiscope.core.field.DerivedMetric.LONGITUDINAL_G, null -> null
             }
             if (value == null) {

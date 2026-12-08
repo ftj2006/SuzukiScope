@@ -92,6 +92,8 @@ enum class DerivedMetric {
     FUEL_LITRES,
     /** Sudden timing pulls since connecting, see [com.suzukiscope.core.session.PowerLimitValues.knockEvent]. */
     KNOCK_EVENTS,
+    /** Engine power worked out from air flow, see [com.suzukiscope.core.session.PowerEstimate]. */
+    POWER_ESTIMATE,
 }
 
 /** How to build the KWP2000/UDS request for this field. */
