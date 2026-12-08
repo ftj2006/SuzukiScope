@@ -69,4 +69,31 @@ class DefaultLayoutOverVariantsTest {
         registry.applyDefaultLayout()
         assertEquals(0, registry.get("bcm.can.08.outside_temperature_p0")?.autoRow)
     }
+
+    @Test
+    fun savedLayoutsGainTheColdLimitUnlessTheUserCleared() {
+        val older = FieldRegistry.withExampleDefaults()
+        older.setColdThreshold("engine.water_temp", null)
+        val saved = older.toJson()
+
+        val registry = FieldRegistry.withExampleDefaults().apply { loadFromJson(saved) }
+
+        assertEquals(70.0, registry.get("engine.oil_temp")?.coldThreshold)
+        assertEquals(50.0, registry.get("at.oil_temp")?.coldThreshold)
+        assertNull(registry.get("engine.water_temp")?.coldThreshold)
+    }
+
+    @Test
+    fun alertChoicesAndColdEngineLimitsSurviveASave() {
+        val older = FieldRegistry.withExampleDefaults()
+        older.setAlertSounds("engine.oil_temp", chime = false, speak = true)
+        older.setColdEngineLimit("engine.rpm", 3500.0)
+
+        val registry = FieldRegistry.withExampleDefaults().apply { loadFromJson(older.toJson()) }
+
+        assertEquals(false, registry.get("engine.oil_temp")?.chimeOnCritical)
+        assertEquals(true, registry.get("engine.oil_temp")?.speakOnCritical)
+        assertEquals(3500.0, registry.get("engine.rpm")?.coldEngineLimit)
+        assertEquals(0.5, registry.get("engine.boost_relative")?.coldEngineLimit)
+    }
 }

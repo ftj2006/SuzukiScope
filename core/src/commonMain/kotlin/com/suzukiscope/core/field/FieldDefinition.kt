@@ -40,6 +40,10 @@ data class FieldDefinition(
     /** Included in the CSV log/recorder when logging is running \u2014 independent of [enabled],
      * but defaults to the same pre-selection as [enabled] unless set separately. */
     val recordEnabled: Boolean = enabled,
+    /** Gauge turns blue below this value while the part is still warming up, if set. Colour only, no alert. */
+    val coldThreshold: Double? = null,
+    /** The user has changed [coldThreshold] (possibly to none), so the saved value wins over the built-in one. */
+    val coldThresholdEdited: Boolean = false,
     /** Mild indicator level — gauge turns amber at/above this value, if set. */
     val warningThreshold: Double? = null,
     /** Severe level — gauge turns red at/above this value, and triggers a device alert, if set. */
@@ -47,6 +51,13 @@ data class FieldDefinition(
     /** On reaching [criticalThreshold] (CAN engine ECU only), flash the real check-engine (MI) lamp a
      * few times then hold it solid until the value drops back below critical, then release it. */
     val flashMiOnCritical: Boolean = false,
+    /** Sound a chime, and/or say the field's name, on reaching [criticalThreshold]. */
+    val chimeOnCritical: Boolean = true,
+    val speakOnCritical: Boolean = false,
+    /** Reaching this while the engine is still cold speaks a warning; used on RPM and boost. */
+    val coldEngineLimit: Double? = null,
+    /** The user has changed [coldEngineLimit] (possibly to none), so the saved value wins over the built-in one. */
+    val coldEngineLimitEdited: Boolean = false,
     /** Fixed decimal places to display, e.g. 0 for RPM/Speed, 2 for Boost Pressure. Null = auto. */
     val decimals: Int? = null,
     /** Set by a "test all fields" pass (see FieldRegistry) when polling this field failed/timed

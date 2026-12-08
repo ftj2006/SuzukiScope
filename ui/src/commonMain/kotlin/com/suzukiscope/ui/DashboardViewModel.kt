@@ -171,6 +171,10 @@ class DashboardViewModel(
     // Emits once per field newly crossing into critical, for the UI to flash the screen on.
     private val _criticalEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
     val criticalEvents: SharedFlow<Unit> = _criticalEvents.asSharedFlow()
+    private val coldPushWarning = com.suzukiscope.core.field.ColdPushWarning()
+    private val _coldEngineWarnings = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Emits when a cold engine is being pushed, for an on-screen message to go with the spoken one. */
+    val coldEngineWarnings: SharedFlow<Unit> = _coldEngineWarnings.asSharedFlow()
 
     /** Enabled fields whose value hasn't updated recently, so a frozen feed isn't mistaken for a steady value. */
     private val _staleFields = MutableStateFlow<Set<String>>(emptySet())
@@ -378,6 +382,7 @@ class DashboardViewModel(
     private fun processEngineReply(timeMs: Long, reply: ByteArray) {
         if (reply.size < 152 || reply[0] != 0x61.toByte() || reply[1] != 0.toByte()) return
         val fuelLitres = trackFuel(timeMs, reply[101].toInt() and 0xFF, reply[42].toInt() and 0xFF)
+        checkColdEngine(timeMs, reply)
         val polled = polledFields()
         val derived = polled.filter { it.derivedMetric != null }
         if (derived.isEmpty()) return
@@ -528,6 +533,23 @@ class DashboardViewModel(
         }
     }
 
+    // Read straight from the engine reply, so it works whichever of these gauges are on the dashboard.
+    private fun checkColdEngine(timeMs: Long, reply: ByteArray) {
+        val oil = registry.get("engine.oil_temp") ?: return
+        val coldBelow = oil.coldThreshold ?: return
+        fun read(field: com.suzukiscope.core.field.FieldDefinition) =
+            runCatching { com.suzukiscope.core.field.FieldCodec.decode(field.decode, reply) }.getOrNull()
+        val cold = read(oil)?.let { it < coldBelow } == true
+        val pushing = cold && registry.fields.any { field ->
+            val limit = field.coldEngineLimit
+            limit != null && field.request == oil.request && read(field)?.let { it >= limit } == true
+        }
+        if (coldPushWarning.observe(timeMs, pushing)) {
+            alertSink?.alert(chime = false, speech = "Engine cold")
+            _coldEngineWarnings.tryEmit(Unit)
+        }
+    }
+
     private fun checkCritical(id: String, value: Double) {
         val field = registry.get(id) ?: return
         if (field.criticalThreshold == null) return
@@ -535,7 +557,10 @@ class DashboardViewModel(
         if (inCritical) {
             if (fieldsInCritical.add(id)) {
                 // Test data still flashes the screen but stays silent.
-                if (isUsingHardwareSource()) alertSink?.onCritical(field, value)
+                if (isUsingHardwareSource()) alertSink?.alert(
+                    field.chimeOnCritical,
+                    "${field.label.substringBefore(" (")} critical".takeIf { field.speakOnCritical },
+                )
                 _criticalEvents.tryEmit(Unit)
                 if (field.flashMiOnCritical && canUseMiLamp()) holdMiLampFor(id)
             }
@@ -1025,6 +1050,29 @@ class DashboardViewModel(
         }
         _fields.value = registry.fields
         persist()
+    }
+
+    fun setColdThreshold(id: String, coldThreshold: Double?) {
+        registry.setColdThreshold(id, coldThreshold)
+        _fields.value = registry.fields
+        persist()
+    }
+
+    fun setAlertSounds(id: String, chime: Boolean, speak: Boolean) {
+        registry.setAlertSounds(id, chime, speak)
+        _fields.value = registry.fields
+        persist()
+    }
+
+    fun setColdEngineLimit(id: String, limit: Double?) {
+        registry.setColdEngineLimit(id, limit)
+        _fields.value = registry.fields
+        persist()
+    }
+
+    /** Lets the user check where alert sounds come out. */
+    fun testAlertSound() {
+        alertSink?.alert(chime = true, speech = "Test alert")
     }
 
     fun setFlashMiOnCritical(id: String, flashMiOnCritical: Boolean) {

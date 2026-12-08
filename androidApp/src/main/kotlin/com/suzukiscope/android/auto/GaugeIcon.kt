@@ -55,6 +55,8 @@ object GaugeIcon {
         labelDivisor: Double = 1.0,
         /** The centre value as text, e.g. "R"/"P" on an automatic's gear; null = the number. */
         valueText: ((Double) -> String)? = null,
+        /** Fill and number are blue below this; pass null when there is no real reading. */
+        coldThreshold: Double? = null,
     ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -72,7 +74,7 @@ object GaugeIcon {
             color = when (limitHit) {
                 LimitLevel.CRITICAL -> CRITICAL_TRACK_COLOR
                 LimitLevel.WARNING -> WARNING_TRACK_COLOR
-                null -> Color.argb(255, 70, 70, 70)
+                else -> Color.argb(255, 70, 70, 70)
             }
         }
         canvas.drawArc(rect, startAngleDeg, SWEEP_ANGLE, false, trackPaint)
@@ -88,7 +90,7 @@ object GaugeIcon {
         }
 
         val fraction = ((value - min) / (max - min)).coerceIn(0.0, 1.0)
-        val color = if (stale) STALE_COLOR else colorFor(value, warningThreshold, criticalThreshold)
+        val color = if (stale) STALE_COLOR else colorFor(value, warningThreshold, criticalThreshold, coldThreshold)
         val valuePaint = Paint(trackPaint).apply { this.color = color }
         if (min < 0.0 && max > 0.0) {
             // Zero-origin gauge (boost): the fill grows from the 0 mark, clockwise for boost and
@@ -133,7 +135,7 @@ object GaugeIcon {
         val text = if (available) valueText?.invoke(value) ?: formatValue(value, decimals) else "--"
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             // Readable white digits; only warning/critical recolour the number itself.
-            this.color = if (stale) STALE_COLOR else alertColor(value, warningThreshold, criticalThreshold) ?: Color.WHITE
+            this.color = if (stale) STALE_COLOR else alertColor(value, warningThreshold, criticalThreshold, coldThreshold) ?: Color.WHITE
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             // Tabular digits so the number doesn't shift as individual digits change.
@@ -286,6 +288,7 @@ object GaugeIcon {
         warningThreshold: Double? = null, criticalThreshold: Double? = null,
         /** The value as text, e.g. "R"/"P" on an automatic's gear; null = the number. */
         valueText: ((Double) -> String)? = null,
+        coldThreshold: Double? = null,
     ): CarIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -295,7 +298,7 @@ object GaugeIcon {
         val valueBaselineY = SIZE_PX * 0.58f
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             // Amber and red from the field's own limits, like the dial's value.
-            color = (if (value != null && available) alertColor(value, warningThreshold, criticalThreshold) else null) ?: Color.WHITE
+            color = (if (value != null && available) alertColor(value, warningThreshold, criticalThreshold, coldThreshold) else null) ?: Color.WHITE
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             fontFeatureSettings = "tnum"
@@ -324,9 +327,10 @@ object GaugeIcon {
         return if (widest > available) base * available / widest else base
     }
 
-    private fun alertColor(value: Double, warningThreshold: Double?, criticalThreshold: Double?): Int? = when {
+    private fun alertColor(value: Double, warningThreshold: Double?, criticalThreshold: Double?, coldThreshold: Double?): Int? = when {
         criticalThreshold != null && value >= criticalThreshold -> Color.rgb(0xE5, 0x39, 0x35)
         warningThreshold != null && value >= warningThreshold -> Color.rgb(0xFF, 0xB3, 0x00)
+        coldThreshold != null && value < coldThreshold -> VACUUM_COLOR
         else -> null
     }
 
@@ -480,9 +484,10 @@ object GaugeIcon {
     }
 
     // Without thresholds the gauge stays green so orange/red always mean a set limit.
-    private fun colorFor(value: Double, warningThreshold: Double?, criticalThreshold: Double?): Int = when {
+    private fun colorFor(value: Double, warningThreshold: Double?, criticalThreshold: Double?, coldThreshold: Double?): Int = when {
         criticalThreshold != null && value >= criticalThreshold -> Color.rgb(0xE5, 0x39, 0x35)
         warningThreshold != null && value >= warningThreshold -> Color.rgb(0xFF, 0xB3, 0x00)
+        coldThreshold != null && value < coldThreshold -> VACUUM_COLOR
         else -> Color.rgb(0x43, 0xA0, 0x47)
     }
 }

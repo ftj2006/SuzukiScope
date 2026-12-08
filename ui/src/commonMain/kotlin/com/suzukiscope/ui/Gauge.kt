@@ -44,6 +44,7 @@ private val SHORT_PEAK_COLOR = Color(0xFF4FC3F7)
 const val PEAK_LABEL_SCALE = 0.7f
 private val WARNING_COLOR = Color(0xFFFFB300)
 private val CRITICAL_COLOR = Color(0xFFE53935)
+private val COLD_COLOR = Color(0xFF42A5F5)
 // Background track after a recent limit hit: dim enough that the live value arc still stands out.
 private val TRACK_COLOR = Color(0xFF3A3A3A)
 // Vacuum side of a zero-origin gauge (e.g. a boost gauge below 0): a cool blue, distinct from the boost arc.
@@ -69,6 +70,8 @@ fun Gauge(
     peak: Double? = null,
     warningThreshold: Double? = null,
     criticalThreshold: Double? = null,
+    /** Fill and number are blue below this; pass null when there is no real reading. */
+    coldThreshold: Double? = null,
     decimals: Int? = null,
     /** No recent reading: drawn grey so a frozen feed isn't mistaken for a steady value. */
     stale: Boolean = false,
@@ -125,7 +128,7 @@ fun Gauge(
                     color = when (limitHitNow) {
                         LimitLevel.CRITICAL -> CRITICAL_TRACK_COLOR
                         LimitLevel.WARNING -> WARNING_TRACK_COLOR
-                        null -> TRACK_COLOR
+                        else -> TRACK_COLOR
                     },
                     startAngle = startAngleDeg,
                     sweepAngle = SWEEP_ANGLE,
@@ -151,7 +154,7 @@ fun Gauge(
                 val zeroOrigin = min < 0.0 && max > 0.0
                 val valueFraction = ((shownValue - min) / (max - min)).coerceIn(0.0, 1.0).toFloat()
                 val originFraction = if (zeroOrigin) ((0.0 - min) / (max - min)).coerceIn(0.0, 1.0).toFloat() else 0f
-                val boostColor = if (stale) STALE_COLOR else gaugeColor(value, warningThreshold, criticalThreshold)
+                val boostColor = if (stale) STALE_COLOR else gaugeColor(value, warningThreshold, criticalThreshold, coldThreshold)
                 if (zeroOrigin && valueFraction < originFraction) {
                     drawArc(
                         color = if (stale) STALE_COLOR else VACUUM_COLOR,
@@ -239,6 +242,7 @@ fun Gauge(
                     stale -> STALE_COLOR
                     criticalThreshold != null && value >= criticalThreshold -> Color(0xFFE53935)
                     warningThreshold != null && value >= warningThreshold -> Color(0xFFFFB300)
+                    coldThreshold != null && value < coldThreshold -> COLD_COLOR
                     else -> Color.White
                 }
                 // Title above the value and unit below it, inside the dial, like the Android Auto tile. The unit
@@ -308,9 +312,10 @@ fun Gauge(
 }
 
 /** Colours by warning/critical thresholds; without any, the gauge stays green so orange/red always mean a set limit. */
-private fun gaugeColor(value: Double, warningThreshold: Double?, criticalThreshold: Double?): Color = when {
+private fun gaugeColor(value: Double, warningThreshold: Double?, criticalThreshold: Double?, coldThreshold: Double?): Color = when {
     criticalThreshold != null && value >= criticalThreshold -> CRITICAL_COLOR
     warningThreshold != null && value >= warningThreshold -> WARNING_COLOR
+    coldThreshold != null && value < coldThreshold -> COLD_COLOR
     else -> Color(0xFF43A047)
 }
 

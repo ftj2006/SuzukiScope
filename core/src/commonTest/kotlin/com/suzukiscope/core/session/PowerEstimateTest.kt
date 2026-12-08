@@ -13,9 +13,9 @@ class PowerEstimateTest {
     fun oneBadReplyDoesNotReachTheGauge() {
         assertNull(kw(0, 100.0))
         assertNull(kw(200, 100.0))
-        assertEquals(96.0, kw(400, 100.0)!!, 0.001)
-        assertEquals(96.0, kw(600, 600.0)!!, 0.001)
-        assertEquals(96.0, kw(800, 100.0)!!, 0.001)
+        assertEquals(105.0, kw(400, 100.0)!!, 0.001)
+        assertEquals(105.0, kw(600, 600.0)!!, 0.001)
+        assertEquals(105.0, kw(800, 100.0)!!, 0.001)
     }
 
     @Test

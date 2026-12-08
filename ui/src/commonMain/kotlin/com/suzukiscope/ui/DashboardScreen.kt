@@ -168,6 +168,7 @@ fun DashboardScreen(
                                 color = when (limitLevelOf(field, current, shown)) {
                                     LimitLevel.CRITICAL -> Color(0xFFE53935)
                                     LimitLevel.WARNING -> Color(0xFFFFB300)
+                                    LimitLevel.COLD -> Color(0xFF42A5F5)
                                     null -> Color.Unspecified
                                 },
                             )
@@ -234,6 +235,7 @@ fun DashboardScreen(
                         peak = peaks[field.id],
                         warningThreshold = field.warningThreshold,
                         criticalThreshold = field.criticalThreshold,
+                        coldThreshold = field.coldThreshold.takeIf { field.id in values },
                         decimals = field.decimals,
                         stale = field.id in staleFields,
                         available = field.derivedMetric == null || field.id in values,
@@ -346,6 +348,7 @@ private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, onClic
                     color = when (level) {
                         LimitLevel.CRITICAL -> Color(0xFFE53935)
                         LimitLevel.WARNING -> Color(0xFFFFB300)
+                        LimitLevel.COLD -> Color(0xFF42A5F5)
                         null -> Color.Unspecified
                     },
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

@@ -10,16 +10,12 @@ import java.io.File
 import java.time.LocalDate
 
 object ExportStore {
-    private fun dayFolder(name: String): File = File(
-        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "SuzukiScope"),
-        "$name/${LocalDate.now()}",
-    ).apply { mkdirs() }
-
-    /** Returns a user-readable location for each saved file. */
+    /** Saves each file under SuzukiScope/<car>/<Logs or Debug>/<date> and returns its user-readable location. */
     fun save(context: Context, files: List<com.suzukiscope.ui.DashboardViewModel.ExportFile>): List<String> =
         files.map { file ->
             val folderName = if (file.name.endsWith(".csv")) "Logs" else "Debug"
-            val relativePath = "${Environment.DIRECTORY_DOCUMENTS}/SuzukiScope/$folderName/${LocalDate.now()}/"
+            val folder = "SuzukiScope/${com.suzukiscope.core.session.carFolderName(file.name)}/$folderName/${LocalDate.now()}"
+            val relativePath = "${Environment.DIRECTORY_DOCUMENTS}/$folder/"
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Files.FileColumns.DISPLAY_NAME, file.name)
@@ -32,7 +28,7 @@ object ExportStore {
                     ?: error("Unable to write export file ${file.name}")
                 "$relativePath${file.name}"
             } else {
-                File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "SuzukiScope/$folderName/${LocalDate.now()}")
+                File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), folder)
                     .apply { mkdirs() }
                     .resolve(file.name)
                     .apply { writeText(file.contents) }

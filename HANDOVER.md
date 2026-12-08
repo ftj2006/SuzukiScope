@@ -178,12 +178,17 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
+- **After 1.6.54:** temperature gauges show blue below a per-field "Cold below" limit (engine oil and water 70 °C,
+  gearbox oil 50 °C). Each field's critical alert can use the engine light, a chime and/or speech, played as navigation
+  audio (car speakers over Android Auto; not yet heard in the car). "Engine cold" is spoken when oil is below its cold
+  limit and RPM or boost passes its "Limit while engine is cold" (4,000 rpm, 0.5 bar). Saved files go in
+  `Documents/SuzukiScope/<last six of VIN>/Logs|Debug/<date>` (`No VIN` without one); older files are not moved.
 - **In 1.6.54:** total fuel trim is in the default text row (was parked); short and long term trim are parked and
   absolute boost no longer is. The text row fills slots 1-5 with the sixth open. Reset now places outside temperature
   even if another variant of it had been picked, and the row width − / + buttons are narrower (+ was cut off).
-- **Power (estimated), in 1.6.53:** `engine.power_estimate` = air flow (g/s) x 0.96 kW (`PowerEstimate`), median of
+- **Power (estimated), in 1.6.53:** `engine.power_estimate` = air flow (g/s) x 1.05 kW (0.96 up to 1.6.54) (`PowerEstimate`), median of
   three replies, 0 on fuel cut. It takes mass air flow's place on the default dashboard (air flow parked). A rule of
-  thumb, not a dyno figure; Paul's logs peak at ~116 kW (121 g/s, 17 and 21 Nov).
+  thumb. 1.05 fits Paul's Feb 2024 dyno without its 13% ambient correction (~127 kW), within ~7% from 3,500 to 6,000 rpm.
 - **Read speed (to try in the car):** with the G-meter on, a round is about 470 ms: ABS `21 00` ~170 ms (8 frames), engine
   ~150 ms (31 frames), ~50 ms of `AT` switching per module. `tools/probe/probe.sh speed` times the alternatives; the app
   is unchanged until its results are in.

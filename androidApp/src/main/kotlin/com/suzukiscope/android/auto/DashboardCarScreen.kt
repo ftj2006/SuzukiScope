@@ -145,6 +145,11 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         launch { AppState.dashboardViewModel.powerReductionHeldAge.collect { dirty = true } }
                         launch { AppState.dashboardViewModel.isLogging.collect { dirty = true } }
                         launch {
+                            AppState.dashboardViewModel.coldEngineWarnings.collect {
+                                CarToast.makeText(carContext, "Engine cold", CarToast.LENGTH_LONG).show()
+                            }
+                        }
+                        launch {
                             AppState.recordingSaved.collect { path ->
                                 CarToast.makeText(carContext, "Recording saved: $path", CarToast.LENGTH_LONG).show()
                             }
@@ -226,6 +231,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                             warningThreshold = field.warningThreshold,
                             criticalThreshold = field.criticalThreshold,
                             valueText = { com.suzukiscope.ui.valueText(field, it) },
+                            coldThreshold = field.coldThreshold,
                         )
                     } else if (graphFieldId == field.id) {
                         GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
@@ -257,6 +263,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         vacuumMajorTickInterval = field.gaugeVacuumMajorTickInterval,
                         labelDivisor = field.gaugeLabelDivisor,
                         valueText = { com.suzukiscope.ui.valueText(field, it) },
+                        coldThreshold = field.coldThreshold.takeIf { field.id in values },
                     ),
                     GridItem.IMAGE_TYPE_LARGE,
                 )
@@ -409,6 +416,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         when (level) {
                             com.suzukiscope.ui.LimitLevel.CRITICAL -> androidx.car.app.model.CarColor.RED
                             com.suzukiscope.ui.LimitLevel.WARNING -> androidx.car.app.model.CarColor.YELLOW
+                            com.suzukiscope.ui.LimitLevel.COLD -> androidx.car.app.model.CarColor.BLUE
                             null -> null
                         }?.let {
                             title.setSpan(androidx.car.app.model.ForegroundCarColorSpan.create(it), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE)

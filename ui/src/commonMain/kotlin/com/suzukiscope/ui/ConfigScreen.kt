@@ -134,13 +134,16 @@ fun ConfigScreen(
             field = field,
             onDismiss = { editingField = null },
             onResetLearned = { viewModel.resetLearnedRange(field.id); editingField = null },
-            onSave = { shortName, min, max, warning, critical, flashMiOnCritical, updateEveryMs ->
+            onSave = { shortName, min, max, cold, warning, critical, flashMiOnCritical, chime, speak, coldEngineLimit, updateEveryMs ->
                 viewModel.setShortName(field.id, shortName)
                 viewModel.setUpdateEveryMs(field.id, updateEveryMs)
                 min?.let { viewModel.setGaugeMin(field.id, it) }
                 max?.let { viewModel.setGaugeMax(field.id, it) }
+                viewModel.setColdThreshold(field.id, cold)
                 viewModel.setThresholds(field.id, warning, critical)
                 viewModel.setFlashMiOnCritical(field.id, flashMiOnCritical)
+                viewModel.setAlertSounds(field.id, chime, speak)
+                viewModel.setColdEngineLimit(field.id, coldEngineLimit)
                 editingField = null
             },
         )
@@ -365,6 +368,9 @@ fun ConfigScreen(
                 fieldProbeStatus?.let {
                     Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
                 }
+            }
+            SettingRow("Alert sound") {
+                SmallAction("Test") { viewModel.testAlertSound() }
             }
             SettingRow("Dashboard layout") {
                 SmallAction("Reset to default") { resetLayoutAsked = true }
@@ -1052,14 +1058,18 @@ private fun FieldSettingsDialog(
     field: FieldDefinition,
     onDismiss: () -> Unit,
     onResetLearned: () -> Unit,
-    onSave: (shortName: String?, min: Double?, max: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean, updateEveryMs: Long) -> Unit,
+    onSave: (shortName: String?, min: Double?, max: Double?, cold: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean, chime: Boolean, speak: Boolean, coldEngineLimit: Double?, updateEveryMs: Long) -> Unit,
 ) {
     var shortNameText by remember(field.id) { mutableStateOf(field.shortName.orEmpty()) }
     var minText by remember(field.id) { mutableStateOf(field.gaugeMin.toString()) }
     var maxText by remember(field.id) { mutableStateOf(field.gaugeMax.toString()) }
+    var coldText by remember(field.id) { mutableStateOf(field.coldThreshold?.toString() ?: "") }
     var warningText by remember(field.id) { mutableStateOf(field.warningThreshold?.toString() ?: "") }
     var criticalText by remember(field.id) { mutableStateOf(field.criticalThreshold?.toString() ?: "") }
     var flashMiOnCritical by remember(field.id) { mutableStateOf(field.flashMiOnCritical) }
+    var chime by remember(field.id) { mutableStateOf(field.chimeOnCritical) }
+    var speak by remember(field.id) { mutableStateOf(field.speakOnCritical) }
+    var coldEngineText by remember(field.id) { mutableStateOf(field.coldEngineLimit?.toString() ?: "") }
     var updateEveryMs by remember(field.id) { mutableStateOf(field.updateEveryMs) }
     val unit = displayUnit(field.unit)
     val isPercentage = unit == "%"
@@ -1084,9 +1094,13 @@ private fun FieldSettingsDialog(
                             shortNameText.trim().ifBlank { null },
                             if (isPercentage) null else minText.toDoubleOrNull(),
                             if (isPercentage) null else maxText.toDoubleOrNull(),
+                            coldText.toDoubleOrNull(),
                             warningText.toDoubleOrNull(),
                             criticalText.toDoubleOrNull(),
                             flashMiOnCritical && criticalText.toDoubleOrNull() != null,
+                            chime,
+                            speak,
+                            coldEngineText.toDoubleOrNull(),
                             updateEveryMs,
                         )
                     }) { Text("Save") }
@@ -1141,6 +1155,16 @@ private fun FieldSettingsDialog(
                     }
 
                     SubHeading("Limits")
+                    if (unit == "\u00B0C") {
+                        OutlinedTextField(
+                            value = coldText,
+                            onValueChange = { coldText = it },
+                            label = { Text("Cold below \u2014 $unit") },
+                            supportingText = { Text("Shown in blue while warming up. Leave blank for none.") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = warningText,
@@ -1157,13 +1181,29 @@ private fun FieldSettingsDialog(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                        Checkbox(
-                            checked = flashMiOnCritical,
-                            onCheckedChange = { flashMiOnCritical = it },
-                            enabled = criticalText.toDoubleOrNull() != null,
+                    Text("When critical", style = typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                    val hasCritical = criticalText.toDoubleOrNull() != null
+                    listOf(
+                        Triple("Engine light (CAN engine ECU only)", flashMiOnCritical) { on: Boolean -> flashMiOnCritical = on },
+                        Triple("Chime", chime) { on: Boolean -> chime = on },
+                        Triple("Spoken", speak) { on: Boolean -> speak = on },
+                    ).forEach { (label, checked, onChange) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = checked, onCheckedChange = onChange, enabled = hasCritical)
+                            Text(label, style = typography.bodySmall)
+                        }
+                    }
+                    // Only gauges read with the engine's own table can be checked against its oil temperature.
+                    val onEngineTable = field.request.targetAddress == 0x7E0 && field.request.mode == 0x21 && field.request.params == listOf(0x00)
+                    if (onEngineTable && field.derivedMetric == null && (unit == "rpm" || unit == "bar")) {
+                        OutlinedTextField(
+                            value = coldEngineText,
+                            onValueChange = { coldEngineText = it },
+                            label = { Text("Limit while engine is cold \u2014 $unit") },
+                            supportingText = { Text("Says \"Engine cold\" above this until the oil is warm. Leave blank for none.") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         )
-                        Text("Flash check-engine lamp when critical (CAN engine ECU only)", style = typography.bodySmall)
                     }
 
                     SubHeading("Update rate")

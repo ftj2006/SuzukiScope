@@ -37,6 +37,11 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     fun setThresholds(id: String, warningThreshold: Double?, criticalThreshold: Double?) {
         _fields[id]?.let { _fields[id] = it.copy(warningThreshold = warningThreshold, criticalThreshold = criticalThreshold) }
     }
+    fun setColdThreshold(id: String, coldThreshold: Double?) {
+        _fields[id]?.takeIf { it.coldThreshold != coldThreshold }?.let {
+            _fields[id] = it.copy(coldThreshold = coldThreshold, coldThresholdEdited = true)
+        }
+    }
     fun setShortName(id: String, shortName: String?) {
         _fields[id]?.let { _fields[id] = it.copy(shortName = shortName?.trim()?.ifBlank { null }) }
     }
@@ -45,6 +50,14 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     }
     fun setFlashMiOnCritical(id: String, flashMiOnCritical: Boolean) {
         _fields[id]?.let { _fields[id] = it.copy(flashMiOnCritical = flashMiOnCritical) }
+    }
+    fun setAlertSounds(id: String, chime: Boolean, speak: Boolean) {
+        _fields[id]?.let { _fields[id] = it.copy(chimeOnCritical = chime, speakOnCritical = speak) }
+    }
+    fun setColdEngineLimit(id: String, limit: Double?) {
+        _fields[id]?.takeIf { it.coldEngineLimit != limit }?.let {
+            _fields[id] = it.copy(coldEngineLimit = limit, coldEngineLimitEdited = true)
+        }
     }
     fun setGaugeMax(id: String, gaugeMax: Double) {
         _fields[id]?.let { _fields[id] = it.copy(gaugeMax = gaugeMax) }
@@ -192,9 +205,15 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 recordEnabled = if (upgradeEstimatedLateralG) true else persisted.recordEnabled,
                 gaugeMax = if (upgradeEstimatedLateralG) existing.gaugeMax else persisted.gaugeMax,
                 gaugeMin = if (upgradeEstimatedLateralG) existing.gaugeMin else persisted.gaugeMin,
+                coldThreshold = if (persisted.coldThresholdEdited) persisted.coldThreshold else existing.coldThreshold,
+                coldThresholdEdited = persisted.coldThresholdEdited,
                 warningThreshold = persisted.warningThreshold,
                 criticalThreshold = persisted.criticalThreshold,
                 flashMiOnCritical = persisted.flashMiOnCritical,
+                chimeOnCritical = persisted.chimeOnCritical,
+                speakOnCritical = persisted.speakOnCritical,
+                coldEngineLimit = if (persisted.coldEngineLimitEdited) persisted.coldEngineLimit else existing.coldEngineLimit,
+                coldEngineLimitEdited = persisted.coldEngineLimitEdited,
                 shortName = persisted.shortName,
                 updateEveryMs = persisted.updateEveryMs,
                 verifiedNoData = persisted.verifiedNoData,
@@ -249,6 +268,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     decode = DecodeSpec(skipBytes = 10, byteLength = 1, offset = -40.0),
                     gaugeMin = 0.0,
                     gaugeMax = 120.0,
+                    coldThreshold = 70.0,
                     warningThreshold = 110.0,
                     criticalThreshold = 120.0,
                 ),
@@ -260,6 +280,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     decode = DecodeSpec(skipBytes = 44, byteLength = 1, offset = -40.0),
                     gaugeMin = 0.0,
                     gaugeMax = 120.0,
+                    coldThreshold = 70.0,
                     warningThreshold = 110.0,
                     criticalThreshold = 120.0,
                 ),
@@ -286,6 +307,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     gaugeMin = -1.0,
                     gaugeMax = 2.0,
                     gaugeStartAngleDeg = 90f,
+                    coldEngineLimit = 0.5,
                     // Numbered scale all the way round, like a real bar gauge's printed face.
                     gaugeMajorTickInterval = 0.5,
                     gaugeMinorTickInterval = 0.1,
@@ -301,6 +323,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     unit = "rpm",
                     request = SUZUKI_ENGINE_00,
                     decode = DecodeSpec(skipBytes = 37, byteLength = 2, scale = 0.25),
+                    coldEngineLimit = 4000.0,
                     gaugeMin = 0.0,
                     gaugeMax = 7000.0,
                     warningThreshold = 6000.0,
@@ -388,6 +411,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     decode = DecodeSpec(skipBytes = 6, byteLength = 1, offset = -40.0),
                     gaugeMin = 0.0,
                     gaugeMax = 140.0,
+                    coldThreshold = 50.0,
                     decimals = 0,
                     updateEveryMs = 2_000,
                     enabled = false,

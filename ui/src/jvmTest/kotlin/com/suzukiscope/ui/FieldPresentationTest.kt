@@ -36,6 +36,14 @@ class FieldPresentationTest {
     }
 
     @Test
+    fun aTemperatureIsColdBelowItsColdLimitOnly() {
+        val oil = com.suzukiscope.core.field.FieldRegistry.withExampleDefaults().get("engine.oil_temp")!!
+        assertEquals(LimitLevel.COLD, limitLevelOf(oil, 69.0))
+        assertNull(limitLevelOf(oil, 70.0))
+        assertNull(limitLevelOf(oil, 20.0, available = false))
+    }
+
+    @Test
     fun limitLevelFollowsTheFieldsOwnThresholds() {
         val rpm = field("engine.rpm") // warning 6000, critical 6500
         assertNull(limitLevelOf(rpm, 5999.0))

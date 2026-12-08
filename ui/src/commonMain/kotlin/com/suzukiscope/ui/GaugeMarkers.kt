@@ -3,7 +3,7 @@ package com.suzukiscope.ui
 import com.suzukiscope.core.session.currentTimeMillis
 import kotlinx.coroutines.flow.MutableStateFlow
 
-enum class LimitLevel { WARNING, CRITICAL }
+enum class LimitLevel { COLD, WARNING, CRITICAL }
 
 /**
  * Short-term peak and recent limit hits per field, shared by the phone and Android Auto gauges.
