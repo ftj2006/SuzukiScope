@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.56-alpha (121)
+- Faults: one list with Read and Clear on each module
+- Engine codes read and clear without a full scan
+- Scan all and Clear all run every module in turn
+- Each module shows when it was last read
+
 ## 1.6.55-alpha (120)
 - Temperature gauges show blue while cold
 - Spoken Engine cold warning when pushing a cold engine

@@ -1,6 +1,4 @@
-- Temperature gauges show blue while cold
-- Spoken Engine cold warning when pushing a cold engine
-- Critical alerts: choose engine light, chime or spoken
-- Alerts play through the car speakers; Test button in Settings
-- Saved files are grouped in a folder per car
-- Estimated power now reads about 9% higher
+- Faults: one list with Read and Clear on each module
+- Engine codes read and clear without a full scan
+- Scan all and Clear all run every module in turn
+- Each module shows when it was last read
