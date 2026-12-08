@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.58-alpha (123)
+- Drive summaries: a new Drives tab and a notification after each drive
+- Vehicle section shows last fuel, battery, trim, faults and peak power
+- Test data is no longer selected when its option is off
+- Engine ECU tools is always open
+
 ## 1.6.57-alpha (122)
 - Part and software numbers now live in each module's row on Faults
 - Scan all can read part numbers too

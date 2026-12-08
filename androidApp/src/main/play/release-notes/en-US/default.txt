@@ -1,3 +1,4 @@
-- Part and software numbers now live in each module's row on Faults
-- Scan all can read part numbers too
-- Share can include part numbers
+- Drive summaries: a new Drives tab and a notification after each drive
+- Vehicle section shows last fuel, battery, trim, faults and peak power
+- Test data is no longer selected when its option is off
+- Engine ECU tools is always open
