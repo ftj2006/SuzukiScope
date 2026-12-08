@@ -43,8 +43,8 @@ android {
         applicationId = "za.co.pj.szviewer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 118
-        versionName = "1.6.53-alpha"
+        versionCode = 119
+        versionName = "1.6.54-alpha"
     }
 
     buildTypes {

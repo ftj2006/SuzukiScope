@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.54-alpha (119)
+- Total fuel trim added to the default text row
+- Short and long term fuel trim are now in Parked gauges
+- Reset to default now brings in outside temperature
+- Fixed the cut-off + button when changing a row's width
+
 ## 1.6.53-alpha (118)
 - New Power (estimated) gauge in kW, worked out from air flow
 - It is on the default dashboard in place of mass air flow
