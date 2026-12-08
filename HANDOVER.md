@@ -23,7 +23,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.54-alpha (119)**, internal track, 8 Dec 2026, commit 090b6a6, tag `v1.6.54-alpha-build119`:
+- Latest release: **1.6.55-alpha (120)**, internal track, 8 Dec 2026, commit bf8af2f, tag `v1.6.55-alpha-build120`:
+  cold colour, spoken and chime alerts, cold-engine warning, per-car log folders, power factor 1.05. Not yet checked on
+  a phone or in the car.
+- 1.6.54-alpha (119), internal track, 8 Dec 2026, commit 090b6a6, tag `v1.6.54-alpha-build119`:
   total trim in the default text row, short and long term trim parked, reset and row width button fixes. Not yet
   checked on a phone.
 - 1.6.53-alpha (118), internal track, 8 Dec 2026, commit 6b59684, tag `v1.6.53-alpha-build118`:
@@ -178,7 +181,7 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
-- **After 1.6.54:** temperature gauges show blue below a per-field "Cold below" limit (engine oil and water 70 °C,
+- **In 1.6.55:** temperature gauges show blue below a per-field "Cold below" limit (engine oil and water 70 °C,
   gearbox oil 50 °C). Each field's critical alert can use the engine light, a chime and/or speech, played as navigation
   audio (car speakers over Android Auto; not yet heard in the car). "Engine cold" is spoken when oil is below its cold
   limit and RPM or boost passes its "Limit while engine is cold" (4,000 rpm, 0.5 bar). Saved files go in
