@@ -2,6 +2,14 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.55-alpha (120)
+- Temperature gauges show blue while cold
+- Spoken Engine cold warning when pushing a cold engine
+- Critical alerts: choose engine light, chime or spoken
+- Alerts play through the car speakers; Test button in Settings
+- Saved files are grouped in a folder per car
+- Estimated power now reads about 9% higher
+
 ## 1.6.54-alpha (119)
 - Total fuel trim added to the default text row
 - Short and long term fuel trim are now in Parked gauges
