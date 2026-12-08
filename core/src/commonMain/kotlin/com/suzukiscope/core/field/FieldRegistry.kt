@@ -1,5 +1,6 @@
 package com.suzukiscope.core.field
 
+import com.suzukiscope.core.fuel.FuelTracker
 import com.suzukiscope.core.gforce.GForceFieldIds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -397,6 +398,20 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     gaugeMin = 9.0,
                     gaugeMax = 16.0,
                     enabled = false,
+                ),
+                FieldDefinition(
+                    id = "engine.fuel_litres",
+                    label = "Fuel in tank",
+                    unit = "L",
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 101, byteLength = 1, scale = FuelTracker.TANK_LITRES / 255),
+                    gaugeMin = 0.0,
+                    gaugeMax = FuelTracker.TANK_LITRES,
+                    decimals = 0,
+                    enabled = false,
+                    searchTerms = listOf("fuel level", "litres", "liters", "tank", "petrol"),
+                    // Shown smoothed: single readings slosh by many litres.
+                    derivedMetric = DerivedMetric.FUEL_LITRES,
                 ),
                 FieldDefinition(
                     id = "engine.power_reduction",

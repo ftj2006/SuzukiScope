@@ -88,6 +88,8 @@ enum class DerivedMetric {
     BOOST_DEFICIT,
     /** Retired; kept so settings saved by earlier versions still parse. */
     LONGITUDINAL_G,
+    /** The smoothed fuel level in litres, see [com.suzukiscope.core.fuel.FuelTracker]. */
+    FUEL_LITRES,
 }
 
 /** How to build the KWP2000/UDS request for this field. */

@@ -160,6 +160,11 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   recording with the outside temperature, a stationary paddle-hold recording, a drive in D before and after one paddle
   tap (does D show manual for a while?), and a second gearbox snapshot in a few days.
 
+**Fuel tracking (8 Dec, not released):** `core/fuel/FuelTracker.kt` smooths engine `21 00` byte 101 (37 L tank) and
+logs a refill when a session's settled level is 5 L or more above the saved one. Records are per VIN in the vehicle
+profile; each refill writes the whole list to `pj-suzukiscope-fuel-<VIN end>-<id>.csv`. Paul chose no in-app list or
+litres override; corrections happen on the PC and aren't read back. Not yet tested across a real refill.
+
 **App checks:**
 - 1.6.43–1.6.50 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and 1.6.49's Module
   identity card have only been compile- and unit-tested; check them on the phone and in the car.

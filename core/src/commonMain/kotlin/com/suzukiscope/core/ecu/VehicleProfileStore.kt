@@ -1,5 +1,6 @@
 package com.suzukiscope.core.ecu
 
+import com.suzukiscope.core.fuel.FuelState
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -9,6 +10,7 @@ class VehicleProfileStore {
     data class Profile(
         val friendlyName: String? = null,
         val ecuTables: String = "",
+        val fuel: FuelState = FuelState(),
     )
 
     @Serializable
@@ -38,6 +40,12 @@ class VehicleProfileStore {
         val key = normalizeVin(vin) ?: return
         val current = vehicles[key] ?: Profile()
         vehicles[key] = current.copy(ecuTables = tables)
+    }
+
+    fun setFuel(vin: String, fuel: FuelState) {
+        val key = normalizeVin(vin) ?: return
+        val current = vehicles[key] ?: Profile()
+        vehicles[key] = current.copy(fuel = fuel)
     }
 
     fun toJson(): String = json.encodeToString(

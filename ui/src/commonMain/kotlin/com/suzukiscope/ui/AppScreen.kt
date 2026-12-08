@@ -64,6 +64,7 @@ fun AppScreen(
     var showOutputs by rememberSaveable { mutableStateOf(false) }
     val fields by dashboardViewModel.fields.collectAsState()
     val ecuTables by dashboardViewModel.ecuTables.collectAsState()
+    val refillNotice by dashboardViewModel.refillNotice.collectAsState()
     val liveValues by dashboardViewModel.values.collectAsState()
     // Fail safe: engine-running-only outputs stay greyed unless we see a positive live RPM.
     val rpm = liveValues["engine.rpm"]
@@ -133,6 +134,23 @@ fun AppScreen(
                 onClick = { tab = 2 },
                 icon = { Icon(Icons.Outlined.Build, contentDescription = "Diagnostics") },
             )
+        }
+        // A card above the page rather than a dialog, so it never covers the gauges or needs an answer.
+        refillNotice?.let { refill ->
+            androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(8.dp)) {
+                androidx.compose.foundation.layout.Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        androidx.compose.material3.Text(refillTitle(refill), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                        androidx.compose.material3.Text(tankEconomy(refill), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.TextButton(onClick = dashboardViewModel::dismissRefillNotice) {
+                        androidx.compose.material3.Text("OK")
+                    }
+                }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {

@@ -1,5 +1,6 @@
 package com.suzukiscope.ui
 
+import com.suzukiscope.core.fuel.toCsv
 import com.suzukiscope.core.field.FieldDefinition
 import com.suzukiscope.core.field.FieldRegistry
 import com.suzukiscope.core.field.learnedGaugeRange
@@ -364,6 +365,7 @@ class DashboardViewModel(
 
     private fun processEngineReply(timeMs: Long, reply: ByteArray) {
         if (reply.size < 152 || reply[0] != 0x61.toByte() || reply[1] != 0.toByte()) return
+        val fuelLitres = trackFuel(timeMs, reply[101].toInt() and 0xFF, reply[42].toInt() and 0xFF)
         val polled = polledFields()
         val derived = polled.filter { it.derivedMetric != null }
         if (derived.isEmpty()) return
@@ -403,6 +405,7 @@ class DashboardViewModel(
                 com.suzukiscope.core.field.DerivedMetric.TIMING_DEFICIT_SHORT -> result?.timingDeficitDegrees
                 com.suzukiscope.core.field.DerivedMetric.TIMING_DEFICIT_LONG -> result?.longTermTimingDeficitDegrees
                 com.suzukiscope.core.field.DerivedMetric.BOOST_DEFICIT -> result?.boostDeficitKpa
+                com.suzukiscope.core.field.DerivedMetric.FUEL_LITRES -> fuelLitres
                 com.suzukiscope.core.field.DerivedMetric.LONGITUDINAL_G, null -> null
             }
             if (value == null) {
@@ -412,6 +415,50 @@ class DashboardViewModel(
             if (field.derivedMetric == com.suzukiscope.core.field.DerivedMetric.POWER_REDUCTION && result?.reductionHeldAgeSeconds != null) continue
             handleReading(Reading(field.id, timeMs, value))
         }
+    }
+
+    // Fuel records follow the connected VIN; without one there is nowhere to keep them.
+    private var fuelTracker: com.suzukiscope.core.fuel.FuelTracker? = null
+    private var fuelTrackerVin: String? = null
+    private var fuelSavedAtMs = 0L
+    private val _refillNotice = MutableStateFlow<com.suzukiscope.core.fuel.FuelRefill?>(null)
+    /** A refill just detected, until the driver dismisses it. */
+    val refillNotice: StateFlow<com.suzukiscope.core.fuel.FuelRefill?> = _refillNotice.asStateFlow()
+
+    fun dismissRefillNotice() { _refillNotice.value = null }
+
+    private fun trackFuel(timeMs: Long, rawLevel: Int, speedKmh: Int): Double? {
+        val vin = currentVin ?: return null
+        // 0xFF is "no value" rather than a full tank.
+        if (rawLevel == 0xFF) return null
+        val tracker = fuelTracker?.takeIf { fuelTrackerVin == vin }
+            ?: com.suzukiscope.core.fuel.FuelTracker(vehicleProfiles.profileFor(vin)?.fuel ?: com.suzukiscope.core.fuel.FuelState())
+                .also { fuelTracker = it; fuelTrackerVin = vin }
+        val odometer = com.suzukiscope.core.ecu.EcuTables.summarise(_ecuTables.value).odometerKm
+        val before = tracker.state
+        val seen = tracker.observe(timeMs, rawLevel, speedKmh, odometer)
+        val refill = seen.refill
+        // Saving rewrites the whole profile file, so the slowly changing level is only saved now and then.
+        if (refill != null || (tracker.state != before && timeMs - fuelSavedAtMs >= FUEL_SAVE_EVERY_MS)) {
+            fuelSavedAtMs = timeMs
+            vehicleProfiles.setFuel(vin, tracker.state)
+            vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
+        }
+        if (refill != null) {
+            exportFuelList(vin, tracker.state.refills)
+            _refillNotice.value = refill
+            logConnectionEvent("Refill detected: about %.0f L".format(refill.litresAdded))
+        }
+        return seen.litres
+    }
+
+    // A new file each time, holding the whole history, so a copy corrected on a PC is never overwritten.
+    // It lands with the other recordings, so the existing share button picks it up.
+    private fun exportFuelList(vin: String, refills: List<com.suzukiscope.core.fuel.FuelRefill>) {
+        val name = "pj-suzukiscope-fuel-${vin.takeLast(6)}-${newSessionId()}.csv"
+        runCatching {
+            exportSink(listOf(ExportFile(name, refills.toCsv { com.suzukiscope.core.session.formatDateTime(it) })))
+        }.onFailure { logConnectionEvent("Fuel list export failed: ${it.message}") }
     }
 
     private fun schedulePowerPersist() {
@@ -716,6 +763,7 @@ class DashboardViewModel(
         miLampHolders.clear()
         fieldReadingAtMs.clear()
         leverPosition = null
+        fuelTracker?.newSession()
         lastReadingAtMs = currentTimeMillis()
         if (startPolling ?: (wasRunning || newSource is Elm327LiveDataSource)) start()
     }
@@ -1261,6 +1309,7 @@ private val GEARBOX_TABLE_FIELD = FieldDefinition(
 private const val GEAR_FIELD_ID = "engine.gear"
 internal const val GEAR_LEVER_FIELD_ID = "gearbox.lever"
 private const val LEVER_FRESH_MS = 2_000L
+private const val FUEL_SAVE_EVERY_MS = 15_000L
 
 private fun isParkOrNeutral(gear: Double?) = gear == com.suzukiscope.core.field.FieldCodec.GEAR_PARK ||
     gear == com.suzukiscope.core.field.FieldCodec.GEAR_NEUTRAL ||

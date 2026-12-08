@@ -212,7 +212,8 @@ object AppState {
         // Set here rather than in MainActivity so recordings started from Android Auto are saved too.
         dashboardViewModel.setExportSink { files ->
             val saved = ExportStore.save(appCtx, files)
-            saved.filter { it.endsWith(".csv") }.forEach {
+            // The fuel list has its own notice in the app; it isn't a recording.
+            saved.filter { it.endsWith(".csv") && "pj-suzukiscope-fuel-" !in it }.forEach {
                 ExportStore.notifyRecordingSaved(appCtx, it)
                 _recordingSaved.tryEmit(it)
             }
