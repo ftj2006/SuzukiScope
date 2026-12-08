@@ -10,6 +10,7 @@ import com.suzukiscope.core.session.BalanceCut
 import com.suzukiscope.core.session.PowerBalance
 import com.suzukiscope.core.dtc.ScanCode
 import com.suzukiscope.core.dtc.ScanModule
+import com.suzukiscope.core.dtc.toSaved
 import com.suzukiscope.core.elm327.Elm327Client
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,31 +70,45 @@ class DtcViewModel(
     val scan: StateFlow<DtcScanReport?> = _scan.asStateFlow()
 
     /** Progress or outcome text for [scanAll]. */
-    /** Each module's part/software numbers from the last identity read; null until read this session. */
-    private val _moduleIds = MutableStateFlow<List<com.suzukiscope.core.dtc.ModuleIdentity>?>(null)
-    val moduleIds: StateFlow<List<com.suzukiscope.core.dtc.ModuleIdentity>?> = _moduleIds.asStateFlow()
-    private val _moduleIdStatus = MutableStateFlow<String?>(null)
-    val moduleIdStatus: StateFlow<String?> = _moduleIdStatus.asStateFlow()
+    /** Part and software numbers read from each module, kept per car (VIN) on this phone. */
+    private val _moduleIds = MutableStateFlow<List<com.suzukiscope.core.dtc.SavedModuleIds>>(emptyList())
+    val moduleIds: StateFlow<List<com.suzukiscope.core.dtc.SavedModuleIds>> = _moduleIds.asStateFlow()
+    var moduleIdsSink: ((List<com.suzukiscope.core.dtc.SavedModuleIds>) -> Unit)? = null
 
-    /** Reads `1A 80`-`9F` (part and software numbers) from the engine and each CAN module in [modules]. Read-only. */
-    suspend fun readModuleIds(modules: List<ModuleOption>) =
-        withSession({ _moduleIdStatus.value = "Connect to the adapter first" }) { s ->
-            val targets = listOf(ModuleOption("Engine", DtcSession.ENGINE_ECU, isFunctionalAddress = false, isCan = true)) +
-                modules.filter { it.isCan && !it.isFunctionalAddress && it.targetAddress != DtcSession.ENGINE_ECU }
-            val results = ArrayList<com.suzukiscope.core.dtc.ModuleIdentity>()
-            for ((index, module) in targets.withIndex()) {
-                _moduleIdStatus.value = "Reading ${module.label} (${index + 1}/${targets.size})"
-                results += try {
-                    com.suzukiscope.core.dtc.ModuleIdentity(module.label, module.targetAddress, s.readIdentity(module.targetAddress, isCan = true))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    com.suzukiscope.core.dtc.ModuleIdentity(module.label, module.targetAddress, emptyList(), DtcSession.reason(e))
-                }
-                _moduleIds.value = results.toList()
+    fun loadModuleIds(saved: List<com.suzukiscope.core.dtc.SavedModuleIds>) {
+        _moduleIds.value = saved
+    }
+
+    /** The saved part numbers for one car. */
+    fun moduleIdsFor(vin: String?): List<com.suzukiscope.core.dtc.SavedModuleIds> = _moduleIds.value.filter { it.vin == vin }
+
+    /** Part numbers can be read from CAN modules addressed on their own, which includes the engine. */
+    fun canReadIds(module: ModuleOption): Boolean = module.isCan && !module.isFunctionalAddress
+
+    /** Reads `1A 80`-`9F` (part and software numbers) from one module and keeps them. Read-only. */
+    suspend fun readModuleIds(module: ModuleOption, vin: String?, nowMs: Long) =
+        withSession({ _clearOutcomes.value += (module.label to "Connect to the adapter first") }) { s ->
+            _working.value = module.label
+            try {
+                readIdsOne(s, module, vin, nowMs)
+            } finally {
+                _working.value = null
             }
-            _moduleIdStatus.value = "${results.count { it.shown.isNotEmpty() }} of ${results.size} module(s) answered"
         }
+
+    private suspend fun readIdsOne(s: DtcSession, module: ModuleOption, vin: String?, nowMs: Long) {
+        if (!canReadIds(module)) return
+        val identity = try {
+            com.suzukiscope.core.dtc.ModuleIdentity(module.label, module.targetAddress, s.readIdentity(module.targetAddress, isCan = true))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            com.suzukiscope.core.dtc.ModuleIdentity(module.label, module.targetAddress, emptyList(), DtcSession.reason(e))
+        }
+        val saved = identity.toSaved(vin, nowMs)
+        _moduleIds.value = _moduleIds.value.filterNot { it.vin == vin && it.name == module.label } + saved
+        moduleIdsSink?.invoke(_moduleIds.value)
+    }
 
     private val _scanStatus = MutableStateFlow<String?>(null)
     val scanStatus: StateFlow<String?> = _scanStatus.asStateFlow()
@@ -269,14 +284,16 @@ class DtcViewModel(
      * with descriptions, and keeps the result in the scan history. A module that refuses the request still
      * counts as answering; one that stays silent is remembered as unresponsive, as [probeModules] does.
      */
-    suspend fun scanAll(modules: List<ModuleOption>, vin: String?, odometerKm: Int?, nowMs: Long) =
+    suspend fun scanAll(modules: List<ModuleOption>, vin: String?, odometerKm: Int?, nowMs: Long, withIds: Boolean = false) =
         withSession({ _scanStatus.value = "Connect to the adapter first" }) { s ->
             val results = ArrayList<ScanModule>()
             _clearOutcomes.value = emptyMap()
             val all = listOf(ENGINE) + modules
             for ((index, module) in all.withIndex()) {
                 _scanStatus.value = "Reading ${module.label} (${index + 1}/${all.size})"
-                results += readOne(s, module)
+                val result = readOne(s, module)
+                results += result
+                if (withIds && result.answered) readIdsOne(s, module, vin, nowMs)
             }
             persistUnresponsiveModules(_unresponsiveModules.value)
             val report = DtcScanReport(nowMs, vin, odometerKm, results)

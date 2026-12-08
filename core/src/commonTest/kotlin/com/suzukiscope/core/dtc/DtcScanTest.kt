@@ -52,4 +52,12 @@ class DtcScanTest {
         val cleared = report.modules[0].copy(codes = emptyList(), clearedAtMs = 7_000L, clearedCodes = report.modules[0].codes)
         assertTrue("Cleared 7000; before that it showed: P0171" in report.withModule(cleared).toText("t"))
     }
+
+    @Test
+    fun partNumbersCanGoUnderTheirModule() {
+        val ids = listOf(SavedModuleIds("JSAAZC33S00117221", "Engine", 0x7E0, 2_000L, listOf(IdField("Part number", "33910-53S00"))))
+        val text = report.toText("t", ids = ids)
+        assertTrue("P0171  System too lean - Present now, warning light on\n  Part number: 33910-53S00" in text)
+        assertEquals(ids, SavedModuleIds.listFromJson(SavedModuleIds.listToJson(ids)))
+    }
 }

@@ -1,5 +1,9 @@
 package com.suzukiscope.core.dtc
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
 /** One `1A xx` identification value a module returned (bytes after the `5A xx` echo). */
 class ModuleIdentifier(val id: Int, val data: ByteArray) {
     val label: String get() = LABELS[id] ?: "1A %02X".format(id)
@@ -57,3 +61,28 @@ fun List<ModuleIdentity>.toReportText(header: String): String = buildString {
         for ((label, value) in module.shown) appendLine("  $label: $value")
     }
 }.trimEnd()
+
+/** One readable identification value, e.g. "Part number" to "33910-53S..". */
+@Serializable
+data class IdField(val label: String, val value: String)
+
+/** A module's identification as kept on the phone for one car ([vin]), so it shows without reading it again. */
+@Serializable
+data class SavedModuleIds(
+    val vin: String?,
+    val name: String,
+    val address: Int,
+    val readAtMs: Long,
+    val fields: List<IdField>,
+    val error: String? = null,
+) {
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        private val listSerializer = ListSerializer(serializer())
+        fun listToJson(list: List<SavedModuleIds>): String = json.encodeToString(listSerializer, list)
+        fun listFromJson(text: String): List<SavedModuleIds> = json.decodeFromString(listSerializer, text)
+    }
+}
+
+fun ModuleIdentity.toSaved(vin: String?, readAtMs: Long) =
+    SavedModuleIds(vin, name, address, readAtMs, shown.map { (label, value) -> IdField(label, value) }, error)

@@ -48,8 +48,11 @@ data class DtcScanReport(
     /** Module-and-code keys, so two scans can be compared. */
     fun codeKeys(): Set<String> = modules.flatMap { m -> m.codes.map { "${m.name}|${it.code}" } }.toSet()
 
-    /** Plain-text report for sharing, e.g. with a garage; [time] is the scan time already formatted. */
-    fun toText(time: String, formatTime: (Long) -> String = { it.toString() }): String = buildString {
+    /**
+     * Plain-text report for sharing, e.g. with a garage; [time] is the scan time already formatted. [ids] adds each
+     * module's part and software numbers under it.
+     */
+    fun toText(time: String, formatTime: (Long) -> String = { it.toString() }, ids: List<SavedModuleIds> = emptyList()): String = buildString {
         appendLine(if (partial) "SuzukiScope fault read (not a full scan)" else "SuzukiScope fault scan")
         appendLine("Date: $time")
         vin?.let { appendLine("VIN: $it") }
@@ -72,6 +75,10 @@ data class DtcScanReport(
                 append("  ${code.code}  ${code.description ?: "No description in the Suzuki list"}")
                 code.status?.let { append(" - ${plainDtcStatus(it)}") }
                 appendLine()
+            }
+            ids.firstOrNull { it.name == module.name }?.let { saved ->
+                saved.error?.let { appendLine("  Identity: $it") }
+                for (field in saved.fields) appendLine("  ${field.label}: ${field.value}")
             }
         }
     }

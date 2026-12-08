@@ -23,7 +23,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.55-alpha (120)**, internal track, 8 Dec 2026, commit bf8af2f, tag `v1.6.55-alpha-build120`:
+- Latest release: **1.6.56-alpha (121)**, internal track, 8 Dec 2026, commit e5cc3e2, tag `v1.6.56-alpha-build121`:
+  one Faults list with per-module read and clear. Not yet checked on a phone.
+- 1.6.55-alpha (120), internal track, 8 Dec 2026, commit bf8af2f, tag `v1.6.55-alpha-build120`:
   cold colour, spoken and chime alerts, cold-engine warning, per-car log folders, power factor 1.05. Not yet checked on
   a phone or in the car.
 - 1.6.54-alpha (119), internal track, 8 Dec 2026, commit 090b6a6, tag `v1.6.54-alpha-build119`:
@@ -181,7 +183,10 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
-- **Faults screen (after 1.6.55):** one list (Engine first, then answering modules), each row with Read, Clear and its
+- **Module identity (after 1.6.56):** part and software numbers moved from the Vehicle tab into each Faults row (open
+  a row, Read IDs). Kept per VIN in `module-ids.json` (`SavedModuleIds`); Scan all can read them too ("Also read part
+  and software numbers"), and Share can include them. CAN modules addressed on their own only.
+- **Faults screen (in 1.6.56):** one list (Engine first, then answering modules), each row with Read, Clear and its
   own last-read time. A single read or clear replaces only that module's entry in the latest saved scan of the same
   car (`DtcScanReport.withModule`; a clear keeps `clearedCodes`). Scan all / Clear all run the modules in turn. The
   separate Engine and Other modules cards and the "Scan modules" probe button are gone; ticking "Include modules that

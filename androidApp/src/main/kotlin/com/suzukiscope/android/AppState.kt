@@ -369,6 +369,17 @@ object AppState {
         }
     }
 
+    /** Each car's module part and software numbers, so they show without reading them again. */
+    fun initModuleIds(file: File) {
+        if (file.exists()) {
+            runCatching { com.suzukiscope.core.dtc.SavedModuleIds.listFromJson(file.readText()) }
+                .onSuccess { dtcViewModel.loadModuleIds(it) }
+        }
+        dtcViewModel.moduleIdsSink = { saved ->
+            runCatching { file.parentFile?.mkdirs(); file.writeText(com.suzukiscope.core.dtc.SavedModuleIds.listToJson(saved)) }
+        }
+    }
+
     /** Loads previously-persisted unresponsive DTC module keys, if any. */
     fun initDtcModulesPersistence(file: File) {
         if (dtcModulesFile != null) return
