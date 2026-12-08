@@ -47,6 +47,9 @@ A sample is in a gear when RPM ÷ km/h is within 6% of that gear, at 10 km/h or 
 - No knock-retard or "limit active" byte in `21 00`: no undecoded byte that varies during the drive tracks the timing drops
   (varying undecoded offsets: 8, 18, 48, 97, 98, 103, 107, 120, 144; 48 falls steadily with RPM at full load and is not knock).
   Detection has to come from advance against the baseline.
+- Engine ECU `0x7E0` refuses service `22` (`7F 22 11`, service not supported; `probe services`, 6 Dec 2026), so there are
+  no identifier reads to scan. A bare `23` (read memory) gets `7F 23 12` rather than `11`; not investigated, and the
+  addresses of any knock values are unknown.
 - Likely knock retard at 1794924702786–703605 (16:02:25): 5th, 3,300–3,450 RPM, MAP 186–217 kPa,
   advance −2.5 to −5.5° where the same cell reaches 3–5°. Intake air temperature (B) normal (32–33 °C).
 - Similar 6–8° drops at 1794924997337 (4th, 3,700 RPM) and 1794925604366 (5th, 3,590 RPM, adv −4.0 vs 5.0).
@@ -55,6 +58,37 @@ A sample is in a gear when RPM ÷ km/h is within 6% of that gear, at 10 km/h or 
   this is the throttle removing torque; ESP is the likely cause, as on 21 Nov, but there is no ABS data for this drive.)
 - First comparison of the drive against its own baseline: long-term deficit +2.3° over 152 loaded samples;
   48 samples 3° or more below the best seen. A single drive is a weak baseline (232 loaded samples, many cells with only 3).
+
+## Service manual (checked 2026-12-08)
+
+- The K14C has one knock sensor, on the upper cylinder block on the intake side (under the intake manifold), read by the
+  ECM on two signal wires. Faults are P0327 / P0328.
+- Suzuki's scan tool data list for the K14C ECM has `Ignition Advance` but no knock, retard or octane item, so the
+  dealer tool doesn't show knock either.
+
+## Full byte scan (2026-12-08)
+
+All of Paul's car's logs (74,136 engine `21 00` replies; other cars excluded): 2,384 held full-pedal boosted samples,
+15 sharp retard events (12 of them on 21 Nov). Every byte, signed byte, 16-bit word and bit was tested two ways: against
+the timing deficit within the same gear/RPM/boost cell and day, and for changing around the events more than in calm
+full throttle.
+
+- Only advance itself (byte 27) tracks the deficit (r = 1.00). The next best are RPM, speed and boost (r about 0.34),
+  then bytes 48 and 144 (about 0.25), which drift with the pull and don't step at the event.
+- Nothing behaves like a knock counter, flag or retard value. Treat `21 00` as not carrying one.
+
+## Byte scan against power reduction (2026-12-08)
+
+Same logs, offsets excluding `61 00`. Targets: air-flow and MAP shortfall at settled full pedal (1,896 samples, per
+gear/250-RPM cell, air corrected for charge temperature), throttle-cut / boost-withheld samples (48), and values that sit
+still within a drive but differ between drives (10 drives with enough full pedal).
+
+- Everything that stood out is an already catalogued field: throttle sensor voltages (59, 60), rear O2 (75), fuel level
+  (99), battery temperature (111) and the high-pressure fuel pump target (144, follows load). No limit flag, boost
+  target or learned-retard value appears.
+- Air shortfall per drive ranks with charge-air temperature (rank correlation 0.89) even after the density correction;
+  the drives with the most timing deficit are not the ones most short of air. Only 10 drives, with road, fuel and
+  weather mixed in, so this is a pointer rather than a cause.
 
 ## Long-term power loss (without octane booster) — hypotheses to test
 

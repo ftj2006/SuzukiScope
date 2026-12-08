@@ -1,5 +1,6 @@
 package com.suzukiscope.ui
 
+import com.suzukiscope.core.fuel.toCsv
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,6 +58,8 @@ fun AppScreen(
     nowMs: () -> Long = { 0L },
     /** Shares plain text (a fault scan report) through the platform's share sheet. */
     onShareText: ((String) -> Unit)? = null,
+    /** Shares a CSV file (the fuel list) as (name, contents). */
+    onShareCsv: ((String, String) -> Unit)? = null,
 ) {
     val vehicleVin by dashboardViewModel.vehicleVin.collectAsState()
     // Saveable, so rotating the phone (which recreates the activity) keeps the open tab.
@@ -65,6 +68,9 @@ fun AppScreen(
     val fields by dashboardViewModel.fields.collectAsState()
     val ecuTables by dashboardViewModel.ecuTables.collectAsState()
     val refillNotice by dashboardViewModel.refillNotice.collectAsState()
+    val fuelTracking by dashboardViewModel.fuelTrackingEnabled.collectAsState()
+    val fuelRefills by dashboardViewModel.fuelRefills.collectAsState()
+    var diagnosticsPage by rememberSaveable { mutableStateOf(DiagnosticsPage.FAULTS) }
     val liveValues by dashboardViewModel.values.collectAsState()
     // Fail safe: engine-running-only outputs stay greyed unless we see a positive live RPM.
     val rpm = liveValues["engine.rpm"]
@@ -181,6 +187,28 @@ fun AppScreen(
                     formatTime = formatTime,
                     nowMs = nowMs,
                     onShareText = onShareText,
+                    page = diagnosticsPage,
+                    onPageChange = { diagnosticsPage = it },
+                    vehicleTools = { EcuToolsSection(dashboardViewModel) },
+                    fuelPage = if (!fuelTracking) null else {
+                        {
+                            FuelPage(
+                                fuelRefills,
+                                formatTime,
+                                onShare = onShareCsv?.let { share ->
+                                    {
+                                        share(
+                                            com.suzukiscope.core.session.carFileName(
+                                                "suzukiscope-fuel", vehicleVin, com.suzukiscope.core.session.newSessionId(), ".csv",
+                                            ),
+                                            fuelRefills.toCsv { com.suzukiscope.core.session.formatDateTime(it) },
+                                        )
+                                    }
+                                },
+                                onPumpLitres = dashboardViewModel::setRefillPumpLitres,
+                            )
+                        }
+                    },
                 )
             }
         }

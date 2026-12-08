@@ -59,6 +59,7 @@ that TCS acted or that ESP was enabled.
 | Offset | Status | Reading | Evidence |
 |---|---|---|---|
 | 7, 8, 9, 10 | **Likely** | Wheel speeds, 1 km/h per bit | Median difference to engine speed 0. Under full pedal in 1st–3rd, 7 and 8 read ≈ 1.8 km/h above 9 and 10 (driven fronts slipping); equal under braking. Offset 10 is the slowest in left-hand corners. Exact wheel order unconfirmed. |
+| 17 | **Confirmed** (zero and direction) | Master cylinder (brake) pressure; MPa = raw × 0.1 − 2.0 is the catalogue scale, not checked against a gauge | 2026-12-08, 9,114 replies paired with engine data: exactly 0 MPa with the brake off and moving, rises with braking (r = 0.78 with deceleration), up to about 8 MPa. |
 | 18 | Catalogue | Lateral acceleration (×0.02 − 2.56 g) | Reaches −0.86 g in left-hand corners. |
 | 19–20 | Catalogue | Yaw rate (×0.05 − 1638.4 °/s) | −39 °/s in the same corners; sign matches lateral g. |
 | 41.1 | **Candidate** | Stability-control status | Set in short windows that coincide with most full-pedal cuts on 21 Nov 08:50–08:53 at 0.6–0.85 g. User reports ESP disabled via a brake-pedal-switch fault; this bit's action/state semantics need validation. |
@@ -185,18 +186,18 @@ has 780 `7E1 21 05` replies (about 0.7 Hz) beside engine `21 00`. Offsets below 
 | Where | Reading | Status |
 |---|---|---|
 | Engine byte 108, TCM byte 84 | 9 in **both P and N**, 8 reverse, 1-6 gear, 0 changing/engaging. 9 is not "park" alone. | **Confirmed** |
-| TCM byte 83 | Lever: 8 = R, 9 = N, 10 = P, 11 = D, 14 = manual (14 also appears in D for some samples). | **Confirmed** for P, R, N, M; D reads 11 or 14 |
+| TCM byte 83 | Lever: 8 = R, 9 = N, 10 = P, 11 = D, 14 = manual (14 also appears in D for some samples). | **Confirmed**. 14 with the D voltages is temporary manual mode (8 Dec) |
 | TCM bytes 9-10 / 11-12 (selector sensors, V) | P 0.66/4.33, R 1.66/3.33, N 2.16/2.83, D 2.66/2.33, M 3.18/1.81 | **Confirmed** |
 | TCM bytes 2-3 / 4-5 (input / output shaft, rpm x 0.25) | Median ratios 4.046, 2.372, 1.555, 1.159, 0.852, 0.673 for gears 1-6 | **Confirmed** |
 | TCM byte 127 bit 5 / bit 4 | Reverse lamp (R only) / start permitted (P and N) | **Confirmed** |
 | TCM byte 109 "vehicle speed (Engine CM)" | Always 255 on this car | Not usable |
-| TCM byte 116 paddles | Down seen twice, up never (presses can fall between samples) | Unconfirmed |
+| TCM byte 116 paddles | Bit 4 up, bit 5 down, as in the catalogue (8 Dec: each held in P; downshifts in D) | **Confirmed** |
 
 **Bytes SZ Viewer does not map** (same recording):
 
 | TCM bytes | Reading | Status |
 |---|---|---|
-| 6 | Gearbox oil temperature, °C = raw - 40. Rose smoothly 32 to 84 °C in 18 minutes, lagging coolant (50 to 92 °C). | **Likely**: confirm from a cold start, where it should begin near ambient |
+| 6 | Gearbox oil temperature, °C = raw - 40. Rose smoothly 32 to 84 °C in 18 minutes, lagging coolant (50 to 92 °C). | **Confirmed** (see 8 Dec start below) |
 | 59 | Coolant temperature, °C = raw - 40 (within 2 °C of the engine's value in 767 of 780 samples) | **Confirmed** |
 | 50-51 | Engine speed, rpm = raw x 0.25 | **Confirmed** |
 | 106 | Vehicle speed, km/h | **Likely** |
@@ -212,6 +213,18 @@ Gearbox snapshot: only tables `05`, `30`, `31`, `32`, `60`, `61`, `7F`, `80` ans
 programming date 2019-09-02; `21 80` is the text `89503FK00G2` (meaning unconfirmed). `30`-`32` hold
 repeating 34-byte records that look like samples around a stored event (rpm-like pairs, a temperature-like first byte);
 `60`-`61` look like 32-bit lifetime counters. Both **unconfirmed**: compare with a second snapshot after more driving.
+
+## Automatic-car start and drive (2026-12-08 08:07)
+
+12 minutes, 528 `7E1 21 05` replies.
+
+- **Gearbox oil temperature (byte 6):** started at 24 °C with outside 20, intake 19, engine oil 30 and coolant 41 °C, and
+  rose smoothly to 71 °C while coolant reached 90. A separate, slower temperature that starts near ambient.
+- **Paddles (byte 116):** held in P, bit 5 (down) then bit 4 (up). In D, three of the five entries into lever value 14
+  follow a bit 5 sample with the gear going 5 to 3; the other D entries most likely fell between samples. The selector
+  sensors stayed at the D voltage (2.66 V), against 3.18 V with the lever really in manual.
+- Gear ratios, coolant byte 59 (526/528 within 2 °C) and lock-up slip repeat the 7 Dec figures.
+- The app showed P and N correctly, with a brief "P/N" on a few readings, mostly while the lever was moving.
 
 ## Not found yet
 

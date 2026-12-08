@@ -234,7 +234,7 @@ Implemented (2026-11-23; included in 1.6.17-alpha):
   pulls (poor fuel, heat soak) never lower it and a single glitch can't set it. No VIN = nothing learned or compared.
 - References live in app-private storage (`power-references.json`), never in the app build: the car is modified
   (upgraded turbo and tune), so factory figures don't apply. Config > Diagnostics > Power reference has Reset (after a
-  tune or hardware change) and Export (`pj-suzukiscope-power-reference-*.json`: VIN model prefix plus an anonymous id,
+  tune or hardware change) and Export (`suzukiscope-power-reference-*.json`: VIN model prefix plus an anonymous id,
   no serial, with cell definitions and the learning rule so several vehicles' exports can be collated).
 - Derived fields, disabled by default. For live use: **Power reduction** (combined: 100 × (1 − airflow ratio × spark
   efficiency), 0% at part pedal, turbo spool-up ignored) and **Power reduction (long-term)** — the median of the last 100

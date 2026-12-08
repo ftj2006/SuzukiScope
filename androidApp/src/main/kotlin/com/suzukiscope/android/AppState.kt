@@ -204,6 +204,7 @@ object AppState {
         appContext = context.applicationContext
         dashboardViewModel.alertSink = AndroidCriticalAlertSink(context)
         AutoCrashLog.init(context)
+        AutoCrashLog.connectedVin = { dashboardViewModel.connectedVin }
         val appCtx = context.applicationContext
         scope.launch {
             combine(dashboardViewModel.isLogging, phoneVisible) { recording, visible -> recording && !visible }
@@ -213,7 +214,7 @@ object AppState {
         dashboardViewModel.setExportSink { files ->
             val saved = ExportStore.save(appCtx, files)
             // The fuel list has its own notice in the app; it isn't a recording.
-            saved.filter { it.endsWith(".csv") && "pj-suzukiscope-fuel-" !in it }.forEach {
+            saved.filter { it.endsWith(".csv") && "suzukiscope-fuel-" !in it }.forEach {
                 ExportStore.notifyRecordingSaved(appCtx, it)
                 _recordingSaved.tryEmit(it)
             }
@@ -264,12 +265,19 @@ object AppState {
     fun initPersistence(file: File) {
         if (persistFile != null) return
         persistFile = file
+        val newInstall = !file.exists()
         FieldRegistryStore.load(dashboardViewModel.registry, file)
         dashboardViewModel.refreshFields()
         resetDefaultScalesOnce(File(file.parentFile, "gauge-defaults-v2.txt"))
         resetDefaultScalesOnce(File(file.parentFile, "gauge-defaults-v3.txt"), setOf("engine.boost_pressure", "engine.boost_relative"))
         resetDefaultScalesOnce(File(file.parentFile, "gauge-defaults-v4.txt"), setOf("engine.boost_relative"))
         dashboardViewModel.widenLearnedScales()
+        if (newInstall) dashboardViewModel.resetToDefaultLayout(com.suzukiscope.core.field.FieldCatalogLoader.loadFullCatalog())
+        scope.launch {
+            dashboardViewModel.transmission.collect {
+                if (it == com.suzukiscope.core.field.Transmission.AUTOMATIC) dashboardViewModel.useGearboxGauge()
+            }
+        }
     }
 
     // Applies the current default ranges/thresholds to the default gauges ([only] those ids, if given)

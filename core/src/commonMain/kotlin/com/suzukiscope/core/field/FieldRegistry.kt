@@ -64,6 +64,47 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         _fields[id]?.let { _fields[id] = it.copy(autoRow = autoRow, autoSlot = autoSlot) }
     }
 
+    /**
+     * Puts the dashboard rows and Parked gauges back to the default layout; every other field returns to All fields.
+     * Limits, names and scales the user chose are kept.
+     */
+    fun applyDefaultLayout(automatic: Boolean = false) {
+        for (field in _fields.values.toList()) {
+            val place = DEFAULT_LAYOUT[field.id]
+            val picked = place != null || field.id in DEFAULT_PARKED_IDS
+            _fields[field.id] = withCatalogDefaults(field).copy(
+                enabled = picked,
+                recordEnabled = field.recordEnabled || (picked && !field.isGForceMeter),
+                autoRow = place?.first,
+                autoSlot = place?.second,
+            )
+        }
+        if (automatic) useGearboxGauge()
+    }
+
+    /**
+     * On an automatic, gearbox oil temperature takes battery voltage's default place and battery voltage is parked.
+     * Does nothing once either has been moved.
+     */
+    fun useGearboxGauge() {
+        val battery = _fields[BATTERY_ID] ?: return
+        val gearbox = _fields[GEARBOX_OIL_ID]?.takeIf { !it.enabled } ?: return
+        val (row, slot) = DEFAULT_LAYOUT.getValue(BATTERY_ID)
+        if (!battery.enabled || battery.autoRow != row || battery.autoSlot != slot) return
+        _fields[GEARBOX_OIL_ID] = gearbox.copy(enabled = true, recordEnabled = true, autoRow = row, autoSlot = slot)
+        _fields[BATTERY_ID] = battery.copy(autoRow = null, autoSlot = null)
+    }
+
+    // Some catalogue entries have no useful scale or update rate; replaces only the original ones.
+    private fun withCatalogDefaults(source: FieldDefinition): FieldDefinition {
+        val slow = CATALOG_UPDATE_EVERY_MS[source.id]?.takeIf { source.updateEveryMs == 0L }
+        val field = if (slow == null) source else source.copy(updateEveryMs = slow)
+        val (original, better) = CATALOG_SCALES[field.id] ?: return field
+        if (field.gaugeMin to field.gaugeMax != original) return field
+        defaultRanges[field.id] = better
+        return field.copy(gaugeMin = better.first, gaugeMax = better.second)
+    }
+
     /** Puts [ids] first, in that order; every other field keeps its relative order after them. */
     fun reorder(ids: List<String>) {
         val reordered = LinkedHashMap<String, FieldDefinition>()
@@ -88,7 +129,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 label = field.label, unit = field.unit, searchTerms = field.searchTerms,
                 request = field.request, decode = field.decode, decimals = field.decimals, derivedMetric = field.derivedMetric,
             )
-                ?: field
+                ?: withCatalogDefaults(field)
             if (field.id !in defaultRanges) defaultRanges[field.id] = field.gaugeMin to field.gaugeMax
         }
         val removable = { field: FieldDefinition -> isCatalogId(field.id) && !field.enabled }
@@ -163,7 +204,13 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             ) ?: persisted
         }
         for ((id, field) in _fields) {
-            if (!merged.containsKey(id)) merged[id] = field
+            if (merged.containsKey(id)) continue
+            // A gauge new to an existing install doesn't appear on its dashboard by itself.
+            merged[id] = if (loaded.isNotEmpty() && id in DEFAULT_LAYOUT_IDS) {
+                field.copy(enabled = false, recordEnabled = false, autoRow = null, autoSlot = null)
+            } else {
+                field
+            }
         }
         _fields.clear()
         _fields.putAll(merged)
@@ -330,12 +377,11 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     gaugeMin = 0.0,
                     gaugeMax = 6.0,
                     decimals = 0,
-                    enabled = false,
                 ),
                 // Automatic gearbox, `7E1 21 05`; both worked out from the 2026-12-07 6AT recording.
                 FieldDefinition(
                     id = "at.oil_temp",
-                    label = "Unconfirmed: Gearbox oil temperature",
+                    label = "Gearbox oil temperature",
                     unit = "\u00B0C",
                     request = TCM_05,
                     decode = DecodeSpec(skipBytes = 6, byteLength = 1, offset = -40.0),
@@ -445,6 +491,19 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     derivedMetric = DerivedMetric.POWER_REDUCTION_LONG,
                 ),
                 FieldDefinition(
+                    id = "engine.knock_events",
+                    label = "Knock events (estimated)",
+                    unit = "",
+                    request = SUZUKI_ENGINE_00,
+                    decode = DecodeSpec(skipBytes = 29),
+                    gaugeMin = 0.0,
+                    gaugeMax = 20.0,
+                    decimals = 0,
+                    enabled = false,
+                    searchTerms = listOf("knock", "detonation", "timing retard", "ignition pull", "octane"),
+                    derivedMetric = DerivedMetric.KNOCK_EVENTS,
+                ),
+                FieldDefinition(
                     id = "engine.power_detail_airflow",
                     label = "Power detail: airflow vs best",
                     unit = "%",
@@ -518,7 +577,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     gaugeMin = -2.56,
                     gaugeMax = 2.54,
                     decimals = 2,
-                    enabled = true,
+                    enabled = false,
+                    recordEnabled = true,
                     searchTerms = listOf("g force", "lateral acceleration", "abs", "esp"),
                 ),
                 FieldDefinition(
@@ -549,20 +609,50 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     recordEnabled = true,
                     searchTerms = listOf("g force", "longitudinal acceleration", "abs", "esp"),
                 ),
-            ).map { field -> DEFAULT_PLACEMENTS[field.id]?.let { (row, slot) -> field.copy(autoRow = row, autoSlot = slot) } ?: field },
+            ),
+        ).apply { applyDefaultLayout() }
+
+        private const val BATTERY_ID = "engine.battery_voltage"
+        private const val GEARBOX_OIL_ID = "at.oil_temp"
+
+        // A new install's dashboard as row to slot: a text row above two rows of gauges, the most important on the
+        // right, nearest the driver. Some ids are catalogue fields, placed once the catalogue is merged.
+        private val DEFAULT_LAYOUT: Map<String, Pair<Int, Int>> = mapOf(
+            "bcm.can.08.outside_temperature_p0" to (0 to 2),
+            "engine.fuel_litres" to (0 to 3),
+            "engine.speed" to (0 to 4),
+            "engine.gear" to (0 to 5),
+            GForceFieldIds.METER to (1 to 0),
+            "engine.can.00.air_flow_p38" to (1 to 1),
+            "engine.can.00.advance_angle_p27" to (1 to 2),
+            "engine.rpm" to (1 to 3),
+            "engine.boost_relative" to (1 to 4),
+            "engine.power_reduction" to (2 to 0),
+            "engine.can.00.intake_air_temperature_p145" to (2 to 1),
+            BATTERY_ID to (2 to 2),
+            "engine.water_temp" to (2 to 3),
+            "engine.oil_temp" to (2 to 4),
+        )
+        private val DEFAULT_PARKED_IDS = setOf(
+            "engine.can.00.bank_1_p21",
+            "engine.can.00.fuel_rail_pressure_p28",
+            "engine.boost_pressure",
+            "engine.throttle",
         )
 
-        // Rows for the default gauges on a fresh install (default layout: a text row above two Large rows);
-        // only gauges in a row are shown, so without these a new install would start with an empty dashboard.
-        private val DEFAULT_PLACEMENTS: Map<String, Pair<Int, Int>> = mapOf(
-            "engine.oil_temp" to (0 to 1),
-            "engine.water_temp" to (0 to 2),
-            "engine.throttle" to (0 to 3),
-            ESTIMATED_LATERAL_G_ID to (0 to 4),
-            "engine.boost_pressure" to (1 to 1),
-            "engine.rpm" to (1 to 2),
-            "engine.speed" to (1 to 3),
-            GForceFieldIds.METER to (2 to 2),
+        /** Every field the default layout uses, including the automatic's. */
+        val DEFAULT_LAYOUT_IDS: Set<String> = DEFAULT_LAYOUT.keys + DEFAULT_PARKED_IDS + GEARBOX_OIL_ID
+
+        // Outside temperature barely changes and is the only gauge read from the body module.
+        private val CATALOG_UPDATE_EVERY_MS = mapOf("bcm.can.08.outside_temperature_p0" to 60_000L)
+
+        private val UNSET_SCALE = 0.0 to 100.0
+        private val CATALOG_SCALES: Map<String, Pair<Pair<Double, Double>, Pair<Double, Double>>> = mapOf(
+            "engine.can.00.intake_air_temperature_p145" to ((-40.0 to 215.0) to (0.0 to 100.0)),
+            "engine.can.00.air_flow_p38" to (UNSET_SCALE to (0.0 to 160.0)),
+            "engine.can.00.advance_angle_p27" to (UNSET_SCALE to (-20.0 to 60.0)),
+            "engine.can.00.bank_1_p21" to (UNSET_SCALE to (-30.0 to 30.0)),
+            "engine.can.00.fuel_rail_pressure_p28" to (UNSET_SCALE to (0.0 to 25_000.0)),
         )
     }
 }

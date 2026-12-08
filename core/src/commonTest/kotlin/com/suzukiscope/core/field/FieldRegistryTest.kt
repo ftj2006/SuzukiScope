@@ -73,13 +73,13 @@ class FieldRegistryTest {
     }
 
     @Test
-    fun estimatedAbsLateralGIsEnabledWithTheCapturedStationaryValue() {
+    fun estimatedAbsLateralGIsRecordedWithTheCapturedStationaryValue() {
         val field = FieldRegistry.withExampleDefaults().get("abs.can.261_56100_61mb_00.g_sensor_lateral_p18")!!
         val payload = ByteArray(21).apply { this[20] = 0x7F }
 
         assertEquals("Lateral G", field.label)
         assertEquals("G", field.unit)
-        assertEquals(true, field.enabled)
+        assertEquals(false, field.enabled)
         assertEquals(true, field.recordEnabled)
         assertEquals(-2.56, field.gaugeMin)
         assertEquals(2.54, field.gaugeMax)
@@ -92,7 +92,7 @@ class FieldRegistryTest {
         val lateral = registry.get("abs.can.261_56100_61mb_00.g_sensor_lateral_p18")!!
         val meter = registry.get("abs.g_meter")!!
 
-        assertTrue(lateral.enabled)
+        assertTrue(lateral.recordEnabled)
         assertEquals("Lateral G", lateral.label)
         assertTrue(meter.enabled)
         assertTrue(meter.isGForceMeter)

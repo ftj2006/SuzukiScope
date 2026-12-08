@@ -3,7 +3,7 @@ package com.suzukiscope.core.fuel
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
-/** One detected refill. Litres come from the fuel level sensor, so they are estimates. */
+/** One detected refill. Litres come from the fuel level sensor, so they are estimates until [pumpLitres] is entered. */
 @Serializable
 data class FuelRefill(
     val timeMs: Long,
@@ -14,8 +14,13 @@ data class FuelRefill(
     val tankKm: Int? = null,
     /** The level just after the refill before this one. */
     val previousLitresAfter: Double? = null,
+    /** The litres the pump showed, entered by the driver; null while only the sensor estimate is known. */
+    val pumpLitres: Double? = null,
 ) {
-    val litresAdded: Double get() = litresAfter - litresBefore
+    val litresAdded: Double get() = pumpLitres ?: (litresAfter - litresBefore)
+
+    /** The level this refill left in the tank, which the next tank's fuel use is measured from. */
+    val filledToLitres: Double get() = litresBefore + litresAdded
 
     /** Fuel used since the previous refill. */
     val tankLitres: Double? get() = previousLitresAfter?.let { it - litresBefore }
@@ -36,8 +41,28 @@ data class FuelRefill(
 }
 
 /**
- * The refills as a spreadsheet, oldest first, for checking and correcting on a PC (the app does not read it back).
- * `receipt_litres` is left blank to fill in. Numbers always use a decimal point, whatever the phone's language.
+ * Sets (or with null clears) the pump litres of the refill at [timeMs]. The following refill is relinked to the new
+ * level, so its economy changes; the tank before the edited refill is still measured by the sensor.
+ */
+fun List<FuelRefill>.withPumpLitres(timeMs: Long, litres: Double?): List<FuelRefill> {
+    val index = indexOfFirst { it.timeMs == timeMs }
+    if (index < 0) return this
+    val result = toMutableList()
+    result[index] = result[index].copy(pumpLitres = litres)
+    if (index + 1 < size) result[index + 1] = result[index + 1].copy(previousLitresAfter = result[index].filledToLitres)
+    return result
+}
+
+/** Economy across every tank with a usable figure: total fuel over total distance. Null when there is none. */
+fun List<FuelRefill>.averageLitresPer100Km(): Double? {
+    val usable = filter { it.litresPer100Km != null }
+    if (usable.isEmpty()) return null
+    return usable.sumOf { it.tankLitres!! } / usable.sumOf { it.tankKm!! } * 100
+}
+
+/**
+ * The refills as a spreadsheet, oldest first (the app does not read it back). `receipt_litres` holds the pump figure
+ * where one was entered, else is left blank. Numbers always use a decimal point, whatever the phone's language.
  */
 fun List<FuelRefill>.toCsv(formatTime: (Long) -> String): String {
     fun number(value: Double?) = value?.let { ((it * 10).roundToInt() / 10.0).toString() }.orEmpty()
@@ -48,10 +73,10 @@ fun List<FuelRefill>.toCsv(formatTime: (Long) -> String): String {
         listOf(
             formatTime(refill.timeMs),
             refill.odometerKm?.toString().orEmpty(),
-            number(refill.litresAdded),
-            "",
+            number(refill.litresAfter - refill.litresBefore),
+            number(refill.pumpLitres),
             number(refill.litresBefore),
-            number(refill.litresAfter),
+            number(refill.filledToLitres),
             refill.tankKm?.toString().orEmpty(),
             number(refill.tankLitres),
             number(per100),
@@ -127,6 +152,10 @@ class FuelTracker(initial: FuelState = FuelState()) {
         return Observation(settled, refill)
     }
 
+    fun setPumpLitres(timeMs: Long, litres: Double?) {
+        state = state.copy(refills = state.refills.withPumpLitres(timeMs, litres))
+    }
+
     /** Forget the readings in hand, so the next settled level is compared with the saved one again. */
     fun newSession() {
         recent.clear()
@@ -138,7 +167,7 @@ class FuelTracker(initial: FuelState = FuelState()) {
     private fun refill(timeMs: Long, odometerKm: Int?, before: Double, after: Double): FuelRefill {
         val previous = state.refills.lastOrNull()
         val km = if (odometerKm != null && previous?.odometerKm != null) odometerKm - previous.odometerKm else null
-        return FuelRefill(timeMs, odometerKm, before, after, km, previous?.litresAfter)
+        return FuelRefill(timeMs, odometerKm, before, after, km, previous?.filledToLitres)
     }
 
     private fun median(values: Collection<Double>): Double {

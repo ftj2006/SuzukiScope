@@ -16,6 +16,7 @@ class VehicleProfileStore {
     @Serializable
     private data class Saved(
         val activeVin: String? = null,
+        val fuelTracking: Boolean = false,
         val vehicles: Map<String, Profile> = emptyMap(),
     )
 
@@ -23,6 +24,21 @@ class VehicleProfileStore {
     private val vehicles = LinkedHashMap<String, Profile>()
     var activeVin: String? = null
         private set
+
+    /** Whether refills are detected and recorded; off until the driver turns it on. */
+    var fuelTracking: Boolean = false
+        private set
+
+    /** Turning tracking on forgets each saved level, so fuel added while it was off isn't logged as one refill. */
+    fun setFuelTracking(enabled: Boolean) {
+        if (enabled && !fuelTracking) {
+            vehicles.keys.toList().forEach { vin ->
+                val profile = vehicles.getValue(vin)
+                vehicles[vin] = profile.copy(fuel = profile.fuel.copy(lastLitres = null))
+            }
+        }
+        fuelTracking = enabled
+    }
 
     fun profileFor(vin: String?): Profile? = normalizeVin(vin)?.let(vehicles::get)
 
@@ -50,7 +66,7 @@ class VehicleProfileStore {
 
     fun toJson(): String = json.encodeToString(
         Saved.serializer(),
-        Saved(activeVin = activeVin, vehicles = vehicles.toMap()),
+        Saved(activeVin = activeVin, fuelTracking = fuelTracking, vehicles = vehicles.toMap()),
     )
 
     fun loadJson(text: String) {
@@ -60,6 +76,7 @@ class VehicleProfileStore {
             normalizeVin(vin)?.let { vehicles[it] = profile }
         }
         activeVin = normalizeVin(saved.activeVin)
+        fuelTracking = saved.fuelTracking
     }
 
     private fun normalizeVin(vin: String?): String? = vin

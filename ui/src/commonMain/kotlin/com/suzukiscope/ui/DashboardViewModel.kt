@@ -1,6 +1,8 @@
 package com.suzukiscope.ui
 
+import com.suzukiscope.core.field.isCritical
 import com.suzukiscope.core.fuel.toCsv
+import com.suzukiscope.core.session.carFileName
 import com.suzukiscope.core.field.FieldDefinition
 import com.suzukiscope.core.field.FieldRegistry
 import com.suzukiscope.core.field.learnedGaugeRange
@@ -49,9 +51,9 @@ class DashboardViewModel(
     /** Fires once per threshold crossing (e.g. vibration/tone); null = silent (default, desktop). */
     var alertSink: CriticalAlertSink? = null,
 ) {
-    data class LoggingRun(val id: String, val readings: List<Reading>)
+    data class LoggingRun(val id: String, val readings: List<Reading>, val vin: String? = null)
     data class ExportFile(val name: String, val contents: String)
-    data class ConnectionLog(val id: String, val contents: String)
+    data class ConnectionLog(val id: String, val contents: String, val vin: String? = null)
 
     private val busFields = MutableStateFlow(registry.fields.filter { it.busProtocol == Elm327Protocol.CAN_11BIT_500K })
     /** Fields of the current vehicle bus only; the other bus's fields keep their own selection for switching back. */
@@ -146,12 +148,11 @@ class DashboardViewModel(
             _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC
         // The gearbox is only asked for the lever position while the engine reports park-or-neutral.
         val needLever = _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC &&
-            polled.any { it.id == GEAR_FIELD_ID } && isParkOrNeutral(_values.value[GEAR_FIELD_ID])
+            polled.any { it.id == GEAR_FIELD_ID } && parkNeutralGear.needsLever
         return withLeverPosition(withGearboxTable(polled, fields.value, recordGearbox), needLever)
     }
 
-    private var leverPosition: Int? = null
-    private var leverAtMs = 0L
+    private val parkNeutralGear = com.suzukiscope.core.field.ParkNeutralGear()
     private var currentIoLog = (source as? Elm327LiveDataSource)?.ioLog
     private var currentIoLogId: String? = null
     private var currentConnectionEstablished = false
@@ -180,7 +181,11 @@ class DashboardViewModel(
     private suspend fun trackStaleFields() {
         while (true) {
             val now = currentTimeMillis()
-            val stale = dashboardFields().filter { !it.isGForceMeter }.filter { field ->
+            val shown = dashboardFields()
+            // The G-meter greys out on its lateral sensor, which needn't be a gauge of its own.
+            val lateral = registry.get(com.suzukiscope.core.gforce.GForceFieldIds.LATERAL)
+                ?.takeIf { shown.any { field -> field.isGForceMeter } }
+            val stale = (shown + listOfNotNull(lateral)).filter { !it.isGForceMeter }.filter { field ->
                 // A field set to update slowly isn't stale just because its next read isn't due yet.
                 now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > maxOf(STALE_MS, field.updateEveryMs * 5 / 2)
             }.map { it.id }.toSet()
@@ -214,17 +219,14 @@ class DashboardViewModel(
 
     private fun handleReading(incoming: Reading) {
         if (incoming.fieldId == GEAR_LEVER_FIELD_ID) {
-            leverPosition = incoming.value.toInt()
-            leverAtMs = currentTimeMillis()
-            // Update a gear already on screen straight away, without waiting for the next engine reply.
-            if (isParkOrNeutral(_values.value[GEAR_FIELD_ID])) {
-                _values.value = _values.value + (GEAR_FIELD_ID to com.suzukiscope.core.field.FieldCodec.parkOrNeutral(leverPosition))
+            // Update the gear on screen straight away, without waiting for the next engine reply.
+            parkNeutralGear.onLever(incoming.value.toInt(), currentTimeMillis())?.let {
+                _values.value = _values.value + (GEAR_FIELD_ID to it)
             }
             return
         }
-        val reading = if (incoming.fieldId == GEAR_FIELD_ID && incoming.value == com.suzukiscope.core.field.FieldCodec.GEAR_PARK_OR_NEUTRAL) {
-            val fresh = leverPosition?.takeIf { currentTimeMillis() - leverAtMs < LEVER_FRESH_MS }
-            incoming.copy(value = com.suzukiscope.core.field.FieldCodec.parkOrNeutral(fresh))
+        val reading = if (incoming.fieldId == GEAR_FIELD_ID) {
+            incoming.copy(value = parkNeutralGear.onGear(incoming.value, currentTimeMillis()))
         } else {
             incoming
         }
@@ -277,6 +279,11 @@ class DashboardViewModel(
     private val _usingBoosterReference = MutableStateFlow<Boolean?>(null)
     val usingBoosterReference: StateFlow<Boolean?> = _usingBoosterReference.asStateFlow()
     @Volatile private var currentVin: String? = null
+    /** The connected car's VIN; null on test data or when disconnected. */
+    val connectedVin: String? get() = currentVin
+    // The car a recording and a connection log belong to, kept after disconnecting so their files are still named for it.
+    private var runVin: String? = null
+    private var ioLogVin: String? = null
 
     private val _transmission = MutableStateFlow<com.suzukiscope.core.field.Transmission?>(null)
     /** Detected at connect; null while not connected to a CAN vehicle. */
@@ -343,7 +350,7 @@ class DashboardViewModel(
             _fieldProbeStatus.value = "No power reference learned yet"
             return
         }
-        val name = "pj-suzukiscope-power-reference-${newSessionId()}.json"
+        val name = "suzukiscope-power-reference-${newSessionId()}.json"
         exportSink(listOf(ExportFile(name, powerReferences.exportJson(currentTimeMillis()))))
         _fieldProbeStatus.value = "Saved $name in Documents/SuzukiScope (VIN serials left out)"
     }
@@ -362,6 +369,10 @@ class DashboardViewModel(
             }
         }
     }
+
+    private var knockEvents = 0
+    private var knockVin: String? = null
+    private var knockLastReplyMs = 0L
 
     private fun processEngineReply(timeMs: Long, reply: ByteArray) {
         if (reply.size < 152 || reply[0] != 0x61.toByte() || reply[1] != 0.toByte()) return
@@ -394,6 +405,14 @@ class DashboardViewModel(
         val vin = currentVin
         val detector = vin?.let { powerReferences.detectorFor(it) } ?: unidentifiedDetector
         val result = detector.observe(sample, learn = vin != null)
+        // The count is for one drive: it survives a dropped adapter but not a long stop or another car.
+        if (vin != knockVin || timeMs - knockLastReplyMs > KNOCK_NEW_DRIVE_MS) knockEvents = 0
+        knockVin = vin
+        knockLastReplyMs = timeMs
+        if (result?.knockEvent == true) {
+            knockEvents++
+            logConnectionEvent("Knock-like timing pull %d at %.0f rpm, gear %d".format(knockEvents, sample.rpm, sample.gear))
+        }
         if (result?.referenceChanged == true) schedulePowerPersist()
         _powerReductionHeldAge.value = result?.reductionHeldAgeSeconds
         for (field in derived) {
@@ -406,6 +425,7 @@ class DashboardViewModel(
                 com.suzukiscope.core.field.DerivedMetric.TIMING_DEFICIT_LONG -> result?.longTermTimingDeficitDegrees
                 com.suzukiscope.core.field.DerivedMetric.BOOST_DEFICIT -> result?.boostDeficitKpa
                 com.suzukiscope.core.field.DerivedMetric.FUEL_LITRES -> fuelLitres
+                com.suzukiscope.core.field.DerivedMetric.KNOCK_EVENTS -> knockEvents.toDouble()
                 com.suzukiscope.core.field.DerivedMetric.LONGITUDINAL_G, null -> null
             }
             if (value == null) {
@@ -419,6 +439,13 @@ class DashboardViewModel(
 
     // Fuel records follow the connected VIN; without one there is nowhere to keep them.
     private var fuelTracker: com.suzukiscope.core.fuel.FuelTracker? = null
+    // Smooths the litres gauge, which works whether or not refills are being tracked.
+    private val fuelGauge = com.suzukiscope.core.fuel.FuelTracker()
+    private val _fuelTrackingEnabled = MutableStateFlow(false)
+    val fuelTrackingEnabled: StateFlow<Boolean> = _fuelTrackingEnabled.asStateFlow()
+    private val _fuelRefills = MutableStateFlow<List<com.suzukiscope.core.fuel.FuelRefill>>(emptyList())
+    /** The shown vehicle's refills, oldest first. */
+    val fuelRefills: StateFlow<List<com.suzukiscope.core.fuel.FuelRefill>> = _fuelRefills.asStateFlow()
     private var fuelTrackerVin: String? = null
     private var fuelSavedAtMs = 0L
     private val _refillNotice = MutableStateFlow<com.suzukiscope.core.fuel.FuelRefill?>(null)
@@ -427,10 +454,37 @@ class DashboardViewModel(
 
     fun dismissRefillNotice() { _refillNotice.value = null }
 
+    @kotlin.jvm.Synchronized
+    fun setFuelTrackingEnabled(enabled: Boolean) {
+        vehicleProfiles.setFuelTracking(enabled)
+        // Rebuilt from the profile on the next reading, with whatever level it now holds.
+        fuelTracker = null
+        if (!enabled) _refillNotice.value = null
+        _fuelTrackingEnabled.value = enabled
+        vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
+    }
+
+    /** Sets, or with null clears, the pump litres of one of the shown vehicle's refills. */
+    fun setRefillPumpLitres(timeMs: Long, litres: Double?) {
+        val vin = vehicleProfiles.activeVin ?: return
+        val live = fuelTracker?.takeIf { fuelTrackerVin == vin }
+        val tracker = live
+            ?: com.suzukiscope.core.fuel.FuelTracker(vehicleProfiles.profileFor(vin)?.fuel ?: return)
+        tracker.setPumpLitres(timeMs, litres)
+        vehicleProfiles.setFuel(vin, tracker.state)
+        vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
+        _fuelRefills.value = tracker.state.refills
+        if (_refillNotice.value?.timeMs == timeMs) {
+            _refillNotice.value = tracker.state.refills.firstOrNull { it.timeMs == timeMs }
+        }
+    }
+
     private fun trackFuel(timeMs: Long, rawLevel: Int, speedKmh: Int): Double? {
-        val vin = currentVin ?: return null
         // 0xFF is "no value" rather than a full tank.
         if (rawLevel == 0xFF) return null
+        val shown = fuelGauge.observe(timeMs, rawLevel, speedKmh, null).litres
+        val vin = currentVin
+        if (vin == null || !_fuelTrackingEnabled.value) return shown
         val tracker = fuelTracker?.takeIf { fuelTrackerVin == vin }
             ?: com.suzukiscope.core.fuel.FuelTracker(vehicleProfiles.profileFor(vin)?.fuel ?: com.suzukiscope.core.fuel.FuelState())
                 .also { fuelTracker = it; fuelTrackerVin = vin }
@@ -445,17 +499,18 @@ class DashboardViewModel(
             vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
         }
         if (refill != null) {
+            _fuelRefills.value = tracker.state.refills
             exportFuelList(vin, tracker.state.refills)
             _refillNotice.value = refill
             logConnectionEvent("Refill detected: about %.0f L".format(refill.litresAdded))
         }
-        return seen.litres
+        return shown
     }
 
     // A new file each time, holding the whole history, so a copy corrected on a PC is never overwritten.
     // It lands with the other recordings, so the existing share button picks it up.
     private fun exportFuelList(vin: String, refills: List<com.suzukiscope.core.fuel.FuelRefill>) {
-        val name = "pj-suzukiscope-fuel-${vin.takeLast(6)}-${newSessionId()}.csv"
+        val name = carFileName("suzukiscope-fuel", vin, newSessionId(), ".csv")
         runCatching {
             exportSink(listOf(ExportFile(name, refills.toCsv { com.suzukiscope.core.session.formatDateTime(it) })))
         }.onFailure { logConnectionEvent("Fuel list export failed: ${it.message}") }
@@ -472,8 +527,8 @@ class DashboardViewModel(
 
     private fun checkCritical(id: String, value: Double) {
         val field = registry.get(id) ?: return
-        val threshold = field.criticalThreshold ?: return
-        val inCritical = value >= threshold
+        if (field.criticalThreshold == null) return
+        val inCritical = field.isCritical(value, wasCritical = id in fieldsInCritical)
         if (inCritical) {
             if (fieldsInCritical.add(id)) {
                 // Test data still flashes the screen but stays silent.
@@ -746,6 +801,8 @@ class DashboardViewModel(
         (newSource as? Elm327LiveDataSource)?.ioLog?.let { currentIoLog = it }
         currentVin = (newSource as? Elm327LiveDataSource)?.vin
         if (newSource is Elm327LiveDataSource) {
+            ioLogVin = currentVin
+            if (_isLogging.value) runVin = runVin ?: currentVin
             currentVin?.let(::selectVehicleProfile) ?: clearVehicleProfileDisplay()
         } else {
             showVehicleProfile(vehicleProfiles.activeVin)
@@ -762,8 +819,9 @@ class DashboardViewModel(
         miLampJob?.cancel()
         miLampHolders.clear()
         fieldReadingAtMs.clear()
-        leverPosition = null
+        parkNeutralGear.reset()
         fuelTracker?.newSession()
+        fuelGauge.newSession()
         lastReadingAtMs = currentTimeMillis()
         if (startPolling ?: (wasRunning || newSource is Elm327LiveDataSource)) start()
     }
@@ -784,6 +842,7 @@ class DashboardViewModel(
         }
         currentIoLog = ioLog
         currentIoLogId = if (ioLog != null) newSessionId() else null
+        ioLogVin = null
         currentConnectionEstablished = false
     }
 
@@ -795,7 +854,7 @@ class DashboardViewModel(
         if (!_debugLogsEnabled.value) return
         val combined = combinedCurrentConnectionLog() ?: return
         connectionLogs += combined
-        exportSink(listOf(ExportFile("pj-suzukiscope-connection-log-${combined.id}.txt", combined.contents)))
+        exportSink(listOf(ExportFile(carFileName("suzukiscope-connection-log", combined.vin, combined.id, ".txt"), combined.contents)))
         failedConnectionLogs.clear()
         currentIoLog = null
         currentIoLogId = null
@@ -804,7 +863,7 @@ class DashboardViewModel(
 
     private fun combinedCurrentConnectionLog(): ConnectionLog? {
         val current = currentIoLog?.toText()?.takeUnless { it == "No adapter traffic logged yet." }
-        if (failedConnectionLogs.isEmpty()) return current?.let { ConnectionLog(currentIoLogId ?: newSessionId(), it) }
+        if (failedConnectionLogs.isEmpty()) return current?.let { ConnectionLog(currentIoLogId ?: newSessionId(), it, ioLogVin) }
         val output = StringBuilder()
         val repeatedErrors = LinkedHashMap<String, Pair<String, Int>>()
         failedConnectionLogs.forEachIndexed { index, failed ->
@@ -827,7 +886,7 @@ class DashboardViewModel(
             repeats.forEach { (line, count) -> output.appendLine("${count}x ${line.substringAfter(' ').trim()}") }
         }
         val id = failedConnectionLogs.firstOrNull()?.id ?: currentIoLogId ?: newSessionId()
-        return ConnectionLog(id, output.toString())
+        return ConnectionLog(id, output.toString(), ioLogVin)
     }
 
     fun setFieldEnabled(id: String, enabled: Boolean) {
@@ -997,6 +1056,22 @@ class DashboardViewModel(
     }
 
     /** Merges in every field the extraction catalog found (all modules, disabled by default). */
+    /** The default dashboard and Parked gauges; [catalog] supplies the gauges that aren't built in. */
+    fun resetToDefaultLayout(catalog: List<FieldDefinition>) {
+        registry.mergeCatalog(catalog)
+        registry.applyDefaultLayout(_transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC)
+        setAutoLayout(com.suzukiscope.core.layout.AutoLayoutConfig())
+        _fields.value = registry.fields
+        persist()
+        widenLearnedScales()
+    }
+
+    fun useGearboxGauge() {
+        registry.useGearboxGauge()
+        _fields.value = registry.fields
+        persist()
+    }
+
     fun loadFullCatalog(catalog: List<FieldDefinition>) {
         registry.mergeCatalog(catalog)
         _fields.value = registry.fields
@@ -1083,6 +1158,7 @@ class DashboardViewModel(
 
     fun loadVehicleProfiles(text: String) {
         runCatching { vehicleProfiles.loadJson(text) }
+        _fuelTrackingEnabled.value = vehicleProfiles.fuelTracking
         showVehicleProfile(vehicleProfiles.activeVin)
     }
 
@@ -1104,17 +1180,19 @@ class DashboardViewModel(
         val profile = vehicleProfiles.profileFor(vin)
         _vehicleFriendlyName.value = profile?.friendlyName
         _ecuTables.value = com.suzukiscope.core.ecu.EcuTables.fromText(profile?.ecuTables.orEmpty())
+        _fuelRefills.value = profile?.fuel?.refills.orEmpty()
     }
 
     private fun clearVehicleProfileDisplay() {
         _vehicleVin.value = null
         _vehicleFriendlyName.value = null
         _ecuTables.value = emptyMap()
+        _fuelRefills.value = emptyList()
     }
 
     private fun saveSnapshotFile(snapshot: com.suzukiscope.core.session.EcuSnapshot, suffix: String = "", kind: String = "ecu"): String {
         val id = newSessionId()
-        val name = "pj-suzukiscope-$kind-snapshot-$id$suffix.txt"
+        val name = carFileName("suzukiscope-$kind-snapshot", currentVin, "$id$suffix", ".txt")
         exportSink(listOf(ExportFile(name, "Snapshot $id$suffix\n" + snapshot.text)))
         return name
     }
@@ -1215,6 +1293,7 @@ class DashboardViewModel(
         _peaks.value = emptyMap()
         clearGMeter()
         _sessionId.value = newSessionId()
+        runVin = currentVin
         _isLogging.value = true
     }
 
@@ -1229,11 +1308,11 @@ class DashboardViewModel(
         val id = _sessionId.value
         val raw = takeRawReplies()
         if (id != null && raw.isNotEmpty()) {
-            exportSink(listOf(ExportFile("pj-suzukiscope-raw-$id.txt", "# time_ms module request reply\n" + raw.joinToString("\n"))))
+            exportSink(listOf(ExportFile(carFileName("suzukiscope-raw", runVin, id, ".txt"), "# time_ms module request reply\n" + raw.joinToString("\n"))))
         }
         if (id != null && readings.isNotEmpty() && _completedRuns.value.none { it.id == id }) {
-            _completedRuns.value = _completedRuns.value + LoggingRun(id, readings)
-            exportSink(listOf(ExportFile("pj-suzukiscope-run-$id.csv", recorder.toCsv(
+            _completedRuns.value = _completedRuns.value + LoggingRun(id, readings, runVin)
+            exportSink(listOf(ExportFile(carFileName("suzukiscope-run", runVin, id, ".csv"), recorder.toCsv(
                 labelFor = { fieldId -> registry.get(fieldId)?.label ?: fieldId },
                 unitFor = { fieldId -> registry.get(fieldId)?.unit?.let(::displayUnit) ?: "" },
                 readings = readings,
@@ -1245,7 +1324,7 @@ class DashboardViewModel(
         val current = recorder.readings()
         val id = _sessionId.value
         return if (id != null && current.isNotEmpty() && _completedRuns.value.none { it.id == id }) {
-            _completedRuns.value + LoggingRun(id, current)
+            _completedRuns.value + LoggingRun(id, current, runVin)
         } else {
             _completedRuns.value
         }
@@ -1260,7 +1339,7 @@ class DashboardViewModel(
         .filter { it.id in runIds }
         .map { run ->
             ExportFile(
-                "pj-suzukiscope-run-${run.id}.csv",
+                carFileName("suzukiscope-run", run.vin, run.id, ".csv"),
                 recorder.toCsv(
                     labelFor = { id -> registry.get(id)?.label ?: id },
                     unitFor = { id -> registry.get(id)?.unit?.let(::displayUnit) ?: "" },
@@ -1272,10 +1351,6 @@ class DashboardViewModel(
     fun connectionLogsForExport(): List<ConnectionLog> {
         return connectionLogs + listOfNotNull(combinedCurrentConnectionLog())
     }
-
-    /** Unique per-session file name so exporting multiple sessions doesn't overwrite each other. */
-    fun exportCsvFileName(): String = "pj-suzukiscope-log-${_sessionId.value ?: newSessionId()}.csv"
-    fun exportLogFileName(): String = "pj-suzukiscope-connection-log-${_sessionId.value ?: newSessionId()}.txt"
 
     /** Raw ELM327 AT-command/response trace for the active hardware connection (if any) —
      * useful for diagnosing the first few real vehicle connections, safe to ignore otherwise. */
@@ -1308,12 +1383,8 @@ private val GEARBOX_TABLE_FIELD = FieldDefinition(
 
 private const val GEAR_FIELD_ID = "engine.gear"
 internal const val GEAR_LEVER_FIELD_ID = "gearbox.lever"
-private const val LEVER_FRESH_MS = 2_000L
 private const val FUEL_SAVE_EVERY_MS = 15_000L
-
-private fun isParkOrNeutral(gear: Double?) = gear == com.suzukiscope.core.field.FieldCodec.GEAR_PARK ||
-    gear == com.suzukiscope.core.field.FieldCodec.GEAR_NEUTRAL ||
-    gear == com.suzukiscope.core.field.FieldCodec.GEAR_PARK_OR_NEUTRAL
+private const val KNOCK_NEW_DRIVE_MS = 5 * 60_000L
 
 /** Adds the hidden lever-position read (`7E1 21 05` byte 83), which tells park from neutral. Never a gauge. */
 internal fun withLeverPosition(polled: List<FieldDefinition>, need: Boolean): List<FieldDefinition> =

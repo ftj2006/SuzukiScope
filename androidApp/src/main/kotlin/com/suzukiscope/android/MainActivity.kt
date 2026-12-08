@@ -71,7 +71,7 @@ private const val CRITICAL_FLASH_MS = 2500L
  */
 class MainActivity : ComponentActivity() {
     /** [whatsNew]: every release after the installed one up to the available one, newest first. */
-    private data class UpdatePrompt(val versionCode: Int, val versionName: String, val whatsNew: List<ChangelogEntry>, val immediate: Boolean)
+    private data class UpdatePrompt(val versionCode: Int, val versionName: String, val whatsNew: List<ChangelogEntry>, val immediate: Boolean, val offeredByPlay: Boolean = true)
     // Full changelog for Settings; null while closed, empty while loading.
     private var changelog by mutableStateOf<List<ChangelogEntry>?>(null)
 
@@ -195,6 +195,17 @@ class MainActivity : ComponentActivity() {
                             java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
                         },
                         nowMs = { System.currentTimeMillis() },
+                        onShareCsv = { name, contents ->
+                            val file = java.io.File(java.io.File(cacheDir, "shared").apply { mkdirs() }, name)
+                            file.writeText(contents)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/csv"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(send, "Share fuel list"))
+                        },
                         onShareText = { text ->
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -301,9 +312,15 @@ class MainActivity : ComponentActivity() {
                 updatePrompt?.let { prompt ->
                     AlertDialog(
                         onDismissRequest = { updatePrompt = null },
-                        title = { Text("SuzukiScope ${prompt.versionName} is available") },
+                        title = { Text("SuzukiScope ${prompt.versionName} is ${if (prompt.offeredByPlay) "available" else "published"}") },
                         text = {
                             androidx.compose.foundation.layout.Column {
+                                if (!prompt.offeredByPlay) {
+                                    Text(
+                                        "Google Play hasn't offered it to this phone yet. It may appear after checking for updates in the Play Store.",
+                                        modifier = androidx.compose.ui.Modifier.padding(bottom = 12.dp),
+                                    )
+                                }
                                 Text(
                                     "What's new since ${BuildConfig.VERSION_NAME}",
                                     style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
@@ -438,7 +455,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    showUpToDate -> android.widget.Toast.makeText(this, "SuzukiScope is up to date (${BuildConfig.VERSION_NAME}).", android.widget.Toast.LENGTH_LONG).show()
+                    showUpToDate -> reportNothingOffered()
                 }
             }
             .addOnFailureListener {
@@ -451,6 +468,21 @@ class MainActivity : ComponentActivity() {
                     ).show()
                 }
             }
+    }
+
+    /** Play offers no update: say so only if the published changelog has nothing newer either. */
+    private fun reportNothingOffered() {
+        lifecycleScope.launch {
+            val newer = Changelog.newerThan(withContext(Dispatchers.IO) { loadChangelog(preferOnline = true) }, BuildConfig.VERSION_CODE)
+            if (isFinishing || isDestroyed) return@launch
+            val latest = newer.firstOrNull()
+            if (latest == null) {
+                android.widget.Toast.makeText(this@MainActivity, "SuzukiScope is up to date (${BuildConfig.VERSION_NAME}).", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                pendingUpdateInfo = null
+                updatePrompt = UpdatePrompt(latest.versionCode, latest.versionName, newer, immediate = false, offeredByPlay = false)
+            }
+        }
     }
 
     /**
@@ -550,7 +582,10 @@ class MainActivity : ComponentActivity() {
         }
         val dir = java.io.File(cacheDir, "shared").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val file = java.io.File(dir, "suzukiscope-debug-${System.currentTimeMillis()}.txt").apply { writeText(report) }
+        val file = java.io.File(
+            dir,
+            com.suzukiscope.core.session.carFileName("suzukiscope-debug", viewModel.connectedVin, System.currentTimeMillis().toString(), ".txt"),
+        ).apply { writeText(report) }
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

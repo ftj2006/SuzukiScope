@@ -90,6 +90,8 @@ enum class DerivedMetric {
     LONGITUDINAL_G,
     /** The smoothed fuel level in litres, see [com.suzukiscope.core.fuel.FuelTracker]. */
     FUEL_LITRES,
+    /** Sudden timing pulls since connecting, see [com.suzukiscope.core.session.PowerLimitValues.knockEvent]. */
+    KNOCK_EVENTS,
 }
 
 /** How to build the KWP2000/UDS request for this field. */

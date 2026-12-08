@@ -98,6 +98,7 @@ fun ConfigScreen(
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
     var moduleInfo by remember { mutableStateOf<String?>(null) }
     var listHelpOpen by remember { mutableStateOf(false) }
+    var resetLayoutAsked by remember { mutableStateOf(false) }
     val tags = remember(fields) { tableTags(fields) }
     val autoLayout by viewModel.autoLayout.collectAsState()
     // The gauges in a row: the only ones shown and polled (parked ones aren't).
@@ -108,7 +109,6 @@ fun ConfigScreen(
     var showNoDataFields by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val vehicleProtocol by viewModel.vehicleProtocol.collectAsState()
     var settingsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var diagnosticsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val busFields = fields.filter { it.busProtocol == vehicleProtocol }
     val filtered = (if (filter.isBlank()) busFields else busFields.filter {
         val query = filter.trim()
@@ -123,13 +123,10 @@ fun ConfigScreen(
     val visible = filtered.sortedByDescending { it.enabled }
     val debugLogsEnabled by viewModel.debugLogsEnabled.collectAsState()
     val testDataEnabled by viewModel.testDataEnabled.collectAsState()
+    val fuelTrackingEnabled by viewModel.fuelTrackingEnabled.collectAsState()
     val rawRepliesEnabled by viewModel.rawRepliesEnabled.collectAsState()
     val fieldProbeStatus by viewModel.fieldProbeStatus.collectAsState()
-    val transmission by viewModel.transmission.collectAsState()
-    val isAutomatic = transmission == com.suzukiscope.core.field.Transmission.AUTOMATIC
     var noDataScanStarted by remember { mutableStateOf(false) }
-    val powerReferenceStatus by viewModel.powerReferenceStatus.collectAsState()
-    val usingBoosterReference by viewModel.usingBoosterReference.collectAsState()
     val noDataCount = busFields.count { it.verifiedNoData && !it.enabled }
 
     editingField?.let { field ->
@@ -146,6 +143,25 @@ fun ConfigScreen(
                 viewModel.setFlashMiOnCritical(field.id, flashMiOnCritical)
                 editingField = null
             },
+        )
+    }
+    if (resetLayoutAsked) {
+        AlertDialog(
+            onDismissRequest = { resetLayoutAsked = false },
+            title = { Text("Reset to default layout?") },
+            text = {
+                Text(
+                    "This replaces your dashboard rows and Parked gauges with the default ones. " +
+                        "Your limits, scales and short names are kept."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    resetLayoutAsked = false
+                    viewModel.resetToDefaultLayout(com.suzukiscope.core.field.FieldCatalogLoader.loadFullCatalog())
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { resetLayoutAsked = false }) { Text("Cancel") } },
         )
     }
     if (listHelpOpen) {
@@ -330,7 +346,7 @@ fun ConfigScreen(
             expanded = settingsExpanded,
             onToggle = { settingsExpanded = !settingsExpanded },
         ) {
-            // Three groups split by lines, no headings: app and fields, logs and testing, then the ECU tools fold.
+            // Two groups split by a line, no headings: app and fields, then logs and testing.
             if (appVersion != null || onCheckForUpdates != null || onShowChangelog != null) {
                 SettingRow(appVersion?.let { "Version $it" } ?: "SuzukiScope") {
                     onCheckForUpdates?.let { SmallAction("Update", onClick = it) }
@@ -350,61 +366,16 @@ fun ConfigScreen(
                     Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
                 }
             }
+            SettingRow("Dashboard layout") {
+                SmallAction("Reset to default") { resetLayoutAsked = true }
+            }
             androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            ToggleRow("Fuel tracking (refills and economy)", fuelTrackingEnabled) { viewModel.setFuelTrackingEnabled(it) }
             ToggleRow("Save connection logs", debugLogsEnabled, trailing = {
                 SmallAction("View", enabled = debugLogsEnabled) { debugLogOpen = true }
             }) { viewModel.setDebugLogsEnabled(it) }
             ToggleRow("Save raw replies with recordings", rawRepliesEnabled) { viewModel.setRawRepliesEnabled(it) }
             ToggleRow("Show test data option", testDataEnabled) { viewModel.setTestDataEnabled(it) }
-            if (vehicleProtocol == Elm327Protocol.CAN_11BIT_500K) {
-                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().height(40.dp).clickable { diagnosticsExpanded = !diagnosticsExpanded },
-                ) {
-                    Text(if (diagnosticsExpanded) "\u25BE" else "\u25B8", modifier = Modifier.width(20.dp))
-                    Text("Engine ECU tools", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    if (!diagnosticsExpanded) {
-                        Text(
-                            if (isAutomatic) "Snapshots, power reference" else "Snapshot, power reference",
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (diagnosticsExpanded) {
-                    Text(
-                        "Engine running; live data pauses while these run.",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SettingRow("Save every ECU table to a file") {
-                        SmallAction("Snapshot") { viewModel.launch { saveEcuSnapshot() } }
-                    }
-                    if (isAutomatic) {
-                        SettingRow("Save every gearbox table to a file (in P, up to 4 min)") {
-                            SmallAction("Snapshot") { viewModel.launch { saveGearboxSnapshot() } }
-                        }
-                    }
-                    Text(
-                        powerReferenceStatus,
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        usingBoosterReference?.let { usingBooster ->
-                            SmallAction(if (usingBooster) "Use learned" else "Use booster") { viewModel.setBoosterReference(!usingBooster) }
-                        }
-                        SmallAction("Export") { viewModel.exportPowerReferences() }
-                        SmallAction("Reset") { viewModel.resetPowerReference() }
-                    }
-                    if (!noDataScanStarted) {
-                        fieldProbeStatus?.let {
-                            Text(it, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                }
-            }
         }
         }
         item {

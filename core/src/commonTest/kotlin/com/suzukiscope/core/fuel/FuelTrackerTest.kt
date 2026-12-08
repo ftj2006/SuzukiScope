@@ -70,6 +70,25 @@ class FuelTrackerTest {
     }
 
     @Test
+    fun pumpLitresReplaceTheEstimateAndChangeTheNextTank() {
+        val tracker = FuelTracker(FuelState(lastLitres = 8.0))
+        val first = connect(tracker, 33.0, 52_000).single()
+        connect(tracker, 9.0, 52_320)
+
+        tracker.setPumpLitres(first.timeMs, 20.0)
+        val second = connect(tracker, 35.0, 52_330).single()
+
+        assertEquals(20.0, tracker.state.refills.first().litresAdded)
+        val used = first.litresBefore + 20.0 - second.litresBefore
+        assertEquals(used / 330 * 100, assertNotNull(second.litresPer100Km), 0.001)
+
+        tracker.setPumpLitres(first.timeMs, null)
+        val relinked = tracker.state.refills
+        assertEquals(first.litresAdded, relinked.first().litresAdded)
+        assertEquals(first.litresAfter, assertNotNull(relinked.last().previousLitresAfter), 0.001)
+    }
+
+    @Test
     fun theExportListsEveryRefillWithABlankReceiptColumn() {
         val tracker = FuelTracker(FuelState(lastLitres = 8.0))
         connect(tracker, 33.0, 52_000)

@@ -1,0 +1,59 @@
+package com.suzukiscope.core.field
+
+import com.suzukiscope.core.layout.AutoLayoutConfig
+import com.suzukiscope.core.layout.shownFields
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class DefaultLayoutTest {
+    private val registry = FieldRegistry.withExampleDefaults().apply {
+        mergeCatalog(FieldCatalogLoader.loadFullCatalog())
+        applyDefaultLayout()
+    }
+
+    private fun row(index: Int) = AutoLayoutConfig().shownFields(registry.fields)
+        .filter { it.autoRow == index }.sortedBy { it.autoSlot }.map { it.label }
+
+    private fun parked() = registry.fields.filter { it.enabled && it.autoRow == null }.map { it.label }.toSet()
+
+    @Test
+    fun everyDefaultGaugeExistsAndSitsWhereAgreed() {
+        assertEquals(emptyList(), FieldRegistry.DEFAULT_LAYOUT_IDS.filter { registry.get(it) == null })
+        assertEquals(listOf("Outside temperature", "Fuel in tank", "Speed", "Gear"), row(0))
+        assertEquals(listOf("G-meter", "Mass air flow", "Timing advance", "Engine RPM", "Boost (relative)"), row(1))
+        assertEquals(
+            listOf("Power reduction", "Intake air temperature (B)", "Battery Voltage", "Water Temperature", "Oil Temperature"),
+            row(2),
+        )
+        assertEquals(setOf("Total fuel trim", "Fuel rail pressure", "Boost (absolute)", "Throttle plate (actual)"), parked())
+    }
+
+    @Test
+    fun outsideTemperatureIsReadOnceAMinute() {
+        assertEquals(60_000L, registry.get("bcm.can.08.outside_temperature_p0")!!.updateEveryMs)
+    }
+
+    @Test
+    fun anAutomaticSwapsBatteryForGearboxTemperatureInPlace() {
+        registry.useGearboxGauge()
+        assertEquals("Gearbox oil temperature", row(2)[2])
+        assertNull(registry.get("engine.battery_voltage")!!.autoRow)
+    }
+
+    @Test
+    fun aMovedBatteryGaugeIsLeftAlone() {
+        registry.setAutoPlacement("engine.battery_voltage", 0, 0)
+        registry.useGearboxGauge()
+        assertEquals(false, registry.get("at.oil_temp")!!.enabled)
+    }
+
+    @Test
+    fun resetKeepsTheUsersLimits() {
+        registry.setThresholds("engine.oil_temp", 100.0, 105.0)
+        registry.setEnabled("engine.knock_events", true)
+        registry.applyDefaultLayout()
+        assertEquals(105.0, registry.get("engine.oil_temp")!!.criticalThreshold)
+        assertEquals(false, registry.get("engine.knock_events")!!.enabled)
+    }
+}

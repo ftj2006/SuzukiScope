@@ -48,6 +48,8 @@ WSL can't open Windows COM ports, so a small PowerShell bridge relays the port t
 |---|---|
 | `pedals [--seconds 120] [--modules BCM --tables 08]` | Read-only (one `21` table): prints every byte that changes while you press pedals/switches; bytes that move by themselves in the first 6 s are ignored. |
 | `balance [--cyl 1,2,3,4] [--rounds 4]` | **Writes to the engine ECU:** cuts each injector in turn (about 1.2 s, always released) while reading rpm from `21 00`; reports the mean rpm dip per cylinder. The order rotates each round. Warm engine, idle, parked. Writes `balance.csv`. |
+| `speed` | Read-only: times `21 00` reads from the ABS and engine in several ways (as the app does, expected frame count, fewer switching commands, `STPX`) and reports which is quickest and whether replies stayed complete. Ignition on is enough; about a minute. Writes `speed.txt`. |
+| `memcheck` | Read-only: does the engine ECU allow memory reads (service `23`)? A few one- or four-byte reads, no session change or security access. Ignition on is enough; about a minute. Prints `OPEN`, `LOCKED`, `UNCLEAR` or `REFUSED` and writes `memcheck.txt`. |
 | `ioreport` | Sends only `30 0B 01` and `30 0B 02` (report state / conditions of the injector output) to the engine ECU; nothing is operated. |
 | `check` | Run first: confirms the bridge, the adapter (`ATI`, `ATRV`) and the car (VIN) all answer. Exits non-zero otherwise. |
 | `discover [--modules 261,7E4]` | Read-only presence check: sends `1A 87` (else `21 00`) to every CAN id in the field catalogue and prints the `--modules` list of those that answer, so `sweep` doesn't spend ~3.5 min timing out on an absent module. |

@@ -10,6 +10,8 @@ object AutoCrashLog {
     private var context: Context? = null
     private var enabled = false
     private var file: File? = null
+    /** The connected car's VIN, for naming exported crash files. */
+    var connectedVin: () -> String? = { null }
 
     fun init(context: Context) {
         if (file != null) return
@@ -30,7 +32,7 @@ object AutoCrashLog {
         val details = throwable?.let { StringWriter().also { writer -> it.printStackTrace(PrintWriter(writer)) }.toString() }.orEmpty()
         val entry = "${Instant.now()} $message\n$details\n"
         file?.appendText(entry)
-        if (exportCrash && throwable != null) context?.let { ExportStore.saveDebugEntry(it, entry) }
+        if (exportCrash && throwable != null) context?.let { ExportStore.saveDebugEntry(it, entry, runCatching(connectedVin).getOrNull()) }
     }
 
     fun setEnabled(value: Boolean) { enabled = value }

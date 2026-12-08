@@ -96,9 +96,10 @@ class ConfigLayoutTest {
     }
 
     @Test
-    fun freshInstallDefaultsAreAllInRows() {
+    fun freshInstallDefaultsAreInRowsApartFromTheParkedOnes() {
         val registry = FieldRegistry.withExampleDefaults()
-        val enabled = registry.fields.filter { it.enabled }.map { it.id }
+        val parked = setOf("engine.throttle", "engine.boost_pressure")
+        val enabled = registry.fields.filter { it.enabled && it.id !in parked }.map { it.id }
         assertEquals(enabled, AutoLayoutConfig().shownFields(registry.fields).map { it.id })
     }
 
@@ -115,12 +116,12 @@ class ConfigLayoutTest {
     fun draggingFromAllFieldsOntoARowGaugeParksTheOneItReplaces() {
         val vm = model()
         val list = entries(vm)
-        val gear = vm.registry.get("engine.gear")!!
-        assertEquals(false, gear.enabled)
+        val unpicked = vm.registry.get("engine.knock_events")!!
+        assertEquals(false, unpicked.enabled)
         val oilIndex = list.indexOfFirst { it.key == "engine.oil_temp" }
-        assertEquals("Swap", dropHint(list, gear, oilIndex, showRows = true))
-        dropIntoRow(list, gear, oilIndex, vm.autoLayout.value, vm)
-        assertEquals(Triple(true, 0, 0), placementOf(vm, "engine.gear"))
+        assertEquals("Swap", dropHint(list, unpicked, oilIndex, showRows = true))
+        dropIntoRow(list, unpicked, oilIndex, vm.autoLayout.value, vm)
+        assertEquals(Triple(true, 0, 0), placementOf(vm, "engine.knock_events"))
         assertEquals(Triple(true, null, null), placementOf(vm, "engine.oil_temp"))
     }
 

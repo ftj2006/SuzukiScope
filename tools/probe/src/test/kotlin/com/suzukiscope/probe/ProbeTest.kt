@@ -264,4 +264,22 @@ class EngineOutputsTest {
         kotlin.test.assertEquals("70", outputReplyCode("700907", 0x09))
         kotlin.test.assertEquals("22", outputReplyCode("7F3022", 0x09))
     }
+
+    @Test
+    fun memoryReadRepliesAreSortedIntoAVerdict() {
+        assertEquals(MemoryReply.DATA, memoryReply("63 01 02 03 04\r>").first)
+        assertEquals(MemoryReply.LOCKED to "33", memoryReply("7F 23 78\r7F 23 33\r>"))
+        assertEquals(MemoryReply.BAD_ADDRESS, memoryReply("7F2331").first)
+        assertEquals(MemoryReply.REFUSED to "12", memoryReply("7F2312"))
+        assertEquals(MemoryReply.NONE, memoryReply("NO DATA").first)
+        assertTrue(memoryVerdict(listOf(MemoryReply.REFUSED, MemoryReply.LOCKED)).startsWith("LOCKED"))
+        assertTrue(memoryVerdict(listOf(MemoryReply.REFUSED, MemoryReply.NONE)).startsWith("REFUSED"))
+        assertTrue(MEMORY_PROBES.all { (hex, _) -> hex.startsWith("23") && hex.length <= 14 })
+        assertEquals("memcheck", Options.parse(listOf("memcheck")).command)
+        assertEquals("speed", Options.parse(listOf("speed")).command)
+        assertEquals(14, tableReplyLength("00E\r0:6100FFFFFFFF\r1:00000000000000\r2:00FFFFFFFFFFFF\r\r>"))
+        assertEquals(null, tableReplyLength("00E\r0:6100FFFFFFFF\r\r>"))
+        assertEquals(8, isoTpFrames(52))
+        assertEquals(31, isoTpFrames(210))
+    }
 }

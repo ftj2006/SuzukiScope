@@ -50,6 +50,14 @@ First start the Windows bridge (see tools/probe/README.md), then in WSL:
   probe enginescan
       Discovers the engine ECU's output-control ids by sending only the release sub-function (30 <id> 00); actuates nothing.
 
+  probe speed
+      Read-only: times 21 00 reads from the ABS and engine in several ways (about a minute, ignition on) to find
+      the quickest. Writes speed.txt.
+
+  probe memcheck
+      Read-only: does the engine ECU allow memory reads (service 23)? Sends a few one- or four-byte reads; no session
+      change or security access. Prints a verdict and writes memcheck.txt.
+
   probe pedals [--seconds 120] [--modules BCM --tables 08]
       Read-only (one 21 table, default the engine ECU's 00): prints every byte that changes, to find the clutch,
       brake and handbrake switches while you press them. Bytes that change on their own in the first 6 s are ignored.
@@ -110,7 +118,7 @@ fun main(args: Array<String>) {
         return
     }
     val plan = try {
-        if (options.command in setOf("discover", "sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
+        if (options.command in setOf("discover", "sweep", "ident", "locktest", "enginetest", "services", "keytest", "enginescan", "injtest", "sessions", "listen", "check", "ioreport", "balance", "pedals", "cutrev", "outputs", "memcheck", "speed")) emptyList() else options.modules.map { it.canId to TableLists.resolve(options, it) }
     } catch (e: IllegalArgumentException) {
         System.err.println("probe: ${e.message}")
         exitProcess(2)
@@ -163,6 +171,8 @@ fun main(args: Array<String>) {
                 "services" -> services(source, options.modules, runDir)
                 "keytest" -> keyTest(source, runDir)
                 "enginescan" -> engineScan(source, runDir)
+                "memcheck" -> memCheck(source, runDir)
+                "speed" -> speedTest(source, runDir)
                 "injtest" -> {
                     val stop = stopSignal(options)
                     injTest(

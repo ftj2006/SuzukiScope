@@ -22,6 +22,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +60,13 @@ fun DtcScreen(
     nowMs: () -> Long = { 0L },
     /** Shares a scan report as plain text; null hides the share button. */
     onShareText: ((String) -> Unit)? = null,
+    /** Which sub-tab is open (see [DiagnosticsPage]); held by the caller so it survives leaving the tab. */
+    page: DiagnosticsPage = DiagnosticsPage.FAULTS,
+    onPageChange: (DiagnosticsPage) -> Unit = {},
+    /** Engine ECU tools, on the Vehicle page. */
+    vehicleTools: @Composable () -> Unit = {},
+    /** The Fuel page; null (fuel tracking off) hides its sub-tab. */
+    fuelPage: (@Composable () -> Unit)? = null,
 ) {
     val scan by viewModel.scan.collectAsState()
     val scanStatus by viewModel.scanStatus.collectAsState()
@@ -129,7 +138,18 @@ fun DtcScreen(
         )
     }
 
-    Column(modifier.fillMaxSize().padding(12.dp).verticalScroll(rememberScrollState())) {
+    val pages = DiagnosticsPage.entries.filter { it != DiagnosticsPage.FUEL || fuelPage != null }
+    val shownPage = if (page in pages) page else DiagnosticsPage.FAULTS
+    Column(modifier.fillMaxSize()) {
+    TabRow(selectedTabIndex = pages.indexOf(shownPage)) {
+        pages.forEach { entry ->
+            Tab(selected = entry == shownPage, onClick = { onPageChange(entry) }, text = { Text(entry.title) })
+        }
+    }
+    val scroll = androidx.compose.runtime.key(shownPage) { rememberScrollState() }
+    Column(Modifier.fillMaxWidth().weight(1f).padding(12.dp).verticalScroll(scroll)) {
+        if (shownPage == DiagnosticsPage.FUEL) fuelPage?.invoke()
+        if (shownPage == DiagnosticsPage.FAULTS) {
         // Whole-car scan first: the one button most visits need.
         val scanModules = (if (includeSilent) otherModules else answering)
         SectionCard(
@@ -228,10 +248,6 @@ fun DtcScreen(
                     modifier = Modifier.padding(start = 8.dp),
                 ) { Text("Clear codes") }
             }
-            OutlinedButton(
-                onClick = onOpenOutputs,
-                modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
-            ) { Text("Output tests") }
             engineResults?.forEach { result ->
                 SubHeading(result.source.label + if (result.error == null) " (${result.codes.size})" else "")
                 val error = result.error
@@ -323,6 +339,8 @@ fun DtcScreen(
             codes.forEach { CodeRow(it) }
         }
 
+        }
+        if (shownPage == DiagnosticsPage.VEHICLE) {
         SectionCard(
             icon = Icons.Outlined.Info,
             title = "Module identity",
@@ -365,8 +383,15 @@ fun DtcScreen(
                 }
             }
         }
+        vehicleTools()
+        OutlinedButton(onClick = onOpenOutputs, modifier = Modifier.fillMaxWidth()) { Text("Output tests") }
+        }
+    }
     }
 }
+
+/** The Diagnostics sub-tabs. */
+enum class DiagnosticsPage(val title: String) { FAULTS("Faults"), VEHICLE("Vehicle"), FUEL("Fuel") }
 
 /** Shared "clear engine codes" confirmation, with an opt-out snapshot checkbox; used from both the DTC tab and the AA dashboard's quick action. */
 @Composable

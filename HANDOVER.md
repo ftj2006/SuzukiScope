@@ -131,9 +131,9 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   are tracked in reference/ENGINE_2100_FIELD_FINDINGS.md, "Automatic-specific bytes (tracker)".
 - The TCM (`7E1`) has only had `21 05` read; the drive logs so far hold no TCM replies at all (only `7E0 2100`,
   `261 2100`, `271 2108`). Paul has no laptop access to the automatic car, so the sweep is done **in the app**:
-  Settings → Engine ECU tools → "Save every gearbox table to a file" (shown only when the TCM answered at connect).
+  Diagnostics → Vehicle → Engine ECU tools → "Save every gearbox table to a file" (shown only when the TCM answered at connect).
   It pauses polling, tries `21 00`–`21 FF` on `7E1` plus the `1A` identifiers (read-only), and saves
-  `pj-suzukiscope-gearbox-snapshot-<id>.txt` to Documents/SuzukiScope. Ask the owner to run it in P, engine idling.
+  `suzukiscope-gearbox-snapshot-<id>.txt` to Documents/SuzukiScope. Ask the owner to run it in P, engine idling.
 - Recordings (option B): when an automatic is recorded with "Save raw replies with recordings" on, the app also
   reads `7E1 21 05` at 2 Hz (`withGearboxTable` in DashboardViewModel.kt), so the raw file holds the whole table.
   SZ Viewer already maps 37 fields in it (shaft speeds, selector sensors, solenoid and TCC currents, paddles, brake,
@@ -158,14 +158,38 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   TCM `21 05` byte 83 tells them apart. Recordings read `21 05` at
   about 0.7 Hz, not the 2 Hz asked for. Park/neutral now reads `21 05` byte 83 (released in 1.6.50).
   New candidates (findings doc): gearbox oil temp byte 6, coolant 59, engine rpm 50-51, torque, lock-up slip. Fields
-  `at.oil_temp` (Unconfirmed) and `at.converter_slip`, `at.lever_position`, `at.torque` (estimated) added, disabled (1.6.50). Wanted from the owner: park/neutral check, a cold-start
-  recording with the outside temperature, a stationary paddle-hold recording, a drive in D before and after one paddle
-  tap (does D show manual for a while?), and a second gearbox snapshot in a few days.
+  `at.oil_temp` (Unconfirmed) and `at.converter_slip`, `at.lever_position`, `at.torque` (estimated) added, disabled (1.6.50). The 8 Dec 08:07 drive covered
+  park/neutral, the start temperature (byte 6 confirmed), paddles (bit 4 up, bit 5 down) and D to temporary manual.
+  Still wanted: a second gearbox snapshot after a few days. `at.oil_temp` is no longer labelled
+  "Unconfirmed:" (not released), and a lever change holds the old letter instead of flashing "P/N" (`ParkNeutralGear`,
+  not released, not tried in the car).
+  Also not released: "Check for updates" now says a newer build is published (from the online CHANGELOG.md) when Play
+  offers nothing, with Open Play Store; the repo split must keep that file publicly readable.
+  Also not released: a new default dashboard (`DEFAULT_LAYOUT` in FieldRegistry; most important gauges on the right,
+  nearest the driver) for new installs only, plus Settings > Dashboard layout > "Reset to default" for anyone else. On an
+  automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
+  install are no longer placed on its dashboard. Outside temperature
+  defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
+- **Read speed (to try in the car):** with the G-meter on, a round is about 470 ms: ABS `21 00` ~170 ms (8 frames), engine
+  ~150 ms (31 frames), ~50 ms of `AT` switching per module. `tools/probe/probe.sh speed` times the alternatives; the app
+  is unchanged until its results are in.
+  The automatic's recordings of 7-8 Dec are slower (~300-350 ms per read, ~1.2 s per round; Paul says a Wi-Fi adapter,
+  no connection log to confirm). Cheap Wi-Fi adapters have dropped when pushed, so any speed-up is to apply only to an
+  adapter that proves it can (answers `STI`, over Bluetooth), keeping the 50 ms pause and falling back on a bad reply.
 
 **Fuel tracking (released in 1.6.51):** `core/fuel/FuelTracker.kt` smooths engine `21 00` byte 101 (37 L tank) and
 logs a refill when a session's settled level is 5 L or more above the saved one. Records are per VIN in the vehicle
-profile; each refill writes the whole list to `pj-suzukiscope-fuel-<VIN end>-<id>.csv`. Paul chose no in-app list or
-litres override; corrections happen on the PC and aren't read back. Not yet tested across a real refill.
+profile; each refill writes the whole list to `suzukiscope-fuel-<VIN end>-<id>.csv`. The CSV isn't read back. Not yet tested across a real refill.
+Since then (not released): a "Fuel tracking" setting (off by default; the litres gauge works regardless), Diagnostics
+sub-tabs Faults / Vehicle / Fuel, Engine ECU tools moved from Settings to Vehicle, and tapping
+a refill enters the pump litres (Paul never fills to full, so it only corrects the amount and the next tank's start).
+Also not released: every generated log, snapshot, CSV and crash file carries the last six characters of the VIN before
+its date stamp (`carFileName`); the multi-car power reference export and files with no VIN don't.
+Also not released: a disabled "Knock events (estimated)" field counting sudden >= 3 degree timing pulls at settled full
+boost (`PowerLimitValues.knockEvent`), reset after 5 minutes without engine replies. Replaying Paul's logs: 5 with the
+booster reference (17 and 21 Nov only), 7 with a learned one; stricter than the offline analysis (15).
+Also not released: a critical alert (and the lamp) re-arms only after the reading drops 3% of the gauge scale
+below the threshold (`isCritical`).
 
 **App checks:**
 - 1.6.43–1.6.50 UI changes (Parked gauges, Settings card, Peak label, gearbox snapshot) and 1.6.49's Module
@@ -206,10 +230,11 @@ litres override; corrections happen on the PC and aren't read back. Not yet test
 
 - Phone exports: Documents/SuzukiScope (CSV logs, connection logs, ECU and module snapshots).
   Android Auto crash logs: Documents/SuzukiScope/Debug/<date>/ (needs Config > Logs on).
-- Paul's copies are in OneDrive `LOGS` (`Weekend Logs`, `Logs`, `New_logs_raw`).
-  The 2026-11-21 09:45 session is another car; exclude it.
-- Module scan archive: OneDrive `LOGS/modules.zip` (2026-12-03: BCM A/B/C, ABS, IPC A/B/C, CSW,
-  ECU snapshot, connection logs).
+- Paul's copies are in Google Drive `SuzukiScope` (reorganised 2026-12-08), laid out like the phone: `Logs/<date>/`
+  (CSVs) and `Debug/<date>/` (everything else, including the 2026-12-03 module dumps) for Paul's car.
+  `Other cars/<nickname>/` keeps the same layout per vehicle; leave those out of analysis of Paul's car.
+  `Reference/` holds photos and the stock ECU file (never commit it). The K14C service manual is in a separate Drive
+  folder, `Swift Sport K14C Manual Reference`.
 - Phone-local state per VIN: vehicle name + ECU mileage profile (`vehicle-profiles.json`) and learned
   power references (`power-references.json`), app-private storage.
 - On successful CAN connect, `1A 90` reads VIN, then `21 34` refreshes just the odometer before the

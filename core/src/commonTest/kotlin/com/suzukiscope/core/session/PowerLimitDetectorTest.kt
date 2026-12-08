@@ -190,4 +190,29 @@ class PowerLimitDetectorTest {
         assertEquals(50.0, closed.throttleReductionPercent, 0.01)
         assertTrue(detector.snapshot().recentReductions.isEmpty())
     }
+
+    @Test
+    fun aSuddenTimingPullAtSettledBoostCountsOnce() {
+        val detector = PowerLimitDetector()
+        var time = 0L
+        fun step(advance: Double, learn: Boolean = false): PowerLimitValues {
+            time += 200
+            return detector.observe(pull(110.0, advance = advance).copy(timestampMs = time), learn)!!
+        }
+        repeat(10) { step(5.0, learn = true) }
+
+        assertTrue(step(0.0).knockEvent)
+        // Still low, then recovering: the same pull.
+        assertTrue(!step(0.0).knockEvent && !step(3.0).knockEvent && !step(5.0).knockEvent)
+        // A small dip is not an event.
+        assertTrue(!step(3.0).knockEvent)
+    }
+
+    @Test
+    fun timingTakenOutAtPartPedalIsNotKnock() {
+        val detector = PowerLimitDetector()
+        repeat(10) { index -> detector.observe(pull(110.0).copy(timestampMs = (index + 1) * 200L), learn = true) }
+        val lifted = pull(110.0, advance = -2.0, pedal = 80.0, target = 60.0).copy(timestampMs = 2_200)
+        assertTrue(!detector.observe(lifted, learn = false)!!.knockEvent)
+    }
 }

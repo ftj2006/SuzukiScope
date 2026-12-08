@@ -102,9 +102,9 @@ object ExportStore {
     private const val ACTIVE_RECORDING_CHANNEL = "active_recording"
     private const val RECORDING_NOTIFICATION_ID = 0x535A
 
-    fun saveDebugEntry(context: Context, entry: String) {
+    fun saveDebugEntry(context: Context, entry: String, vin: String?) {
         save(context, listOf(com.suzukiscope.ui.DashboardViewModel.ExportFile(
-            "android-auto-crash-${System.currentTimeMillis()}.log",
+            com.suzukiscope.core.session.carFileName("android-auto-crash", vin, System.currentTimeMillis().toString(), ".log"),
             entry,
         )))
     }

@@ -40,4 +40,8 @@ object Changelog {
     /** Releases after [installedCode] up to and including [availableCode], newest first: what an update brings. */
     fun since(entries: List<ChangelogEntry>, installedCode: Int, availableCode: Int): List<ChangelogEntry> =
         entries.filter { it.versionCode in (installedCode + 1)..availableCode }.sortedByDescending { it.versionCode }
+
+    /** Releases published after [installedCode], newest first, whether or not Google Play offers them yet. */
+    fun newerThan(entries: List<ChangelogEntry>, installedCode: Int): List<ChangelogEntry> =
+        since(entries, installedCode, Int.MAX_VALUE)
 }

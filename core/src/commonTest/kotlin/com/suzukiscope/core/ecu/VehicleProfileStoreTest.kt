@@ -26,4 +26,18 @@ class VehicleProfileStoreTest {
         assertEquals("34=second vehicle mileage", restored.profileFor(secondVin)?.ecuTables)
         assertNull(restored.profileFor("not-a-vin"))
     }
+
+    @Test
+    fun fuelTrackingIsOffUntilChosenAndForgetsOldLevelsWhenTurnedOn() {
+        val vin = "ABCDEFGHJKLMNPRST"
+        val store = VehicleProfileStore()
+        assertEquals(false, store.fuelTracking)
+        store.setFuel(vin, com.suzukiscope.core.fuel.FuelState(lastLitres = 8.0))
+
+        store.setFuelTracking(true)
+        val restored = VehicleProfileStore().apply { loadJson(store.toJson()) }
+
+        assertEquals(true, restored.fuelTracking)
+        assertEquals(null, restored.profileFor(vin)?.fuel?.lastLitres)
+    }
 }

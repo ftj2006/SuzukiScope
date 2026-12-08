@@ -41,4 +41,11 @@ class ChangelogTest {
     fun readsTheRealChangelogShape() {
         assertEquals(emptyList(), Changelog.parse("# Changelog\n\nNothing yet."))
     }
+
+    @Test
+    fun newerReleasesAreThoseAboveTheInstalledBuild() {
+        val entries = Changelog.parse("## 1.2.0 (3)\n- c\n## 1.1.0 (2)\n- b\n## 1.0.0 (1)\n- a")
+        assertEquals(listOf(3, 2), Changelog.newerThan(entries, installedCode = 1).map { it.versionCode })
+        assertEquals(emptyList(), Changelog.newerThan(entries, installedCode = 3))
+    }
 }

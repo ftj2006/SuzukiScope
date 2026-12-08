@@ -26,12 +26,11 @@ class FieldCatalogLoaderTest {
     }
 
     @Test
-    fun catalogMergeKeepsEstimatedLateralGEnabledWithoutDuplicates() {
+    fun catalogMergeKeepsEstimatedLateralGRecordedWithoutDuplicates() {
         val registry = FieldRegistry.withExampleDefaults()
         registry.mergeCatalog(FieldCatalogLoader.loadFullCatalog())
         val field = registry.get("abs.can.261_56100_61mb_00.g_sensor_lateral_p18")!!
 
-        assertTrue(field.enabled)
         assertTrue(field.recordEnabled)
         assertEquals("Lateral G", field.label)
         assertEquals(-2.56, field.gaugeMin)

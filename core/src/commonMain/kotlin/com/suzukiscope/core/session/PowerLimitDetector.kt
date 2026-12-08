@@ -31,6 +31,8 @@ data class PowerLimitValues(
     val longTermTimingDeficitDegrees: Double? = null,
     val boostDeficitKpa: Double? = null,
     val reductionHeldAgeSeconds: Long? = null,
+    /** A sudden timing pull at settled full boost, as knock control makes; inferred, the ECU reports no knock. */
+    val knockEvent: Boolean = false,
     val referenceChanged: Boolean,
 )
 
@@ -80,6 +82,7 @@ class PowerLimitDetector {
     private var lastQualifyingTimeMs: Long? = null
     private var lastQualifyingGear: Int? = null
     private var qualifyingSamples = 0
+    private var previousAdvanceDegrees: Double? = null
     var preferLearnedReference: Boolean = false
         private set
 
@@ -123,6 +126,7 @@ class PowerLimitDetector {
         lastTrendSampleMs = null
         lastReduction = null
         previousManifoldKpa = null
+        previousAdvanceDegrees = null
         lastQualifyingTimeMs = null
         lastQualifyingGear = null
         qualifyingSamples = 0
@@ -131,6 +135,8 @@ class PowerLimitDetector {
     fun observe(sample: PowerLimitSample, learn: Boolean): PowerLimitValues? {
         val manifoldRise = previousManifoldKpa?.let { sample.manifoldKpa - it } ?: 0.0
         previousManifoldKpa = sample.manifoldKpa
+        val previousAdvance = previousAdvanceDegrees
+        previousAdvanceDegrees = sample.advanceDegrees
         val longTerm = longTermMedian(recentReductions)
         val longTiming = longTermMedian(recentTimingDeficits)
         val actualThrottle = sample.actualThrottlePercent ?: sample.targetThrottlePercent
@@ -189,13 +195,17 @@ class PowerLimitDetector {
         val timingDeficit = (comparisonBaseline?.timingCells ?: timingCells)[timingKey]?.reference
             ?.let { max(0.0, it - sample.advanceDegrees) }
             ?.takeIf { boostEstablished && !sample.fuelCut }
+        // The drop has to be new since the last reply and leave timing well under the best, so one pull counts once.
+        val knockEvent = timingDeficit != null && timingDeficit >= KNOCK_DEGREES &&
+            previousAdvance != null && previousAdvance - sample.advanceDegrees >= KNOCK_DEGREES
         val boostDeficit = (comparisonBaseline?.boostCells ?: boostCells)[airflowKey]?.reference
             ?.let { max(0.0, it - sample.manifoldKpa) }
         if (airRatio == null) {
             return PowerLimitValues(
                 held?.second, longTerm, throttleReductionPercent = throttleReduction,
                 timingDeficitDegrees = timingDeficit, longTermTimingDeficitDegrees = longTiming,
-                boostDeficitKpa = boostDeficit, reductionHeldAgeSeconds = heldAge, referenceChanged = changed,
+                boostDeficitKpa = boostDeficit, reductionHeldAgeSeconds = heldAge, knockEvent = knockEvent,
+                referenceChanged = changed,
             )
         }
         val sparkEfficiency = (1.0 - SPARK_LOSS_PER_DEG2 * (timingDeficit ?: 0.0).let { it * it }).coerceAtLeast(0.0)
@@ -220,6 +230,7 @@ class PowerLimitDetector {
             timingDeficitDegrees = timingDeficit,
             longTermTimingDeficitDegrees = longTermMedian(recentTimingDeficits),
             boostDeficitKpa = boostDeficit,
+            knockEvent = knockEvent,
             referenceChanged = true,
         )
     }
@@ -282,6 +293,7 @@ class PowerLimitDetector {
         const val MIN_BOOST_KPA = 180.0
         const val DEMAND_PEDAL = 90.0
         const val SPOOL_RISE_KPA = 8.0
+        const val KNOCK_DEGREES = 3.0
         // Generic ignition-efficiency approximation (~2% at 3°, ~9% at 6° retard), not a Suzuki figure.
         const val SPARK_LOSS_PER_DEG2 = 0.0025
         const val AIRFLOW_RPM_BIN = 500
