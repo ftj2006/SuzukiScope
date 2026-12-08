@@ -23,7 +23,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.51-alpha (116)**, internal track, 8 Dec 2026, commit 60e4b57, tag `v1.6.51-alpha-build116`:
+- Latest release: **1.6.52-alpha (117)**, internal track, 8 Dec 2026, commit fa95626, tag `v1.6.52-alpha-build117`:
+  new default dashboard and "Reset to default", Diagnostics sub-tabs, fuel tracking setting and pump litres, update
+  notice, knock event counter, alert re-arm margin, P/N flicker fix, VIN in file names. Not yet tried on a phone.
+- 1.6.51-alpha (116), internal track, 8 Dec 2026, commit 60e4b57, tag `v1.6.51-alpha-build116`:
   fuel tracking (refill detection, per-VIN records, CSV export, notice, litres gauge). Not tried across a refill.
 - 1.6.50-alpha (115), commit 793c5c9:
   automatic park/neutral from the gearbox lever byte, plus optional gearbox oil temperature (unconfirmed), converter
@@ -161,11 +164,11 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   `at.oil_temp` (Unconfirmed) and `at.converter_slip`, `at.lever_position`, `at.torque` (estimated) added, disabled (1.6.50). The 8 Dec 08:07 drive covered
   park/neutral, the start temperature (byte 6 confirmed), paddles (bit 4 up, bit 5 down) and D to temporary manual.
   Still wanted: a second gearbox snapshot after a few days. `at.oil_temp` is no longer labelled
-  "Unconfirmed:" (not released), and a lever change holds the old letter instead of flashing "P/N" (`ParkNeutralGear`,
-  not released, not tried in the car).
-  Also not released: "Check for updates" now says a newer build is published (from the online CHANGELOG.md) when Play
+  "Unconfirmed:" (1.6.52), and a lever change holds the old letter instead of flashing "P/N" (`ParkNeutralGear`,
+  1.6.52, not tried in the car).
+  Also in 1.6.52: "Check for updates" now says a newer build is published (from the online CHANGELOG.md) when Play
   offers nothing, with Open Play Store; the repo split must keep that file publicly readable.
-  Also not released: a new default dashboard (`DEFAULT_LAYOUT` in FieldRegistry; most important gauges on the right,
+  Also in 1.6.52: a new default dashboard (`DEFAULT_LAYOUT` in FieldRegistry; most important gauges on the right,
   nearest the driver) for new installs only, plus Settings > Dashboard layout > "Reset to default" for anyone else. On an
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
@@ -180,15 +183,15 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 **Fuel tracking (released in 1.6.51):** `core/fuel/FuelTracker.kt` smooths engine `21 00` byte 101 (37 L tank) and
 logs a refill when a session's settled level is 5 L or more above the saved one. Records are per VIN in the vehicle
 profile; each refill writes the whole list to `suzukiscope-fuel-<VIN end>-<id>.csv`. The CSV isn't read back. Not yet tested across a real refill.
-Since then (not released): a "Fuel tracking" setting (off by default; the litres gauge works regardless), Diagnostics
+Since then (1.6.52): a "Fuel tracking" setting (off by default; the litres gauge works regardless), Diagnostics
 sub-tabs Faults / Vehicle / Fuel, Engine ECU tools moved from Settings to Vehicle, and tapping
 a refill enters the pump litres (Paul never fills to full, so it only corrects the amount and the next tank's start).
-Also not released: every generated log, snapshot, CSV and crash file carries the last six characters of the VIN before
+Also in 1.6.52: every generated log, snapshot, CSV and crash file carries the last six characters of the VIN before
 its date stamp (`carFileName`); the multi-car power reference export and files with no VIN don't.
-Also not released: a disabled "Knock events (estimated)" field counting sudden >= 3 degree timing pulls at settled full
+Also in 1.6.52: a disabled "Knock events (estimated)" field counting sudden >= 3 degree timing pulls at settled full
 boost (`PowerLimitValues.knockEvent`), reset after 5 minutes without engine replies. Replaying Paul's logs: 5 with the
 booster reference (17 and 21 Nov only), 7 with a learned one; stricter than the offline analysis (15).
-Also not released: a critical alert (and the lamp) re-arms only after the reading drops 3% of the gauge scale
+Also in 1.6.52: a critical alert (and the lamp) re-arms only after the reading drops 3% of the gauge scale
 below the threshold (`isCritical`).
 
 **App checks:**
