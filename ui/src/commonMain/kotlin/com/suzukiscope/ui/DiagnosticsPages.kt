@@ -41,13 +41,13 @@ internal fun EcuToolsSection(viewModel: DashboardViewModel) {
     val powerReferenceStatus by viewModel.powerReferenceStatus.collectAsState()
     val usingBoosterReference by viewModel.usingBoosterReference.collectAsState()
     val status by viewModel.fieldProbeStatus.collectAsState()
-    var expanded by rememberSaveable { mutableStateOf(false) }
     SectionCard(
         icon = Icons.Outlined.Memory,
         title = "Engine ECU tools",
         summary = if (isAutomatic) "Snapshots, power reference" else "Snapshot, power reference",
-        expanded = expanded,
-        onToggle = { expanded = !expanded },
+        // Always open: with module identity on Faults, this and Output tests are all the Vehicle page holds.
+        expanded = true,
+        onToggle = null,
     ) {
         Text(
             "Engine running; live data pauses while these run.",

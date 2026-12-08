@@ -66,6 +66,32 @@ object ExportStore {
     }
 
     private const val RECORDINGS_CHANNEL = "recordings"
+    private const val DRIVES_CHANNEL = "drives"
+
+    fun notifyDriveFinished(context: Context, drive: com.suzukiscope.core.drive.Drive) {
+        val canPost = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!canPost) return
+        val manager = context.getSystemService(android.app.NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(DRIVES_CHANNEL, "Drive summaries", android.app.NotificationManager.IMPORTANCE_LOW),
+        )
+        val open = android.app.PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val details = com.suzukiscope.ui.driveDetails(drive).joinToString("\n") { (label, value) -> "$label: $value" }
+        val notification = androidx.core.app.NotificationCompat.Builder(context, DRIVES_CHANNEL)
+            .setSmallIcon(R.drawable.ic_recording)
+            .setContentTitle("Drive finished")
+            .setContentText(com.suzukiscope.ui.driveHeadline(drive))
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(com.suzukiscope.ui.driveHeadline(drive) + "\n" + details))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(drive.startMs.hashCode(), notification)
+    }
 
     fun showRecordingInProgress(context: Context, visible: Boolean) {
         val manager = context.getSystemService(android.app.NotificationManager::class.java) ?: return

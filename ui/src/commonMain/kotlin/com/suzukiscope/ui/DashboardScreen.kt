@@ -59,6 +59,8 @@ fun DashboardScreen(
     recordings: RecordingsStore? = null,
     onOpenGraph: (fieldId: String) -> Unit = {},
     connectionBar: @Composable () -> Unit = {},
+    /** Saved values for the Vehicle section. */
+    vehicleExtras: VehicleExtras = VehicleExtras(),
     /** Gauges only: no connection bar, buttons or vehicle line (the app hides its tabs too). */
     fullScreen: Boolean = false,
     onFullScreenChange: (Boolean) -> Unit = {},
@@ -143,6 +145,7 @@ fun DashboardScreen(
                 vehicleVin,
                 vehicleFriendlyName,
                 viewModel::setVehicleFriendlyName,
+                vehicleExtras,
             )
         }
         // Only gauges in a row are on the dashboard; parked ones aren't shown.
@@ -262,6 +265,7 @@ private fun VehicleRow(
     vin: String?,
     friendlyName: String?,
     onFriendlyNameChange: (String) -> Unit,
+    extras: VehicleExtras,
 ) {
     if (vin == null && summary.odometerKm == null && summary.engineStarts == null && summary.learnedTrims.isEmpty() && summary.latestFault == null) return
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -281,11 +285,13 @@ private fun VehicleRow(
                     append(if (friendlyName.isNullOrBlank()) ": " else " \u00B7 ")
                     append("%,d km".format(it))
                 }
+                extras.headline?.let { append(" \u00B7 $it") }
             },
             style = MaterialTheme.typography.labelLarge,
         )
         if (expanded) {
             val style = MaterialTheme.typography.bodySmall
+            extras.rows.forEach { (label, value) -> DetailRow(label, value) }
             if (vin != null) {
                 Text("VIN: $vin", style = style)
                 androidx.compose.material3.TextButton(onClick = { nameDialogOpen = true }) {

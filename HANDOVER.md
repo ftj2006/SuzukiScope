@@ -185,6 +185,11 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
+- **Drives and last-read values (after 1.6.57, not released):** `DriveTracker` (core/drive) builds drives from engine
+  `21 00` replies (a drive ends 2 min after the engine stops or goes quiet; under 0.3 km is dropped) and keeps each
+  car's last fuel, battery and long term trim, saved in `drives.json`. Diagnostics has a Drives tab, a notification
+  follows each drive, and the dashboard's Vehicle section shows the saved values and peak kW. Also: the test data
+  option now drops test data when off, and Engine ECU tools no longer folds.
 - **Module identity (in 1.6.57):** part and software numbers moved from the Vehicle tab into each Faults row (open
   a row, Read IDs). Kept per VIN in `module-ids.json` (`SavedModuleIds`); Scan all can read them too ("Also read part
   and software numbers"), and Share can include them. CAN modules addressed on their own only.

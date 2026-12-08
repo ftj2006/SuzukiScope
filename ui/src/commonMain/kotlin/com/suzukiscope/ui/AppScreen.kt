@@ -71,6 +71,9 @@ fun AppScreen(
     val fuelTracking by dashboardViewModel.fuelTrackingEnabled.collectAsState()
     val fuelRefills by dashboardViewModel.fuelRefills.collectAsState()
     var diagnosticsPage by rememberSaveable { mutableStateOf(DiagnosticsPage.FAULTS) }
+    val driveLog by dashboardViewModel.driveLog.collectAsState()
+    val friendlyName by dashboardViewModel.vehicleFriendlyName.collectAsState()
+    val scans by dtcViewModel.scanHistory.collectAsState()
     val liveValues by dashboardViewModel.values.collectAsState()
     // Fail safe: engine-running-only outputs stay greyed unless we see a positive live RPM.
     val rpm = liveValues["engine.rpm"]
@@ -165,6 +168,16 @@ fun AppScreen(
                     recordings,
                     onOpenGraph = onOpenFullScreenGraph,
                     connectionBar = connectionBar,
+                    vehicleExtras = vehicleExtras(
+                        seen = vehicleVin?.let { driveLog.lastSeenFor(it) },
+                        // The drive in progress counts towards the peak figures too.
+                        drives = (listOfNotNull(driveLog.current) + driveLog.drives).filter { it.vin == vehicleVin },
+                        formatTime = formatTime,
+                        lastTankLitresPer100Km = fuelRefills.lastOrNull()?.litresPer100Km?.takeIf { fuelTracking },
+                        faults = scans.firstOrNull { it.vin == vehicleVin }?.let {
+                            (if (it.totalCodes == 0) "None" else "${it.totalCodes} code(s)") + " \u00B7 " + formatTime(it.timeMs)
+                        },
+                    ),
                     onFullScreenChange = onGaugesFullScreenChange,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -190,6 +203,7 @@ fun AppScreen(
                     page = diagnosticsPage,
                     onPageChange = { diagnosticsPage = it },
                     vehicleTools = { EcuToolsSection(dashboardViewModel) },
+                    drivesPage = { DrivesPage(driveLog.drives.filter { it.vin == vehicleVin }, formatTime) },
                     fuelPage = if (!fuelTracking) null else {
                         {
                             FuelPage(

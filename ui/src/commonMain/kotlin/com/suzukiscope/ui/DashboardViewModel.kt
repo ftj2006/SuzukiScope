@@ -379,10 +379,66 @@ class DashboardViewModel(
     private var knockVin: String? = null
     private var knockLastReplyMs = 0L
 
+    private val driveTracker get() = driveTrackerState
+    private var driveTrackerState = com.suzukiscope.core.drive.DriveTracker()
+    private val drivePower = com.suzukiscope.core.session.PowerEstimate()
+    private var driveSavedAtMs = 0L
+    private val _driveLog = MutableStateFlow(com.suzukiscope.core.drive.DriveLog())
+    /** Past drives and each car's last-read values. */
+    val driveLog: StateFlow<com.suzukiscope.core.drive.DriveLog> = _driveLog.asStateFlow()
+    var driveLogSink: ((String) -> Unit)? = null
+    var driveFinishedSink: ((com.suzukiscope.core.drive.Drive) -> Unit)? = null
+
+    @kotlin.jvm.Synchronized
+    fun loadDriveLog(text: String) {
+        runCatching { com.suzukiscope.core.drive.DriveLog.fromJson(text) }.onSuccess {
+            driveTrackerState = com.suzukiscope.core.drive.DriveTracker(it)
+            _driveLog.value = it
+        }
+    }
+
+    /** Called now and then, so a drive also ends when the adapter has gone silent. */
+    @kotlin.jvm.Synchronized
+    fun finishIdleDrive() {
+        val hadDrive = driveTracker.log.current != null
+        val finished = driveTracker.finishIfIdle(currentTimeMillis())
+        if (hadDrive && driveTracker.log.current == null) publishDrives(finished, save = true)
+    }
+
+    private fun publishDrives(finished: com.suzukiscope.core.drive.Drive?, save: Boolean) {
+        _driveLog.value = driveTracker.log
+        if (save) driveLogSink?.invoke(driveTracker.log.toJson())
+        finished?.let { driveFinishedSink?.invoke(it) }
+    }
+
+    @kotlin.jvm.Synchronized
+    private fun trackDrive(timeMs: Long, reply: ByteArray, fuelLitres: Double?) {
+        val vin = currentVin ?: return
+        fun u(at: Int) = reply[at].toInt() and 0xFF
+        val sample = com.suzukiscope.core.drive.DriveSample(
+            timeMs = timeMs,
+            rpm = ((u(37) shl 8) or u(38)) * 0.25,
+            speedKmh = u(42).toDouble(),
+            boostBar = (u(43) - u(46)) * 0.01,
+            powerKw = drivePower.observe(timeMs, ((u(40) shl 8) or u(41)) * 0.01, u(138) and 1 == 1),
+            waterC = u(44) - 40.0,
+            oilC = u(10) - 40.0,
+            batteryVolts = ((u(99) shl 8) or u(100)) * 0.001,
+            longTrimPercent = u(20) * 0.78125 - 100,
+            fuelLitres = fuelLitres,
+        )
+        val finished = driveTracker.observe(vin, sample)
+        // Saving rewrites the whole file, so a drive in progress is only saved now and then.
+        val save = finished != null || timeMs - driveSavedAtMs >= DRIVE_SAVE_EVERY_MS
+        if (save) driveSavedAtMs = timeMs
+        publishDrives(finished, save)
+    }
+
     private fun processEngineReply(timeMs: Long, reply: ByteArray) {
         if (reply.size < 152 || reply[0] != 0x61.toByte() || reply[1] != 0.toByte()) return
         val fuelLitres = trackFuel(timeMs, reply[101].toInt() and 0xFF, reply[42].toInt() and 0xFF)
         checkColdEngine(timeMs, reply)
+        trackDrive(timeMs, reply, fuelLitres)
         val polled = polledFields()
         val derived = polled.filter { it.derivedMetric != null }
         if (derived.isEmpty()) return
@@ -421,6 +477,13 @@ class DashboardViewModel(
             logConnectionEvent("Knock-like timing pull %d at %.0f rpm, gear %d".format(knockEvents, sample.rpm, sample.gear))
         }
         if (result?.referenceChanged == true) schedulePowerPersist()
+        synchronized(this) {
+            driveTracker.observeDetector(
+                result?.reductionPercent?.takeIf { result.reductionHeldAgeSeconds == null },
+                registry.get("engine.power_reduction")?.warningThreshold,
+                result?.knockEvent == true,
+            )
+        }
         _powerReductionHeldAge.value = result?.reductionHeldAgeSeconds
         for (field in derived) {
             val value = when (field.derivedMetric) {
@@ -1436,6 +1499,7 @@ private const val GEAR_FIELD_ID = "engine.gear"
 internal const val GEAR_LEVER_FIELD_ID = "gearbox.lever"
 private const val FUEL_SAVE_EVERY_MS = 15_000L
 private const val KNOCK_NEW_DRIVE_MS = 5 * 60_000L
+private const val DRIVE_SAVE_EVERY_MS = 15_000L
 
 /** Adds the hidden lever-position read (`7E1 21 05` byte 83), which tells park from neutral. Never a gauge. */
 internal fun withLeverPosition(polled: List<FieldDefinition>, need: Boolean): List<FieldDefinition> =

@@ -64,6 +64,7 @@ fun DtcScreen(
     onPageChange: (DiagnosticsPage) -> Unit = {},
     /** Engine ECU tools, on the Vehicle page. */
     vehicleTools: @Composable () -> Unit = {},
+    drivesPage: @Composable () -> Unit = {},
     /** The Fuel page; null (fuel tracking off) hides its sub-tab. */
     fuelPage: (@Composable () -> Unit)? = null,
 ) {
@@ -174,6 +175,7 @@ fun DtcScreen(
     val scroll = androidx.compose.runtime.key(shownPage) { rememberScrollState() }
     Column(Modifier.fillMaxWidth().weight(1f).padding(12.dp).verticalScroll(scroll)) {
         if (shownPage == DiagnosticsPage.FUEL) fuelPage?.invoke()
+        if (shownPage == DiagnosticsPage.DRIVES) drivesPage()
         if (shownPage == DiagnosticsPage.FAULTS) {
         // One list of modules: read or clear any one of them, or all at once.
         val scanModules = if (includeSilent) otherModules else answering
@@ -354,7 +356,7 @@ fun DtcScreen(
 }
 
 /** The Diagnostics sub-tabs. */
-enum class DiagnosticsPage(val title: String) { FAULTS("Faults"), VEHICLE("Vehicle"), FUEL("Fuel") }
+enum class DiagnosticsPage(val title: String) { FAULTS("Faults"), VEHICLE("Vehicle"), DRIVES("Drives"), FUEL("Fuel") }
 
 /** Shared "clear engine codes" confirmation, with an opt-out snapshot checkbox; used from both the DTC tab and the AA dashboard's quick action. */
 @Composable

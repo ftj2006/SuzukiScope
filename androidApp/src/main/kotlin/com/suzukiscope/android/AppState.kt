@@ -113,7 +113,7 @@ object AppState {
         scope = scope,
     )
 
-    private val _connectionStatus = MutableStateFlow("Test data idle")
+    private val _connectionStatus = MutableStateFlow("Disconnected")
     val connectionStatus: StateFlow<String> = _connectionStatus.asStateFlow()
 
     fun setStatus(status: String) {
@@ -219,6 +219,7 @@ object AppState {
                 _recordingSaved.tryEmit(it)
             }
         }
+        dashboardViewModel.driveFinishedSink = { ExportStore.notifyDriveFinished(appCtx, it) }
         registerWifiCallback(appCtx)
     }
 
@@ -314,6 +315,7 @@ object AppState {
         dashboardViewModel.setTestDataEnabled(runCatching { testDataFile.readText().trim().toBoolean() }.getOrDefault(false))
         dashboardViewModel.testDataSettingSink = { enabled ->
             runCatching { testDataFile.parentFile?.mkdirs(); testDataFile.writeText(enabled.toString()) }
+            if (!enabled) leaveTestData()
         }
         dashboardViewModel.setRawRepliesEnabled(runCatching { rawRepliesFile.readText().trim().toBoolean() }.getOrDefault(false))
         dashboardViewModel.rawRepliesSettingSink = { enabled ->
@@ -377,6 +379,18 @@ object AppState {
         }
         dtcViewModel.moduleIdsSink = { saved ->
             runCatching { file.parentFile?.mkdirs(); file.writeText(com.suzukiscope.core.dtc.SavedModuleIds.listToJson(saved)) }
+        }
+    }
+
+    /** Past drives and last-seen values; also ends a drive when the adapter has gone quiet. */
+    fun initDriveLog(file: File) {
+        if (file.exists()) runCatching { file.readText() }.onSuccess { dashboardViewModel.loadDriveLog(it) }
+        dashboardViewModel.driveLogSink = { text -> runCatching { file.parentFile?.mkdirs(); file.writeText(text) } }
+        scope.launch {
+            while (true) {
+                dashboardViewModel.finishIdleDrive()
+                kotlinx.coroutines.delay(15_000)
+            }
         }
     }
 
@@ -475,7 +489,12 @@ object AppState {
      */
     suspend fun autoReconnectFromLastSession() {
         val startingVersion = currentSelectionVersion()
-        val kind = lastConnectionFile?.takeIf { it.exists() }?.readText()?.trim() ?: return
+        var kind = lastConnectionFile?.takeIf { it.exists() }?.readText()?.trim() ?: return
+        // Test data saved as the last connection doesn't count once the option is switched off.
+        if (kind == "simulated" && !dashboardViewModel.testDataEnabled.value) {
+            kind = lastHardwareConnection ?: "disconnected"
+            rememberLastConnection(kind)
+        }
         if (kind == "disconnected") {
             _connectionStatus.value = "Disconnected"
             return
@@ -734,6 +753,24 @@ object AppState {
         dashboardViewModel.useSource(SimulatedLiveDataSource(), startPolling = true)
         _connectionStatus.value = "Simulated data"
         rememberLastConnection("simulated")
+    }
+
+    /** Switching the test data option off also stops test data and drops it as the chosen connection. */
+    private fun leaveTestData() {
+        val wasChosen = synchronized(connectionSelectionLock) {
+            val chosen = simulatedDataSelected || dashboardViewModel.isTestDataActive()
+            if (chosen) {
+                simulatedDataSelected = false
+                connectionSelectionVersion++
+            }
+            chosen
+        }
+        if (!wasChosen) return
+        dashboardViewModel.stopTestData()
+        rememberLastConnection(lastHardwareConnection ?: "disconnected")
+        _connectionStatus.value = "Disconnected"
+        // The status may already read "Disconnected", which wouldn't refresh the chip by itself.
+        refreshIndicator()
     }
 
     /** First successful adapter connection remembers the network it was on, so later connects wait for it. */

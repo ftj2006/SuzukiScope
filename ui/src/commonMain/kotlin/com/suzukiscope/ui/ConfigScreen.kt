@@ -977,20 +977,21 @@ internal fun SectionCard(
     title: String,
     summary: String,
     expanded: Boolean,
-    onToggle: () -> Unit,
+    /** Null makes a card that is always open, with no fold arrow. */
+    onToggle: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
     androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().clickable(enabled = onToggle != null) { onToggle?.invoke() }.padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             androidx.compose.material3.Icon(icon, contentDescription = null)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
                 Text(summary, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
             }
-            Text(if (expanded) "\u25BE" else "\u25B8", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            if (onToggle != null) Text(if (expanded) "\u25BE" else "\u25B8", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
         }
         if (expanded) {
             androidx.compose.material3.HorizontalDivider()
