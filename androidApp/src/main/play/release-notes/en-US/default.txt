@@ -1,4 +1,3 @@
-- Drive summaries: a new Drives tab and a notification after each drive
-- Vehicle section shows last fuel, battery, trim, faults and peak power
-- Test data is no longer selected when its option is off
-- Engine ECU tools is always open
+- Diagnostics pages now share one card style
+- Output tests screen renamed to match its button
+- New dashboard and diagnostics tab icons

@@ -2,6 +2,11 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.59-alpha (124)
+- Diagnostics pages now share one card style
+- Output tests screen renamed to match its button
+- New dashboard and diagnostics tab icons
+
 ## 1.6.58-alpha (123)
 - Drive summaries: a new Drives tab and a notification after each drive
 - Vehicle section shows last fuel, battery, trim, faults and peak power
