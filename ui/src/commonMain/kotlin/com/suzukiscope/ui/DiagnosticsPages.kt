@@ -8,10 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -84,37 +85,40 @@ internal fun FuelPage(
     onPumpLitres: (timeMs: Long, litres: Double?) -> Unit,
 ) {
     var editing by remember { mutableStateOf<FuelRefill?>(null) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
+    val average = refills.averageLitresPer100Km()
+    SectionCard(
+        icon = Icons.Outlined.LocalGasStation,
+        title = "Fuel",
+        summary = refills.lastOrNull()?.let { tankEconomy(it) } ?: "No refills recorded yet",
+        expanded = true,
+        onToggle = null,
+    ) {
+        average?.let {
+            val tanks = refills.count { refill -> refill.litresPer100Km != null }
             Text(
-                refills.lastOrNull()?.let { tankEconomy(it) } ?: "No refills recorded yet",
-                style = MaterialTheme.typography.titleSmall,
+                "Average: %.1f L/100 km (%.1f km/L) over %d tank(s)".format(it, 100 / it, tanks),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp),
             )
-            refills.averageLitresPer100Km()?.let { average ->
-                val tanks = refills.count { it.litresPer100Km != null }
-                Text(
-                    "Average: %.1f L/100 km (%.1f km/L) over %d tank(s)".format(average, 100 / average, tanks),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            Text(
-                "Estimated from the fuel level when the app next connects, so judge it over several tanks. " +
-                    "Top-ups under about 5 L are not counted. Tap a refill to enter the litres from the pump.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (refills.isNotEmpty() && onShare != null) {
-                Button(onClick = onShare, modifier = Modifier.padding(top = 8.dp)) { Text("Share CSV") }
-            }
         }
-    }
-    refills.asReversed().forEach { refill ->
-        Column(Modifier.fillMaxWidth().clickable { editing = refill }.padding(top = 12.dp)) {
-            Text(formatTime(refill.timeMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(refillTitle(refill), style = MaterialTheme.typography.titleSmall)
-            refill.litresPer100Km?.let {
-                Text("%.1f L/100 km over %,d km before this".format(it, refill.tankKm), style = MaterialTheme.typography.bodySmall)
+        Text(
+            "Estimated from the fuel level when the app next connects, so judge it over several tanks. " +
+                "Top-ups under about 5 L are not counted. Tap a refill to enter the litres from the pump.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (refills.isNotEmpty() && onShare != null) {
+            Button(onClick = onShare, modifier = Modifier.padding(top = 8.dp)) { Text("Share CSV") }
+        }
+        refills.asReversed().forEach { refill ->
+            HorizontalDivider(Modifier.padding(top = 6.dp))
+            Column(Modifier.fillMaxWidth().clickable { editing = refill }.padding(top = 6.dp)) {
+                Text(formatTime(refill.timeMs), style = MaterialTheme.typography.titleSmall)
+                Text(refillTitle(refill), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                refill.litresPer100Km?.let {
+                    Text("%.1f L/100 km over %,d km before this".format(it, refill.tankKm), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }

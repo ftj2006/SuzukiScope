@@ -187,6 +187,8 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   automatic, gearbox oil temperature takes battery voltage's place while that is untouched. Gauges new to an existing
   install are no longer placed on its dashboard. Outside temperature
   defaults to a 60 s update rate, and the G-meter still greys out when lateral G isn't a gauge. Not tried on a phone.
+- **Page consistency (after 1.6.58):** Diagnostics pages all use `SectionCard` (single cards don't fold); the output
+  screen is titled "Output tests"; tab icons are gauge, sliders and car.
 - **Drives and last-read values (in 1.6.58):** `DriveTracker` (core/drive) builds drives from engine
   `21 00` replies (a drive ends 2 min after the engine stops or goes quiet; under 0.3 km is dropped) and keeps each
   car's last fuel, battery and long term trim, saved in `drives.json`. Diagnostics has a Drives tab, a notification

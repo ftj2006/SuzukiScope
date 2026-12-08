@@ -329,7 +329,7 @@ fun OutputControlsScreen(
             IconButton(onClick = onClose) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
-            Text("Output Controls", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
+            Text("Output tests", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
         }
         Text(
             "Engine ECU output tests. Each command actuates a physical output; read the warnings before running one.",

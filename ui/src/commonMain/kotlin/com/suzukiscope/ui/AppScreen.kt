@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -131,7 +131,7 @@ fun AppScreen(
             Tab(
                 selected = tab == 0,
                 onClick = { tab = 0 },
-                icon = { Icon(Icons.Outlined.Dashboard, contentDescription = "Dashboard") },
+                icon = { Icon(Icons.Outlined.Speed, contentDescription = "Dashboard") },
             )
             Tab(
                 selected = tab == 1,
@@ -141,7 +141,7 @@ fun AppScreen(
             Tab(
                 selected = tab == 2,
                 onClick = { tab = 2 },
-                icon = { Icon(Icons.Outlined.Build, contentDescription = "Diagnostics") },
+                icon = { Icon(Icons.Outlined.DirectionsCar, contentDescription = "Diagnostics") },
             )
         }
         // A card above the page rather than a dialog, so it never covers the gauges or needs an answer.

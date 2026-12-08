@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
@@ -349,7 +350,15 @@ fun DtcScreen(
         }
         if (shownPage == DiagnosticsPage.VEHICLE) {
         vehicleTools()
-        OutlinedButton(onClick = onOpenOutputs, modifier = Modifier.fillMaxWidth()) { Text("Output tests") }
+        SectionCard(
+            icon = Icons.Outlined.Bolt,
+            title = "Output tests",
+            summary = "Switch lamps, fans, pumps and injectors briefly",
+            expanded = true,
+            onToggle = null,
+        ) {
+            Button(onClick = onOpenOutputs, modifier = Modifier.padding(top = 8.dp)) { Text("Open") }
+        }
         }
     }
     }
