@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.70-alpha (135)
+- The connect button shows the chosen connection (Wi-Fi, Bluetooth or test data) in a grey ring before you connect
+- The connect button updates straight away when you switch connection
+
 ## 1.6.69-alpha (134)
 - Built and published through the new automated release process
 - Behind-the-scenes tidy-up; no visible changes from 1.6.68

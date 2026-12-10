@@ -1,2 +1,2 @@
-- Built and published through the new automated release process
-- Behind-the-scenes tidy-up; no visible changes from 1.6.68
+- The connect button shows the chosen connection (Wi-Fi, Bluetooth or test data) in a grey ring before you connect
+- The connect button updates straight away when you switch connection
