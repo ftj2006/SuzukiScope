@@ -7,6 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +31,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
@@ -86,7 +88,7 @@ fun DashboardScreen(
 
     // Header spacing: 4 dp within a block, 8 dp between blocks (toolbar, status, vehicle, chips), 12 dp at the edges.
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        // One toolbar: the connection bar's buttons on the left, record and a menu for the rest on the right. The
+        // One toolbar: the connection bar's buttons on the left, record and share on the right. The
         // dashboard's buttons go in the connection bar's own row, so neither can slide over the other.
         if (!fullScreen) connectionBar {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,29 +117,9 @@ fun DashboardScreen(
                         )
                     }
                 }
-                var menuOpen by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "More")
-                    }
-                    androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(if (showGraphs) "Show gauges" else "Show graphs") },
-                            leadingIcon = { Icon(if (showGraphs) Icons.Outlined.Speed else Icons.AutoMirrored.Outlined.ShowChart, null) },
-                            onClick = { menuOpen = false; showGraphs = !showGraphs },
-                        )
-                        if (recordings != null) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Share recordings") },
-                                leadingIcon = { Icon(Icons.Outlined.Share, null) },
-                                onClick = { menuOpen = false; showRecordings = true },
-                            )
-                        }
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Full screen gauges") },
-                            leadingIcon = { Icon(Icons.Outlined.Fullscreen, null) },
-                            onClick = { menuOpen = false; onFullScreenChange(true) },
-                        )
+                if (recordings != null) {
+                    IconButton(onClick = { showRecordings = true }) {
+                        Icon(Icons.Outlined.Share, contentDescription = "Share recordings")
                     }
                 }
             }
@@ -151,12 +133,31 @@ fun DashboardScreen(
             liveOdometer?.let { saved.copy(odometerKm = it) } ?: saved
         }
         if (!fullScreen) {
-            VehicleRow(
-                vehicleSummary,
-                vehicleVin,
-                vehicleFriendlyName,
-                viewModel::setVehicleFriendlyName,
-                vehicleExtras,
+            // The vehicle on the left; on the right, the tools for the gauges just below it.
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    VehicleRow(
+                        vehicleSummary,
+                        vehicleVin,
+                        vehicleFriendlyName,
+                        viewModel::setVehicleFriendlyName,
+                        vehicleExtras,
+                    )
+                }
+                IconButton(onClick = { showGraphs = !showGraphs }) {
+                    Icon(
+                        if (showGraphs) Icons.Outlined.Speed else Icons.AutoMirrored.Outlined.ShowChart,
+                        contentDescription = if (showGraphs) "Show gauges" else "Show graphs",
+                    )
+                }
+                IconButton(onClick = { onFullScreenChange(true) }) {
+                    Icon(Icons.Outlined.Fullscreen, contentDescription = "Full screen gauges")
+                }
+            }
+            // A line between the header (connection, vehicle) and the gauges and their chips below.
+            androidx.compose.material3.HorizontalDivider(
+                Modifier.padding(top = 4.dp, bottom = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
             )
         }
         // Only gauges in a row are on the dashboard; parked ones aren't shown.
@@ -301,19 +302,35 @@ private fun VehicleRow(
     var nameDialogOpen by androidx.compose.runtime.saveable.rememberSaveable(vin) { androidx.compose.runtime.mutableStateOf(false) }
     var editingName by androidx.compose.runtime.remember(vin, friendlyName) { androidx.compose.runtime.mutableStateOf(friendlyName.orEmpty()) }
     val name = friendlyName?.takeIf { it.isNotBlank() }
-    Text(
-        buildString {
-            append("\u25B8 Vehicle")
-            name?.let { append(": $it") }
-            summary.odometerKm?.let {
-                append(if (name == null) ": " else " \u00B7 ")
-                append("%,d km".format(it))
-            }
-            extras.headline?.let { append(" \u00B7 $it") }
-        },
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { detailsOpen = true }.padding(vertical = 4.dp),
-    )
+    // A pill like the connection chip above it: car icon, the car, and a chevron for the details pop-up.
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier
+            .background(accent.copy(alpha = 0.15f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .clickable { detailsOpen = true }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(androidx.compose.material.icons.Icons.Outlined.DirectionsCar, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        Text(
+            listOfNotNull(
+                name ?: "Vehicle",
+                summary.odometerKm?.let { "%,d km".format(it) },
+                extras.headline,
+            ).joinToString(" \u00B7 "),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+            androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = "Vehicle details",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
     // The details open in a pop-up rather than pushing the gauges down; every line is a label and value alike.
     if (detailsOpen) {
         androidx.compose.material3.AlertDialog(

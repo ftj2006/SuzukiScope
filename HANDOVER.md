@@ -27,6 +27,12 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   cluster `274 21 02` equal at all 15 minute reads, both going 79,471 -> 79,477 km with the distance driven. The
   engine's copy is live, so the cluster read is removed and speed-based distance stays off (`OdometerEstimate.onSpeed`
   unused). The earlier lag was only the connect-time-only read.
+- Unreleased (10 Dec), header round two: Record and Share at the top right (no menu); the Vehicle line is a pill
+  like the old connection chip (car icon, chevron, opens the pop-up) with Graphs and Full screen right-aligned beside
+  it; a divider under it. The connection row is gone: the connect button shows the interface (Wi-Fi, Bluetooth, test
+  data) in a ring coloured by state (amber spinning with a cross to cancel while connecting, green, red), the settings
+  menu starts with the adapter, status and any note plus "View connection log", and a one-line warning shows only for
+  errors or while waiting for the adapter's Wi-Fi. `ConnectionChip` removed. Not yet seen on a phone.
 - In 1.6.67 (10 Dec), dashboard tidy from the automatic's video: one toolbar row (the connection bar takes the
   dashboard's buttons as `trailing`: record, then a menu with graphs, share and full screen); no sample count while
   recording (it pushed the buttons over the settings gear); the status line is one line and a long bracketed note

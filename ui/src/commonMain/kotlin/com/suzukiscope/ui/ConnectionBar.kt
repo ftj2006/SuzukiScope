@@ -7,10 +7,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Settings
@@ -79,82 +86,77 @@ fun ConnectionBar(
     val hasError = indicator?.let { it.phase == ConnectionPhase.ERROR }
         ?: listOf("error", "failed", "lost", "unreachable", "timed out").any { status.contains(it, ignoreCase = true) }
 
+    val isWaiting = indicator?.phase == ConnectionPhase.WAITING || status.startsWith("Waiting for Wi-Fi")
+    val (shortStatus, note) = splitStatusNote(status)
+
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center) {
-                FilledIconButton(onClick = onToggleConnection) {
-                    // While connecting, the button cancels.
-                    androidx.compose.material3.Icon(
-                        when {
-                            isBusy && indicator != null -> androidx.compose.material.icons.Icons.Filled.Close
-                            isConnected -> androidx.compose.material.icons.Icons.Filled.Stop
-                            else -> androidx.compose.material.icons.Icons.Filled.Power
-                        },
-                        contentDescription = when {
-                            isBusy && indicator != null -> "Cancel connecting"
-                            isConnected -> "Disconnect"
-                            else -> "Connect"
-                        },
-                    )
+            ConnectButton(indicator, isBusy, isConnected, hasError, onToggleConnection)
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Connection settings")
                 }
-                if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(40.dp), strokeWidth = 2.dp)
-                }
-            }
-            IconButton(onClick = { menuOpen = true }) {
-                androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Connection settings")
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("Wi-Fi") }, onClick = { menuOpen = false; onSelectWifi() })
-                DropdownMenuItem(text = { Text("Bluetooth") }, onClick = { menuOpen = false; onSelectBluetooth() })
-                if (showTestData) {
-                    DropdownMenuItem(text = { Text("Test Data") }, onClick = { menuOpen = false; onUseSimulated() })
-                }
-                if (onSaveWifiConfig != null || onOpenWifiSettings != null || onOpenBluetoothSettings != null) {
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    // The connection's details live here rather than in a row of their own on the dashboard.
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 280.dp)) {
+                        if (indicator != null) {
+                            Text(
+                                indicator.kind.displayName() + " \u00B7 " + indicator.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = indicator.color(),
+                            )
+                        }
+                        Text(shortStatus, style = MaterialTheme.typography.bodySmall)
+                        note?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    DropdownMenuItem(text = { Text("View connection log") }, onClick = { menuOpen = false; onViewLogs() })
                     HorizontalDivider()
-                }
-                if (onSaveWifiConfig != null) {
-                    DropdownMenuItem(
-                        text = { Text("Wi-Fi settings") },
-                        onClick = { menuOpen = false; wifiConfigOpen = true; onWifiConfigOpened() },
-                    )
-                }
-                if (onOpenWifiSettings != null && onSaveWifiConfig == null) {
-                    DropdownMenuItem(text = { Text("Wi-Fi settings") }, onClick = { menuOpen = false; onOpenWifiSettings() })
-                }
-                if (onOpenBluetoothSettings != null) {
-                    DropdownMenuItem(text = { Text("Bluetooth settings") }, onClick = { menuOpen = false; onOpenBluetoothSettings() })
-                }
-                if (onExit != null) {
-                    HorizontalDivider()
-                    DropdownMenuItem(text = { Text("Exit") }, onClick = { menuOpen = false; onExit() })
+                    DropdownMenuItem(text = { Text("Wi-Fi") }, onClick = { menuOpen = false; onSelectWifi() })
+                    DropdownMenuItem(text = { Text("Bluetooth") }, onClick = { menuOpen = false; onSelectBluetooth() })
+                    if (showTestData) {
+                        DropdownMenuItem(text = { Text("Test Data") }, onClick = { menuOpen = false; onUseSimulated() })
+                    }
+                    if (onSaveWifiConfig != null || onOpenWifiSettings != null || onOpenBluetoothSettings != null) {
+                        HorizontalDivider()
+                    }
+                    if (onSaveWifiConfig != null) {
+                        DropdownMenuItem(
+                            text = { Text("Wi-Fi settings") },
+                            onClick = { menuOpen = false; wifiConfigOpen = true; onWifiConfigOpened() },
+                        )
+                    }
+                    if (onOpenWifiSettings != null && onSaveWifiConfig == null) {
+                        DropdownMenuItem(text = { Text("Wi-Fi settings") }, onClick = { menuOpen = false; onOpenWifiSettings() })
+                    }
+                    if (onOpenBluetoothSettings != null) {
+                        DropdownMenuItem(text = { Text("Bluetooth settings") }, onClick = { menuOpen = false; onOpenBluetoothSettings() })
+                    }
+                    if (onExit != null) {
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text("Exit") }, onClick = { menuOpen = false; onExit() })
+                    }
                 }
             }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             trailing()
         }
-        // Second line, full width: which interface and its state, then the latest status text.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            if (indicator != null) {
-                ConnectionChip(indicator, Modifier.padding(end = 8.dp).clickable { menuOpen = true })
-            }
-            // One line: a bracketed note ("Connected: Wi-Fi (turn on Location to see the network name)") moves into
-            // an info pop-up instead of running the line off the screen.
-            val (shortStatus, note) = splitStatusNote(status)
-            Text(
-                shortStatus,
-                style = MaterialTheme.typography.bodySmall,
-                // Secondary to the chip beside it; errors stay in the normal colour (and open the logs).
-                color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).padding(start = if (indicator == null) 8.dp else 0.dp)
-                    .then(if (hasError) Modifier.clickable(onClick = onViewLogs) else Modifier),
-            )
-            if (note != null) {
-                var noteOpen by remember { mutableStateOf(false) }
-                InfoButton("About this status") { noteOpen = true }
-                if (noteOpen) InfoPopup("Connection", note, onDismiss = { noteOpen = false })
+        // Only when something needs attention (an error, a lost link, waiting for the adapter's Wi-Fi): one line in
+        // words, which opens the connection log. When all is well the button says it and there's no row.
+        if (hasError || isWaiting) {
+            val color = if (hasError) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color(0xFFF9A825)
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onViewLogs).padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(16.dp).padding(end = 4.dp),
+                )
+                Text(shortStatus, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -224,4 +226,60 @@ internal fun splitStatusNote(status: String): Pair<String, String?> {
     val match = Regex("^(.*\\S)\\s+\\(([^()]{20,})\\)$").find(status) ?: return status to null
     val note = match.groupValues[2].replaceFirstChar { it.uppercase() }
     return match.groupValues[1] to (if (note.endsWith(".")) note else "$note.")
+}
+
+/**
+ * Connect / disconnect. Idle it's the plain power button; otherwise it shows the interface in use (Wi-Fi, Bluetooth,
+ * test data) inside a ring in the state's colour: amber and spinning while connecting (when it cancels), green when
+ * connected, red after an error.
+ */
+@Composable
+private fun ConnectButton(
+    indicator: ConnectionIndicator?,
+    isBusy: Boolean,
+    isConnected: Boolean,
+    hasError: Boolean,
+    onClick: () -> Unit,
+) {
+    val description = when {
+        isBusy -> "Cancel connecting"
+        isConnected -> "Disconnect"
+        else -> "Connect"
+    }
+    val kindIcon = when (indicator?.kind) {
+        ConnectionKind.BLUETOOTH -> Icons.Filled.Bluetooth
+        ConnectionKind.WIFI -> Icons.Filled.Wifi
+        ConnectionKind.TEST_DATA -> Icons.Filled.Science
+        null -> null
+    }
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
+        if (!isBusy && !isConnected && !hasError || kindIcon == null) {
+            FilledIconButton(onClick = onClick) {
+                androidx.compose.material3.Icon(
+                    if (isBusy) Icons.Filled.Close else if (isConnected) Icons.Filled.Stop else Icons.Filled.Power,
+                    contentDescription = description,
+                )
+            }
+            if (isBusy) CircularProgressIndicator(modifier = Modifier.size(44.dp), strokeWidth = 2.dp)
+        } else {
+            val color = indicator!!.color()
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier.size(40.dp)
+                    .background(color.copy(alpha = 0.15f), androidx.compose.foundation.shape.CircleShape)
+                    .then(if (isBusy) Modifier else Modifier.border(2.dp, color, androidx.compose.foundation.shape.CircleShape)),
+            ) {
+                // While connecting, the in-between state: a cross to cancel inside the spinning ring.
+                androidx.compose.material3.Icon(if (isBusy) Icons.Filled.Close else kindIcon, contentDescription = description, tint = color)
+            }
+            if (isBusy) CircularProgressIndicator(modifier = Modifier.size(44.dp), color = color, strokeWidth = 2.dp)
+        }
+    }
+}
+
+private fun ConnectionKind?.displayName() = when (this) {
+    ConnectionKind.BLUETOOTH -> "Bluetooth"
+    ConnectionKind.WIFI -> "Wi-Fi"
+    ConnectionKind.TEST_DATA -> "Test data"
+    null -> "No adapter"
 }
