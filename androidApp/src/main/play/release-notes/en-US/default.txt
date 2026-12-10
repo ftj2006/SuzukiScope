@@ -1,4 +1,2 @@
-- Faster updates with several modules: choose Fast, Normal or Slow priority per field (engine and G-meter fast by default)
-- Smoother Wi-Fi adapter connections: the phone's Wi-Fi stays out of power saving while connected
-- Runs and drives grouped by car, with older runs and drives rebuilt from saved raw logs once
-- Import shared runs from other phones; outside temperature no longer slows other gauges
+- Older saved files are renamed and sorted into car folders once
+- Runs and drives are rebuilt from older raw logs that were missed before

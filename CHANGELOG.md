@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.64-alpha (129)
+- Older saved files are renamed and sorted into car folders once
+- Runs and drives are rebuilt from older raw logs that were missed before
+
 ## 1.6.63-alpha (128)
 - Faster updates with several modules: choose Fast, Normal or Slow priority per field (engine and G-meter fast by default)
 - Smoother Wi-Fi adapter connections: the phone's Wi-Fi stays out of power saving while connected
