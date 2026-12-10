@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.63-alpha (128)
+- Faster updates with several modules: choose Fast, Normal or Slow priority per field (engine and G-meter fast by default)
+- Smoother Wi-Fi adapter connections: the phone's Wi-Fi stays out of power saving while connected
+- Runs and drives grouped by car, with older runs and drives rebuilt from saved raw logs once
+- Import shared runs from other phones; outside temperature no longer slows other gauges
+
 ## 1.6.62-alpha (127)
 - Recorded runs now live on the Drives page
 - Older log files are sorted into car folders once, and runs are found in older raw logs
