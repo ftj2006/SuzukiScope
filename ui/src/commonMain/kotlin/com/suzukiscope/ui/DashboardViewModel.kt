@@ -423,8 +423,8 @@ class DashboardViewModel(
 
     /** Forgets this car's pulls and best times. */
     @kotlin.jvm.Synchronized
-    fun resetPulls() {
-        val vin = currentVin ?: return
+    /** Forgets one car's runs (by VIN or tag). */
+    fun resetPulls(vin: String) {
         pullTracker = com.suzukiscope.core.drive.PullTracker(pullTracker.log.reset(vin))
         _pullLog.value = pullTracker.log
         pullLogSink?.invoke(pullTracker.log.toJson())
@@ -438,15 +438,34 @@ class DashboardViewModel(
         return carFileName("suzukiscope-pull", pull.vin, newSessionId(), ".json") to export.toJson()
     }
 
-    /** Adds a run shared from another phone; returns what to tell the user. */
+    /**
+     * Imports shared run files (the JSON a phone's Share saves), as (name, text). Each run goes under the car its file
+     * names by tag, alongside that car's own runs; the same run imported twice is kept once. Returns what to tell the user.
+     */
     @kotlin.jvm.Synchronized
-    fun importPull(text: String): String {
-        val export = com.suzukiscope.core.drive.PullExport.fromJson(text) ?: return "That file isn't a SuzukiScope run"
-        val pull = export.toImported()
-        pullTracker = com.suzukiscope.core.drive.PullTracker(pullTracker.log.withImported(pull))
-        _pullLog.value = pullTracker.log
-        pullLogSink?.invoke(pullTracker.log.toJson())
-        return "Imported a run from ${pull.label}"
+    fun importRunFiles(files: List<Pair<String, String>>): String {
+        var log = pullTracker.log
+        var added = 0
+        var already = 0
+        val cars = LinkedHashSet<String>()
+        var notRuns = 0
+        for ((_, text) in files) {
+            val export = com.suzukiscope.core.drive.PullExport.fromJson(text) ?: run { notRuns++; null } ?: continue
+            val tag = com.suzukiscope.core.session.carTag(export.car)
+            val next = log.withPull(export.pull.copy(vin = tag, label = null))
+            if (next == log) already++ else { added++; cars += friendlyNameForTag(tag) ?: tag }
+            log = next
+        }
+        if (added > 0) {
+            pullTracker = com.suzukiscope.core.drive.PullTracker(log)
+            _pullLog.value = log
+            pullLogSink?.invoke(log.toJson())
+        }
+        return listOfNotNull(
+            "Imported $added run(s) for ${cars.joinToString()}".takeIf { added > 0 },
+            "$already were already here".takeIf { already > 0 },
+            "$notRuns file(s) weren't SuzukiScope runs".takeIf { notRuns > 0 },
+        ).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Nothing to import" }
     }
 
     @kotlin.jvm.Synchronized
@@ -477,35 +496,55 @@ class DashboardViewModel(
         return log.drives.groupingBy { it.vin }.eachCount().maxByOrNull { it.value }?.key
             ?: log.lastSeen.maxByOrNull { it.timeMs }?.vin
             ?: currentVin
+            ?: vehicleProfiles.activeVin
+    }
+
+    /** What rebuilding from logs found. */
+    data class LogRebuild(val logs: Int = 0, val runs: Int = 0, val drives: Int = 0, val untagged: Int = 0) {
+        operator fun plus(o: LogRebuild) = LogRebuild(logs + o.logs, runs + o.runs, drives + o.drives, untagged + o.untagged)
     }
 
     /**
-     * Finds runs in raw-reply logs saved before runs were recorded, as (file name, lines). A log from a car this phone
-     * knows (by its tag) adds to that car's runs; any other car's comes in as an imported run labelled with its tag.
-     * Untagged logs are taken to be the main car's ([mainVehicleVin]), or skipped without one. Returns how many runs
-     * were added.
+     * Rebuilds runs and drives from raw-reply logs saved before they were recorded, as (file name, lines). The car
+     * comes from the tag in the name: a car this phone knows keeps its full VIN, any other is kept under its tag.
+     * [untaggedVin] is the car for names without a tag (older versions); null skips them.
      */
     @kotlin.jvm.Synchronized
-    fun rebuildPulls(files: List<Pair<String, List<String>>>): Int {
-        val known = (driveTracker.log.lastSeen.map { it.vin } + pullTracker.log.recent.map { it.vin } + listOfNotNull(currentVin))
-            .filter { it.length == 17 }.toSet()
-        var log = pullTracker.log
-        var added = 0
+    fun rebuildFromLogs(files: List<Pair<String, List<String>>>, untaggedVin: String?): LogRebuild {
+        val known = (vehicleProfiles.knownVins + driveTracker.log.drives.map { it.vin } + driveTracker.log.lastSeen.map { it.vin } +
+            pullTracker.log.recent.map { it.vin } + listOfNotNull(currentVin)).filter { it.length == 17 }.toSet()
+        var pulls = pullTracker.log
+        var drives = driveTracker.log
+        var result = LogRebuild()
         for ((name, lines) in files) {
             val tag = com.suzukiscope.core.session.carFolderName(name).takeIf { it != com.suzukiscope.core.session.NO_VIN_FOLDER }
-            val vin = if (tag == null) mainVehicleVin() ?: continue else known.firstOrNull { it.takeLast(6).uppercase() == tag }
-            // An automatic reports its own gear, so the manual ratios only matter for a manual.
-            for (pull in com.suzukiscope.core.drive.rebuildPullsFromRawLog(lines, vin ?: tag!!, gearRatios(null))) {
-                val before = log
-                log = if (vin != null) log.withPull(pull) else log.withImported(pull.copy(label = tag))
-                if (log != before) added++
-            }
+            val vin = if (tag == null) untaggedVin else known.firstOrNull { com.suzukiscope.core.session.carTag(it) == tag } ?: tag
+            if (vin == null) { result += LogRebuild(untagged = 1); continue }
+            if (!com.suzukiscope.core.drive.LegacyLogs.isRawLog(name)) continue
+            // An automatic reports its own gear in the replies, so the manual ratios only matter for a manual.
+            val rebuilt = com.suzukiscope.core.drive.LegacyLogs.fromRawLog(lines, vin, gearRatios(null))
+            var added = 0
+            for (pull in rebuilt.pulls) { val next = pulls.withPull(pull); if (next != pulls) added++; pulls = next }
+            val drivesBefore = drives.drives.size
+            drives = drives.withRebuilt(rebuilt.drives)
+            result += LogRebuild(logs = 1, runs = added, drives = (drives.drives.size - drivesBefore).coerceAtLeast(0))
         }
-        pullTracker = com.suzukiscope.core.drive.PullTracker(log)
-        _pullLog.value = log
-        pullLogSink?.invoke(log.toJson())
-        return added
+        pullTracker = com.suzukiscope.core.drive.PullTracker(pulls)
+        _pullLog.value = pulls
+        pullLogSink?.invoke(pulls.toJson())
+        driveTrackerState = com.suzukiscope.core.drive.DriveTracker(drives)
+        _driveLog.value = drives
+        driveLogSink?.invoke(drives.toJson())
+        return result
     }
+
+    /** Every car with runs or drives here, by tag, the given car first. */
+    fun carTagsWithHistory(first: String?): List<String> =
+        (listOfNotNull(first?.let { com.suzukiscope.core.session.carTag(it) }) + driveTracker.log.carTags + pullTracker.log.carTags).distinct()
+
+    /** A car's friendly name, by tag, when this phone has one. */
+    fun friendlyNameForTag(tag: String): String? =
+        vehicleProfiles.knownVins.firstOrNull { com.suzukiscope.core.session.carTag(it) == tag }?.let { vehicleProfiles.profileFor(it)?.friendlyName }
 
     private fun publishDrives(finished: com.suzukiscope.core.drive.Drive?, save: Boolean) {
         _driveLog.value = driveTracker.log
@@ -1199,6 +1238,12 @@ class DashboardViewModel(
 
     fun setRecordEnabled(id: String, recordEnabled: Boolean) {
         registry.setRecordEnabled(id, recordEnabled)
+        _fields.value = registry.fields
+        persist()
+    }
+
+    fun setPriority(id: String, priority: com.suzukiscope.core.field.PollPriority?) {
+        registry.setPriority(id, priority)
         _fields.value = registry.fields
         persist()
     }

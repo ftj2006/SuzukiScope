@@ -35,6 +35,23 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   VIN` without one; files from before a reinstall can't be moved),
   then runs are rebuilt from the phone's raw logs (marker `run-rebuild-v1.txt`; untagged raw logs count as the main
   car's); another car's logs come in as imported runs labelled with its tag.
+- Unreleased (10 Dec): runs and drives are grouped by car tag (last six VIN characters), with a car selector on
+  Drives when more than one car has history. The one-off rebuild (marker `log-rebuild-v2.txt`, `LegacyLogs`) now
+  rebuilds drives as well as runs, from raw-reply logs only (CSVs lack pedal and usually speed); untagged raw logs
+  count as the phone's main car. "Import runs" takes shared run files (JSON, from Share) only, filed under the car
+  tag the file carries. Other cars' best runs can be compared against.
+- Unreleased (10 Dec): per-field polling priority (Fast / Normal / Slow, field settings, with an info dialog).
+  A module runs at its fastest due field's priority: fast every cycle, normal ones take turns every second cycle
+  while anything is fast, slow at most every 5 s (`ModuleTurns` in `LiveDataSession`). Defaults: engine fields and
+  the G-meter's ABS sensors fast, fields updating every 10 s or slower slow, the rest normal. Raw logs showed
+  the automatic's engine table at 0.5-0.7 updates/s with four modules; each request ~200-300 ms plus ~50-80 ms per module
+  switch. Also fixed: older saves reset outside temperature to every cycle; the catalogue's slow rate now holds
+  unless the user set one (`updateEveryEdited`).
+- Unreleased (10 Dec), for Wi-Fi adapters (the automatic uses a Vgate iCar Wi-Fi): Wi-Fi locks (high-performance, plus
+  low-latency on Android 10+) are held while connected to a Wi-Fi adapter, released on disconnect. Its 10 Dec raw log
+  had a 1.2-2 s reply about every 8-9 s, evenly across modules and in normal order (slow, not failed), which fits
+  phone Wi-Fi power saving/scans. Also each cycle now starts with the module the last one ended on and reads a
+  module's fields together, saving one module switch a cycle. Untested at the car.
 - 1.6.60-alpha (125), internal track, 10 Dec 2026, commit 95cdf90, tag `v1.6.60-alpha-build125`:
   power and torque twin-arc gauge (tap opens recorded runs), recorded full-pedal runs with a dyno-style graph and
   estimated 0-100 / 80-120 times (`core/drive/Pulls.kt`, saved per VIN in `pulls.json`), share/import runs (car tag, no

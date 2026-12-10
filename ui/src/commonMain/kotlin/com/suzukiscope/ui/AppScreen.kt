@@ -1,5 +1,6 @@
 package com.suzukiscope.ui
 
+import kotlinx.coroutines.launch
 import com.suzukiscope.core.fuel.toCsv
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.horizontalScroll
 import com.suzukiscope.core.field.FieldCatalogLoader
 
 /**
@@ -62,8 +64,8 @@ fun AppScreen(
     onShareCsv: ((String, String) -> Unit)? = null,
     /** Shares a recorded run as (name, contents), a JSON file. */
     onShareJson: ((String, String) -> Unit)? = null,
-    /** Lets the user pick a file and hands back its text; null hides importing. */
-    onPickFile: (((String) -> Unit) -> Unit)? = null,
+    /** Lets the user pick files and hands back each one's (name, text); null hides importing. */
+    onPickFiles: (((List<Pair<String, String>>) -> Unit) -> Unit)? = null,
     /** A short message for the user, e.g. after importing. */
     onToast: (String) -> Unit = {},
 ) {
@@ -79,6 +81,7 @@ fun AppScreen(
     var diagnosticsPage by rememberSaveable { mutableStateOf(DiagnosticsPage.FAULTS) }
     val driveLog by dashboardViewModel.driveLog.collectAsState()
     val pullLog by dashboardViewModel.pullLog.collectAsState()
+    val importScope = androidx.compose.runtime.rememberCoroutineScope()
     val friendlyName by dashboardViewModel.vehicleFriendlyName.collectAsState()
     val scans by dtcViewModel.scanHistory.collectAsState()
     val liveValues by dashboardViewModel.values.collectAsState()
@@ -219,16 +222,45 @@ fun AppScreen(
                     onPageChange = { diagnosticsPage = it },
                     vehicleTools = { EcuToolsSection(dashboardViewModel) },
                     drivesPage = {
+                        // Runs and drives are grouped by car tag; the connected car (or the phone's main car) comes first.
+                        val tags = remember(driveLog, pullLog, vehicleVin) { dashboardViewModel.carTagsWithHistory(vehicleVin ?: dashboardViewModel.mainVehicleVin()) }
+                        var chosenTag by remember { mutableStateOf<String?>(null) }
+                        val shownTag = chosenTag?.takeIf { it in tags } ?: tags.firstOrNull()
+                        val carName = { tag: String -> dashboardViewModel.friendlyNameForTag(tag) ?: tag }
+                        if (tags.size > 1) {
+                            androidx.compose.foundation.layout.Row(
+                                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                            ) {
+                                tags.forEach { tag ->
+                                    androidx.compose.material3.FilterChip(
+                                        selected = tag == shownTag,
+                                        onClick = { chosenTag = tag },
+                                        label = { androidx.compose.material3.Text(carName(tag)) },
+                                    )
+                                }
+                            }
+                        }
                         RecordedRunsSection(
                             log = pullLog,
-                            vin = vehicleVin,
+                            // Not connected and no car chosen yet: the car this phone is mostly used with.
+                            vin = shownTag,
                             formatTime = formatTime,
                             onShare = onShareJson?.let { share -> { pull -> dashboardViewModel.pullFile(pull).let { (name, text) -> share(name, text) } } },
-                            onImport = onPickFile?.let { pick -> { pick { text -> onToast(dashboardViewModel.importPull(text)) } } },
+                            onImport = onPickFiles?.let { pick ->
+                                {
+                                    pick { files ->
+                                        importScope.launch {
+                                            onToast(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { dashboardViewModel.importRunFiles(files) })
+                                        }
+                                    }
+                                }
+                            },
                             onRemoveImported = dashboardViewModel::removeImportedPull,
-                            onReset = dashboardViewModel::resetPulls,
+                            onReset = { shownTag?.let(dashboardViewModel::resetPulls) },
+                            carName = carName,
                         )
-                        DrivesPage(driveLog.drives.filter { it.vin == vehicleVin }, formatTime)
+                        DrivesPage(shownTag?.let { driveLog.drivesFor(it) }.orEmpty(), formatTime)
                     },
                     fuelPage = if (!fuelTracking) null else {
                         {

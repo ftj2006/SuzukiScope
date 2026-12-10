@@ -397,24 +397,30 @@ object AppState {
         dashboardViewModel.pullLogSink = { text -> runCatching { file.parentFile?.mkdirs(); file.writeText(text) } }
         // Once after updating: files from older versions into today's car folders, then runs found in old raw logs.
         val sorted = File(file.parentFile, "log-sort-v1.txt")
-        val rebuilt = File(file.parentFile, "run-rebuild-v1.txt")
+        // v2: drives as well as runs (v1 found runs in raw logs only; anything it added is skipped as already kept).
+        val rebuilt = File(file.parentFile, "log-rebuild-v2.txt")
         // Only phones that ran a version before 1.6.62 have older files to tidy; a new install just marks it done.
         if (isNewInstall) listOf(sorted, rebuilt).forEach { runCatching { it.writeText("done") } }
         if (sorted.exists() && rebuilt.exists()) return
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            // Older files without a car tag in the name are taken to be this phone's main car.
+            val mainVin = dashboardViewModel.mainVehicleVin()
             if (!sorted.exists()) {
-                val mainCar = dashboardViewModel.mainVehicleVin()?.takeLast(6)?.uppercase()
-                val moved = runCatching { LogTidy.sortIntoCarFolders(appCtx, mainCar) }.getOrDefault(0)
+                val moved = runCatching { LogTidy.sortIntoCarFolders(appCtx, mainVin?.let { com.suzukiscope.core.session.carTag(it) }) }.getOrDefault(0)
                 dashboardViewModel.logConnectionEvent("Sorted $moved older file(s) into car folders")
                 runCatching { sorted.writeText("done") }
             }
             if (!rebuilt.exists()) {
-                // One file at a time: raw logs are about a megabyte each.
                 val logs = LogTidy.rawLogs(appCtx)
-                val added = logs.sumOf { log ->
-                    runCatching { dashboardViewModel.rebuildPulls(listOf(log.name to LogTidy.readLines(appCtx, log))) }.getOrDefault(0)
+                // One file at a time: raw logs run to a few megabytes each.
+                val found = logs.fold(com.suzukiscope.ui.DashboardViewModel.LogRebuild()) { sum, log ->
+                    sum + runCatching { dashboardViewModel.rebuildFromLogs(listOf(log.name to LogTidy.readLines(appCtx, log)), mainVin) }
+                        .getOrDefault(com.suzukiscope.ui.DashboardViewModel.LogRebuild())
                 }
-                dashboardViewModel.logConnectionEvent("Found $added run(s) in ${logs.size} older raw log(s)")
+                dashboardViewModel.logConnectionEvent(
+                    "Rebuilt ${found.runs} run(s) and ${found.drives} drive(s) from ${found.logs} older raw log(s)" +
+                        if (found.untagged > 0) "; ${found.untagged} untagged log(s) skipped (no car known)" else "",
+                )
                 runCatching { rebuilt.writeText("done") }
             }
         }
@@ -711,7 +717,36 @@ object AppState {
         }
     }
 
+    /**
+     * Keeps the phone's Wi-Fi out of power saving while connected to a Wi-Fi adapter. Without it, the automatic's Vgate iCar
+     * Wi-Fi recordings show a reply taking 1.2-2 s about every 8-9 s (power-save wake-ups and background scans), on top
+     * of ~300 ms per request. Low-latency mode (Android 10+) applies while the app is in front with the screen on;
+     * high-performance mode covers the rest where the phone still honours it. Released when disconnected.
+     */
+    private var wifiLocks: List<WifiManager.WifiLock> = emptyList()
+
+    @Synchronized
+    private fun holdWifiLock(hold: Boolean) {
+        if (!hold) {
+            wifiLocks.forEach { runCatching { if (it.isHeld) it.release() } }
+            return
+        }
+        if (wifiLocks.isEmpty()) {
+            val wm = appContext?.getSystemService(android.content.Context.WIFI_SERVICE) as? WifiManager ?: return
+            @Suppress("DEPRECATION")
+            val modes = listOfNotNull(
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY.takeIf { android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q },
+            )
+            wifiLocks = modes.mapNotNull { mode ->
+                runCatching { wm.createWifiLock(mode, "SuzukiScope:adapter").apply { setReferenceCounted(false) } }.getOrNull()
+            }
+        }
+        wifiLocks.forEach { runCatching { if (!it.isHeld) it.acquire() } }
+    }
+
     private suspend fun connectSteps(transport: Transport, selectionVersion: Long): Boolean {
+        holdWifiLock(transport is WifiTransport)
         if (transport is WifiTransport) {
             wifiBlockReason()?.let { reason ->
                 waitingForSsid = true
@@ -920,6 +955,7 @@ object AppState {
         reconnectFactory = null
         waitingForSsid = false
         monitoringEnabled.value = false
+        holdWifiLock(false)
         connectMutex.withLock {
             if (dashboardViewModel.isUsingHardwareSource()) {
                 dashboardViewModel.disconnectHardware()

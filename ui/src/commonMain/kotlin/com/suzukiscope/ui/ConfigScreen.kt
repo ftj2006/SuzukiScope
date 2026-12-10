@@ -134,9 +134,10 @@ fun ConfigScreen(
             field = field,
             onDismiss = { editingField = null },
             onResetLearned = { viewModel.resetLearnedRange(field.id); editingField = null },
-            onSave = { shortName, min, max, cold, warning, critical, flashMiOnCritical, chime, speak, coldEngineLimit, updateEveryMs ->
+            onSave = { shortName, min, max, cold, warning, critical, flashMiOnCritical, chime, speak, coldEngineLimit, updateEveryMs, priority ->
                 viewModel.setShortName(field.id, shortName)
                 viewModel.setUpdateEveryMs(field.id, updateEveryMs)
+                viewModel.setPriority(field.id, priority)
                 min?.let { viewModel.setGaugeMin(field.id, it) }
                 max?.let { viewModel.setGaugeMax(field.id, it) }
                 viewModel.setColdThreshold(field.id, cold)
@@ -1059,7 +1060,7 @@ private fun FieldSettingsDialog(
     field: FieldDefinition,
     onDismiss: () -> Unit,
     onResetLearned: () -> Unit,
-    onSave: (shortName: String?, min: Double?, max: Double?, cold: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean, chime: Boolean, speak: Boolean, coldEngineLimit: Double?, updateEveryMs: Long) -> Unit,
+    onSave: (shortName: String?, min: Double?, max: Double?, cold: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean, chime: Boolean, speak: Boolean, coldEngineLimit: Double?, updateEveryMs: Long, priority: com.suzukiscope.core.field.PollPriority?) -> Unit,
 ) {
     var shortNameText by remember(field.id) { mutableStateOf(field.shortName.orEmpty()) }
     var minText by remember(field.id) { mutableStateOf(field.gaugeMin.toString()) }
@@ -1072,10 +1073,21 @@ private fun FieldSettingsDialog(
     var speak by remember(field.id) { mutableStateOf(field.speakOnCritical) }
     var coldEngineText by remember(field.id) { mutableStateOf(field.coldEngineLimit?.toString() ?: "") }
     var updateEveryMs by remember(field.id) { mutableStateOf(field.updateEveryMs) }
+    // Null follows the field's default, which depends on the update rate chosen above it.
+    var priority by remember(field.id) { mutableStateOf(field.priority) }
+    var priorityHelpOpen by remember { mutableStateOf(false) }
     val unit = displayUnit(field.unit)
     val isPercentage = unit == "%"
     val typography = androidx.compose.material3.MaterialTheme.typography
 
+    if (priorityHelpOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { priorityHelpOpen = false },
+            confirmButton = { TextButton(onClick = { priorityHelpOpen = false }) { Text("OK") } },
+            title = { Text("Priority") },
+            text = { Text(PRIORITY_HELP) },
+        )
+    }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -1103,6 +1115,7 @@ private fun FieldSettingsDialog(
                             speak,
                             coldEngineText.toDoubleOrNull(),
                             updateEveryMs,
+                            priority,
                         )
                     }) { Text("Save") }
                 }
@@ -1223,8 +1236,55 @@ private fun FieldSettingsDialog(
                         style = typography.bodySmall,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+
+                    val defaultPriority = com.suzukiscope.core.field.defaultPollPriority(field.copy(updateEveryMs = updateEveryMs))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SubHeading("Priority")
+                        IconButton(onClick = { priorityHelpOpen = true }) {
+                            Icon(Icons.Outlined.Info, contentDescription = "How priority works", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.suzukiscope.core.field.PollPriority.entries.forEach { choice ->
+                            androidx.compose.material3.FilterChip(
+                                selected = (priority ?: defaultPriority) == choice,
+                                // Picking the default again goes back to following it.
+                                onClick = { priority = choice.takeIf { it != defaultPriority } },
+                                label = { Text(choice.label + if (choice == defaultPriority) " (default)" else "") },
+                            )
+                        }
+                    }
+                    Text(
+                        "Applies to the whole module (${moduleName(field)}): it runs at the priority of its fastest field in use.",
+                        style = typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
             }
         }
     }
+}
+
+internal const val PRIORITY_HELP =
+    "The adapter asks one module at a time, and each question takes about a quarter of a second, a bit more when it " +
+        "changes module. So the more modules your gauges come from, the slower each one updates.\n\n" +
+        "Priority decides who goes first:\n" +
+        "\u2022 Fast: read every cycle.\n" +
+        "\u2022 Normal: takes turns with the other normal modules while anything is fast.\n" +
+        "\u2022 Slow: read every few seconds at most.\n\n" +
+        "One read returns a module's whole table, so priority works per module: one fast field makes its whole module " +
+        "fast, and every field from it updates together. By default engine fields and the G-meter's sensors (ABS) are " +
+        "fast, and fields set to update every 10 s or slower are slow.\n\n" +
+        "With only one module in use, everything is read every cycle whatever the priority."
+
+/** A short name for the module a field is read from, for the priority note. */
+internal fun moduleName(field: FieldDefinition): String = when (field.request.targetAddress) {
+    0x7E0, 0x10 -> "engine"
+    0x7E1 -> "gearbox"
+    0x261 -> "ABS/ESP"
+    0x263 -> "power steering"
+    0x271 -> "body module"
+    0x274 -> "instrument cluster"
+    0x79A -> "steering wheel switches"
+    else -> "module %03X".format(field.request.targetAddress)
 }

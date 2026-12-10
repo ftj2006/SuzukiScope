@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Wi-Fi locks keep the phone's Wi-Fi out of power saving while connected to a Wi-Fi adapter. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Reading the connected Wi-Fi SSID (to lock onto the adapter's network) needs location
          permission on every Android version; 12+ requires coarse to be requested alongside fine. -->

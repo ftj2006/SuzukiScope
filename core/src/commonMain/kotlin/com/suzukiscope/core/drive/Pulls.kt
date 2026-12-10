@@ -42,28 +42,6 @@ fun pullSampleFromEngineReply(timeMs: Long, reply: ByteArray, powerKw: Double?, 
     )
 }
 
-/**
- * Finds the pulls in one raw-reply log (`time_ms module request reply` lines), as if driven live: power is worked out
- * afresh from air flow, so older logs use today's figure. Returns the pulls kept, for [vin].
- */
-fun rebuildPullsFromRawLog(lines: List<String>, vin: String, gearRatios: List<Double>): List<Pull> {
-    val power = PowerEstimate()
-    val tracker = PullTracker()
-    val found = ArrayList<Pull>()
-    for (line in lines) {
-        val parts = line.trim().split(' ')
-        if (parts.size != 4 || parts[1] != "7E0" || parts[2] != "2100" || !parts[3].startsWith("6100")) continue
-        val time = parts[0].toLongOrNull() ?: continue
-        val reply = runCatching { hexBytes(parts[3]) }.getOrNull()?.takeIf { it.size >= 152 } ?: continue
-        val kw = power.observe(time, (((reply[40].toInt() and 0xFF) shl 8) or (reply[41].toInt() and 0xFF)) * 0.01, reply[138].toInt() and 1 == 1)
-        tracker.observe(vin, pullSampleFromEngineReply(time, reply, kw, gearRatios))?.let(found::add)
-    }
-    tracker.finishNow()?.let(found::add)
-    return found
-}
-
-private fun hexBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
-
 /** One full-pedal reading inside a pull; [tMs] counts from the pull's start. */
 @Serializable
 data class PullPoint(
@@ -113,13 +91,19 @@ data class PullLog(
     /** Runs imported from other cars or phones to compare against, newest first. */
     val imported: List<Pull> = emptyList(),
 ) {
-    fun recentFor(vin: String): List<Pull> = recent.filter { it.vin == vin }
-    fun bestFor(vin: String): Pull? = best.firstOrNull { it.vin == vin }
-    fun bestZeroTo100For(vin: String): Pull? = bestZeroTo100.firstOrNull { it.vin == vin }
+    // A car is matched by its tag, so a run under the full VIN and one rebuilt from a log naming only the tag group together.
+    private fun same(a: String, b: String) = com.suzukiscope.core.session.carTag(a) == com.suzukiscope.core.session.carTag(b)
+
+    fun recentFor(vin: String): List<Pull> = recent.filter { same(it.vin, vin) }
+    fun bestFor(vin: String): Pull? = best.firstOrNull { same(it.vin, vin) }
+    fun bestZeroTo100For(vin: String): Pull? = bestZeroTo100.firstOrNull { same(it.vin, vin) }
+
+    /** Every car with runs of its own here, by tag. */
+    val carTags: List<String> get() = (recent + best).map { com.suzukiscope.core.session.carTag(it.vin) }.distinct()
 
     /** True when this run is already kept (a rebuilt log overlapping one recorded live). */
     fun has(pull: Pull): Boolean = (recent + best + bestZeroTo100 + imported).any {
-        it.vin == pull.vin && kotlin.math.abs(it.startMs - pull.startMs) < 2_000
+        same(it.vin, pull.vin) && kotlin.math.abs(it.startMs - pull.startMs) < 2_000
     }
 
     fun withPull(pull: Pull): PullLog {
@@ -130,15 +114,15 @@ data class PullLog(
         val oldLaunch = bestZeroTo100For(pull.vin)
         val newLaunch = if (pull.zeroTo100Ms != null && (oldLaunch?.zeroTo100Ms == null || pull.zeroTo100Ms < oldLaunch.zeroTo100Ms)) pull else oldLaunch
         return copy(
-            recent = mine + recent.filterNot { it.vin == pull.vin },
-            best = listOf(newBest) + best.filterNot { it.vin == pull.vin },
-            bestZeroTo100 = listOfNotNull(newLaunch) + bestZeroTo100.filterNot { it.vin == pull.vin },
+            recent = mine + recent.filterNot { same(it.vin, pull.vin) },
+            best = listOf(newBest) + best.filterNot { same(it.vin, pull.vin) },
+            bestZeroTo100 = listOfNotNull(newLaunch) + bestZeroTo100.filterNot { same(it.vin, pull.vin) },
         )
     }
 
     /** Forgets one car's own pulls; imported runs stay. */
-    fun reset(vin: String) = copy(recent = recent.filterNot { it.vin == vin }, best = best.filterNot { it.vin == vin },
-        bestZeroTo100 = bestZeroTo100.filterNot { it.vin == vin })
+    fun reset(vin: String) = copy(recent = recent.filterNot { same(it.vin, vin) }, best = best.filterNot { same(it.vin, vin) },
+        bestZeroTo100 = bestZeroTo100.filterNot { same(it.vin, vin) })
 
     /** Adds an imported run; the same run imported twice is kept once. */
     fun withImported(pull: Pull): PullLog =

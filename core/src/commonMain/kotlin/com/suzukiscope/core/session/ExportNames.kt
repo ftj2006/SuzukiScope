@@ -30,3 +30,9 @@ fun exportFolder(fileName: String, fallbackDate: String, untaggedCar: String? = 
 }
 
 const val NO_VIN_FOLDER = "No VIN"
+
+/**
+ * A car's tag: the last six characters of its VIN, as in file and folder names. Runs and drives are grouped by it, so
+ * ones rebuilt from a log that only names the tag sit with the ones recorded live under the full VIN.
+ */
+fun carTag(vinOrTag: String): String = vinOrTag.takeLast(6).uppercase()

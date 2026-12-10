@@ -45,8 +45,14 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     fun setShortName(id: String, shortName: String?) {
         _fields[id]?.let { _fields[id] = it.copy(shortName = shortName?.trim()?.ifBlank { null }) }
     }
+    /** Sets a field's polling priority; null goes back to its default. */
+    fun setPriority(id: String, priority: PollPriority?) {
+        _fields[id]?.let { _fields[id] = it.copy(priority = priority) }
+    }
     fun setUpdateEveryMs(id: String, updateEveryMs: Long) {
-        _fields[id]?.let { _fields[id] = it.copy(updateEveryMs = updateEveryMs.coerceAtLeast(0L)) }
+        val rate = updateEveryMs.coerceAtLeast(0L)
+        // Saving a field's other settings passes its rate back unchanged; only a real change counts as the user's own.
+        _fields[id]?.takeIf { it.updateEveryMs != rate }?.let { _fields[id] = it.copy(updateEveryMs = rate, updateEveryEdited = true) }
     }
     fun setFlashMiOnCritical(id: String, flashMiOnCritical: Boolean) {
         _fields[id]?.let { _fields[id] = it.copy(flashMiOnCritical = flashMiOnCritical) }
@@ -155,6 +161,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             _fields[field.id] = existing?.copy(
                 label = field.label, unit = field.unit, searchTerms = field.searchTerms,
                 request = field.request, decode = field.decode, decimals = field.decimals, derivedMetric = field.derivedMetric,
+                // Older saves wrote "every cycle" for fields read slowly by default; a rate the user never set keeps the default.
+                updateEveryMs = CATALOG_UPDATE_EVERY_MS[field.id]
+                    ?.takeIf { !existing.updateEveryEdited && existing.updateEveryMs == 0L } ?: existing.updateEveryMs,
             )
                 ?: withCatalogDefaults(field)
             if (field.id !in defaultRanges) defaultRanges[field.id] = field.gaugeMin to field.gaugeMax
@@ -229,7 +238,11 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 coldEngineLimit = if (persisted.coldEngineLimitEdited) persisted.coldEngineLimit else existing.coldEngineLimit,
                 coldEngineLimitEdited = persisted.coldEngineLimitEdited,
                 shortName = persisted.shortName,
-                updateEveryMs = persisted.updateEveryMs,
+                // Older saves wrote "every cycle" for fields the catalogue reads slowly (outside temperature); a rate
+                // the user never set keeps the default. A non-zero rate saved before the flag existed was the user's.
+                updateEveryMs = if (persisted.updateEveryEdited || persisted.updateEveryMs != 0L) persisted.updateEveryMs else existing.updateEveryMs,
+                updateEveryEdited = persisted.updateEveryEdited,
+                priority = persisted.priority,
                 verifiedNoData = persisted.verifiedNoData,
                 learnedMin = persisted.learnedMin,
                 learnedMax = persisted.learnedMax,

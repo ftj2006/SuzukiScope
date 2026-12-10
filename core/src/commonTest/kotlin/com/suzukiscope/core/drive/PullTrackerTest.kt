@@ -85,10 +85,24 @@ class PullTrackerTest {
         val lines = listOf("# time_ms module request reply") + (0..20).map { i ->
             "${i * 200L} 7E0 2100 ${reply(60 + i, 3000 + i * 100, if (i < 18) 255 else 0)}"
         } + "6000 7E0 2100 ${reply(80, 3000, 0)}"
-        val pulls = rebuildPullsFromRawLog(lines, vin, emptyList())
+        val pulls = LegacyLogs.fromRawLog(lines, vin, emptyList()).pulls
         assertEquals(1, pulls.size)
         assertEquals(105.0, pulls.single().peakPowerKw!!, 0.1)
         val log = PullLog().withPull(pulls.single())
         assertEquals(log, log.withPull(pulls.single().copy(startMs = pulls.single().startMs + 500)))
+    }
+
+    @Test
+    fun runsAndDrivesGroupByTagAndOverlapsAreSkipped() {
+        val live = Drive(vin, 1_000, 600_000, distanceKm = 5.0)
+        val log = DriveLog(drives = listOf(live))
+        val tag = vin.takeLast(6)
+        val overlapping = Drive(tag, 500_000, 900_000, distanceKm = 3.0, source = LegacyLogs.SOURCE_RAW)
+        val later = Drive(tag, 2_000_000, 2_600_000, distanceKm = 7.0, source = LegacyLogs.SOURCE_RAW)
+        val rebuilt = log.withRebuilt(listOf(overlapping, later))
+        assertEquals(listOf(later, live), rebuilt.drivesFor(vin))
+        assertEquals(listOf(tag), rebuilt.carTags)
+        val pull = Pull(tag, 5_000, emptyList())
+        assertEquals(listOf(pull), PullLog().withPull(pull).recentFor(vin))
     }
 }

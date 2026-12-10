@@ -81,7 +81,13 @@ data class FieldDefinition(
     val shortName: String? = null,
     /** Minimum time between reads of this field; 0 = every polling cycle. Slow fields on their own table stop slowing the fast ones. */
     val updateEveryMs: Long = 0L,
+    /** True once the user has set [updateEveryMs]; until then the catalogue's default rate is kept on load. */
+    val updateEveryEdited: Boolean = false,
+    /** How often this field's module is asked when the adapter is shared; null = [defaultPollPriority]. */
+    val priority: PollPriority? = null,
 ) {
+    /** The priority polling uses: the user's choice, else the default for this field. */
+    val pollPriority: PollPriority get() = priority ?: defaultPollPriority(this)
     /** What the gauge shows before/without a real reading. A dial that sweeps both sides of zero
      * (e.g. lateral G) rests at 0, not [gaugeMin] — otherwise "no data yet" looks like a full
      * reading pegged at one extreme, filling roughly half the dial with the vacuum-side colour. */
@@ -157,4 +163,32 @@ data class DecodeSpec(
     val automaticGearSkipBytes: Int? = null,
     /** Names for coded values (a lever position, say), shown instead of the number. */
     val valueLabels: Map<Int, String>? = null,
+)
+
+/**
+ * How often a field's module is read while other modules are read too. One request reads a module's whole table, so a
+ * module runs at the speed of its fastest field and every field on it updates together.
+ */
+@Serializable
+enum class PollPriority(val label: String) {
+    /** Every cycle. */
+    FAST("Fast"),
+    /** Takes turns with the other normal modules, every second cycle, while any module is fast. */
+    NORMAL("Normal"),
+    /** At most every few seconds. */
+    SLOW("Slow"),
+}
+
+/** Engine fields (CAN 7E0, K-Line 10) and the G-meter's sensors are fast; fields read every 10 s or slower are slow. */
+fun defaultPollPriority(field: FieldDefinition): PollPriority = when {
+    field.updateEveryMs >= 10_000L -> PollPriority.SLOW
+    field.request.targetAddress == 0x7E0 || field.request.targetAddress == 0x10 -> PollPriority.FAST
+    field.id in G_METER_IDS -> PollPriority.FAST
+    else -> PollPriority.NORMAL
+}
+
+private val G_METER_IDS = setOf(
+    com.suzukiscope.core.gforce.GForceFieldIds.METER,
+    com.suzukiscope.core.gforce.GForceFieldIds.LATERAL,
+    com.suzukiscope.core.gforce.GForceFieldIds.LONGITUDINAL,
 )

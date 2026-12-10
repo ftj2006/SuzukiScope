@@ -4,17 +4,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.max
 
-/** What one engine reply says, as far as drives are concerned. Null where the car or app gave nothing. */
+/** What one engine reply says, as far as drives are concerned. Null where the car or app (or an old log) gave nothing. */
 data class DriveSample(
     val timeMs: Long,
     val rpm: Double,
     val speedKmh: Double,
-    val boostBar: Double,
+    val boostBar: Double?,
     val powerKw: Double?,
-    val waterC: Double,
-    val oilC: Double,
-    val batteryVolts: Double,
-    val longTrimPercent: Double,
+    val waterC: Double?,
+    val oilC: Double?,
+    val batteryVolts: Double?,
+    val longTrimPercent: Double?,
     val fuelLitres: Double?,
 )
 
@@ -36,6 +36,8 @@ data class Drive(
     /** Null when the power loss gauge wasn't running. */
     val powerLossEvents: Int? = null,
     val knockEvents: Int? = null,
+    /** Set ("raw log") when rebuilt from a log saved before drives were recorded. */
+    val source: String? = null,
 ) {
     /** Fuel burned, from the tank level (estimated); null after a refill or without a level. */
     val fuelUsedLitres: Double?
@@ -64,6 +66,24 @@ data class DriveLog(
     val current: Drive? = null,
 ) {
     fun lastSeenFor(vin: String): LastSeen? = lastSeen.firstOrNull { it.vin == vin }
+
+    /** One car's drives, matched by tag (see [com.suzukiscope.core.session.carTag]). */
+    fun drivesFor(vin: String): List<Drive> = com.suzukiscope.core.session.carTag(vin).let { tag ->
+        drives.filter { com.suzukiscope.core.session.carTag(it.vin) == tag }
+    }
+
+    /** Every car with drives here, by tag. */
+    val carTags: List<String> get() = drives.map { com.suzukiscope.core.session.carTag(it.vin) }.distinct()
+
+    /** Adds drives rebuilt from old logs, leaving out any that overlap one already kept for the same car. */
+    fun withRebuilt(rebuilt: List<Drive>): DriveLog {
+        val added = rebuilt.filter { new ->
+            drives.none { com.suzukiscope.core.session.carTag(it.vin) == com.suzukiscope.core.session.carTag(new.vin) &&
+                new.startMs <= it.endMs && it.startMs <= new.endMs }
+        }
+        if (added.isEmpty()) return this
+        return copy(drives = (drives + added).sortedByDescending { it.startMs }.take(DriveTracker.MAX_DRIVES))
+    }
 
     fun toJson(): String = json.encodeToString(serializer(), this)
 
@@ -95,7 +115,7 @@ class DriveTracker(initial: DriveLog = DriveLog()) {
             current = drive.copy(
                 endMs = sample.timeMs,
                 distanceKm = drive.distanceKm + sample.speedKmh * step / 3_600_000.0,
-                peakBoostBar = max(drive.peakBoostBar, sample.boostBar),
+                peakBoostBar = max(drive.peakBoostBar, sample.boostBar ?: 0.0),
                 peakPowerKw = highest(drive.peakPowerKw, sample.powerKw),
                 maxSpeedKmh = max(drive.maxSpeedKmh, sample.speedKmh),
                 maxWaterC = highest(drive.maxWaterC, sample.waterC),
@@ -123,6 +143,9 @@ class DriveTracker(initial: DriveLog = DriveLog()) {
     fun finishIfIdle(nowMs: Long): Drive? =
         log.current?.takeIf { nowMs - it.endMs >= END_AFTER_MS }?.let { finish() }
 
+    /** Ends whatever drive is in progress (the end of an old log); returns it if it was worth keeping. */
+    fun finishNow(): Drive? = finish()
+
     private fun finish(): Drive? {
         val drive = log.current ?: return null
         lastRunningSampleMs = null
@@ -141,9 +164,9 @@ class DriveTracker(initial: DriveLog = DriveLog()) {
             vin = vin,
             timeMs = sample.timeMs,
             fuelLitres = sample.fuelLitres ?: before?.fuelLitres,
-            batteryVolts = if (keepResting) before?.batteryVolts else sample.batteryVolts,
+            batteryVolts = if (keepResting) before?.batteryVolts else sample.batteryVolts ?: before?.batteryVolts,
             batteryEngineOff = keepResting || !running,
-            longTrimPercent = sample.longTrimPercent,
+            longTrimPercent = sample.longTrimPercent ?: before?.longTrimPercent,
         )
         log = log.copy(lastSeen = log.lastSeen.filterNot { it.vin == vin } + seen)
     }
@@ -155,6 +178,6 @@ class DriveTracker(initial: DriveLog = DriveLog()) {
         private const val RUNNING_RPM = 400.0
         private const val MAX_STEP_MS = 5_000L
         private const val MIN_DISTANCE_KM = 0.3
-        private const val MAX_DRIVES = 100
+        const val MAX_DRIVES = 100
     }
 }

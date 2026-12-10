@@ -80,15 +80,26 @@ class MainActivity : ComponentActivity() {
     private var pendingUpdateInfo: AppUpdateInfo? = null
     private var updateCheckInProgress = false
 
-    /** Hands the text of a picked file (an imported run) to whoever asked. */
-    private var onFilePicked: ((String) -> Unit)? = null
-    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val handler = onFilePicked
-        onFilePicked = null
-        if (uri == null || handler == null) return@registerForActivityResult
-        runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()
-            ?.let(handler)
-            ?: android.widget.Toast.makeText(this, "Couldn't read that file", android.widget.Toast.LENGTH_LONG).show()
+    /** Hands the picked files, as (name, text), to whoever asked. */
+    private var onFilesPicked: ((List<Pair<String, String>>) -> Unit)? = null
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val handler = onFilesPicked
+        onFilesPicked = null
+        if (uris.isEmpty() || handler == null) return@registerForActivityResult
+        // Raw logs are about a megabyte each, so they are read off the main thread.
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val files = uris.mapNotNull { uri ->
+                val name = runCatching {
+                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+                runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()?.let { name to it }
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (files.isEmpty()) android.widget.Toast.makeText(this@MainActivity, "Couldn't read those files", android.widget.Toast.LENGTH_LONG).show()
+                else handler(files)
+            }
+        }
     }
 
     private val appUpdateFlow = registerForActivityResult(
@@ -228,10 +239,10 @@ class MainActivity : ComponentActivity() {
                             }
                             startActivity(Intent.createChooser(send, "Share run"))
                         },
-                        onPickFile = { handler ->
-                            onFilePicked = handler
+                        onPickFiles = { handler ->
+                            onFilesPicked = handler
                             // Messaging apps often label JSON as text or a generic file, so any file can be picked.
-                            pickFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                            pickFiles.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
                         },
                         onToast = { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() },
                         onShareText = { text ->

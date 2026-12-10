@@ -63,6 +63,8 @@ internal fun RecordedRunsSection(
     onImport: (() -> Unit)?,
     onRemoveImported: (Pull) -> Unit,
     onReset: () -> Unit,
+    /** A car's name by tag (its friendly name, else the tag), for comparing against other cars' best runs. */
+    carName: (String) -> String = { it },
 ) {
     val mine = vin?.let { log.recentFor(it) }.orEmpty()
     val best = vin?.let { log.bestFor(it) }
@@ -82,7 +84,8 @@ internal fun RecordedRunsSection(
     ) {
         Text(
             "Recorded whenever the pedal is held down, through gear changes; a standing start also times 0-100 km/h. " +
-                "Power, torque and times are estimates from air flow and road speed.",
+                "Power, torque and times are estimates from air flow and road speed. Runs shared from another phone " +
+                "are imported under the car they came from.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
@@ -95,12 +98,14 @@ internal fun RecordedRunsSection(
             )
             compare?.let {
                 Text(
-                    "Dashed: " + (it.label ?: "this car") + " · " + runSummary(it),
+                    "Dashed: " + (it.label ?: carName(com.suzukiscope.core.session.carTag(it.vin))) + " · " + runSummary(it),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            val choices = listOfNotNull(best?.takeIf { it != run }) + log.imported.filter { it != run }
+            val tag = vin?.let { com.suzukiscope.core.session.carTag(it) }
+            val otherCars = log.best.filter { com.suzukiscope.core.session.carTag(it.vin) != tag }
+            val choices = listOfNotNull(best?.takeIf { it != run }) + otherCars + log.imported.filter { it != run }
             if (choices.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = compare == null, onClick = { compare = null }, label = { Text("No compare") })
@@ -108,7 +113,9 @@ internal fun RecordedRunsSection(
                         FilterChip(
                             selected = compare == other,
                             onClick = { compare = other },
-                            label = { Text(other.label ?: "Best") },
+                            label = {
+                                Text(other.label ?: if (other in otherCars) carName(com.suzukiscope.core.session.carTag(other.vin)) + " best" else "Best")
+                            },
                         )
                     }
                 }
@@ -119,7 +126,7 @@ internal fun RecordedRunsSection(
             }
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-            onImport?.let { SmallAction("Import a run") { it() } }
+            onImport?.let { SmallAction("Import runs") { it() } }
             if (mine.isNotEmpty()) SmallAction("Reset") { confirmReset = true }
         }
         val rows = buildList {

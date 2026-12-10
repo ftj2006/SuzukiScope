@@ -98,7 +98,10 @@ internal fun DrivesPage(drives: List<Drive>, formatTime: (Long) -> String) {
                     .clickable { open = if (isOpen) open - drive.startMs else open + drive.startMs }
                     .padding(top = 6.dp),
             ) {
-                Text(formatTime(drive.startMs), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    formatTime(drive.startMs) + (drive.source?.let { " \u00B7 from a $it" } ?: ""),
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 Text(driveHeadline(drive), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (isOpen) driveDetails(drive).forEach { (label, value) -> DetailRow(label, value) }
             }

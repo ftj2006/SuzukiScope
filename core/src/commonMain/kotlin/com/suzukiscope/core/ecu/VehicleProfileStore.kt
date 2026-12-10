@@ -40,6 +40,9 @@ class VehicleProfileStore {
         fuelTracking = enabled
     }
 
+    /** Every car this phone has a profile for. */
+    val knownVins: Set<String> get() = vehicles.keys.toSet()
+
     fun profileFor(vin: String?): Profile? = normalizeVin(vin)?.let(vehicles::get)
 
     fun select(vin: String?) {

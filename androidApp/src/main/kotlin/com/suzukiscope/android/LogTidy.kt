@@ -67,7 +67,7 @@ object LogTidy {
         return moved
     }
 
-    /** Every raw-reply log this app saved, oldest name first. */
+    /** Every raw-reply log this app saved, oldest first. */
     fun rawLogs(context: Context): List<SavedFile> =
         RecordingsStoreImpl(context).list().filter { it.name.startsWith("suzukiscope-raw-") }
             .map { SavedFile(it.id, it.name) }.sortedBy { Regex("\\d{8}-\\d{6}|\\d{13}").find(it.name)?.value.orEmpty() }
