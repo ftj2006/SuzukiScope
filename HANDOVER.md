@@ -10,9 +10,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 Release-by-release notes are in [CHANGELOG.md](CHANGELOG.md) and the commit messages; this section is what is true
 now (trimmed 10 Dec 2026).
 
-- Latest release: **1.6.69-alpha (134)**, internal track, 10 Dec 2026, commit 1201b2b, tag
-  `v1.6.69-alpha-build134`: the first uploaded by the Release workflow (run 48603797728); no app changes from 1.6.68.
-  1.6.62-1.6.69 have not been checked on a phone yet: start there.
+- Latest release: **1.6.70-alpha (135)**, internal track, 10 Dec 2026, commit c6509c9, tag
+  `v1.6.70-alpha-build135`, uploaded by the Release workflow (run 48609004724): the connect button shows the chosen
+  interface in a grey ring when idle and updates at once. 1.6.62-1.6.70 have not been checked on a phone yet: start there.
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics** (Faults, Vehicle, Drives, ...).
   Output tests (actuator tests, power balance) open from Diagnostics → Engine. Android Auto has the dashboard plus an
   Actions screen (Connect, Record, Clear codes) behind its "…" button.
