@@ -260,7 +260,16 @@ fun AppScreen(
                             onReset = { shownTag?.let(dashboardViewModel::resetPulls) },
                             carName = carName,
                         )
-                        DrivesPage(shownTag?.let { driveLog.drivesFor(it) }.orEmpty(), formatTime)
+                        val shownDrives = shownTag?.let { driveLog.drivesFor(it) }.orEmpty()
+                        // Refills belong to the selected car's profile, so they only calibrate that car's drives.
+                        val refillsApply = shownTag != null && vehicleVin?.let { com.suzukiscope.core.session.carTag(it) } == shownTag
+                        val tanks = remember(fuelRefills, shownDrives, refillsApply) {
+                            if (refillsApply) com.suzukiscope.core.fuel.FuelCalibration.tanks(fuelRefills, shownDrives) else emptyList()
+                        }
+                        val calibration = remember(fuelRefills, shownDrives, refillsApply) {
+                            if (refillsApply) com.suzukiscope.core.fuel.FuelCalibration.of(fuelRefills, shownDrives) else null
+                        }
+                        DrivesPage(shownDrives, formatTime, calibration, tanks)
                     },
                     fuelPage = if (!fuelTracking) null else {
                         {

@@ -113,4 +113,21 @@ class PullTrackerTest {
         assertEquals(false, LegacyLogs.isRawLog("pj-suzukiscope-run-20261205-161200.csv"))
         assertEquals("No VIN", com.suzukiscope.core.session.carFolderName("pj-suzukiscope-raw-20261205-161200.txt"))
     }
+
+    @Test
+    fun fuelFromAirFlowAddsUpOverADriveAndGivesEconomy() {
+        // 10 g/s for an hour at cruise: 36 kg of air, about 2.45 kg of petrol, about 3.29 L.
+        assertEquals(3.287, FuelFromAir.litres(10.0, 3600.0, 0.0, false), 0.01)
+        assertEquals(0.0, FuelFromAir.litres(10.0, 3600.0, 0.0, fuelCut = true))
+        // Richer under boost.
+        assertEquals(true, FuelFromAir.litres(10.0, 1.0, 0.8, false) > FuelFromAir.litres(10.0, 1.0, 0.0, false))
+        val tracker = DriveTracker()
+        for (i in 0..600) {
+            tracker.observe(vin, DriveSample(i * 1000L, 2500.0, 72.0, 0.0, null, 90.0, 95.0, 14.0, 0.0, null, airFlowGs = 10.0))
+        }
+        val drive = tracker.finishNow()!!
+        assertEquals(12.0, drive.distanceKm, 0.01)
+        assertEquals(10.0 * 600 / 14.7 / 745, drive.fuelFromAirLitres!!, 0.001)
+        assertEquals(drive.fuelFromAirLitres!! / 12.0 * 100, drive.litresPer100Km!!, 0.001)
+    }
 }

@@ -12,6 +12,17 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   also renames them to today's form with the main car's tag (`modernFileName`, marker `log-sort-v2.txt`), then the
   rebuild runs once more (marker `log-rebuild-v3.txt`). `LegacyLogs.isRawLog` still accepts the prefix in case a
   rename is refused.
+- Unreleased (10 Dec): drives add fuel used and economy estimated from air flow (`FuelFromAir`: 14.7 g air per g
+  petrol, 12.5 above 0.2 bar boost, none on fuel cut, 745 g/L), live and rebuilt; tank-level fuel stays alongside.
+  On the raw logs: 6-8 L/100 km on longer drives, 9-12 in town; the tank level disagreed 0.6-2.4x per drive (sender
+  noise, slope, a refill mid-log), so a tank-to-tank receipt is the real check. Recorded runs' explanation moved to an
+  info pop-up (`SectionCard(info = ...)`, `InfoPopup`), and the dyno graph's margins are sized from its labels so the
+  rpm axis shows.
+- Unreleased (10 Dec): dyno graph has By rpm / By speed (speed by default for runs through several gears, one line
+  as driven). Drives keep the odometer at start (`startOdometerKm`, from the `21 34` read at connect); a gap between
+  drives beyond the distance estimate's error shows as unrecorded km. Air-flow fuel is calibrated against whole tanks
+  (`FuelCalibration`): tank litres over the air-flow total of the drives between refills, only for tanks with at least
+  90% of their km recorded; median of the last 5, kept within x0.8-1.3. The Drives page shows the last tank's coverage.
 - Latest release: **1.6.45-alpha (110)** on the Google Play **internal** track (6 Dec 2026, commit f542421, tag
   `v1.6.45-alpha-build110`): Diagnostics tab (full scan with descriptions, scan history, shareable report,
   per-module clear), power-balance test, Config list rework, graph scales, Material icons, Back/rotation fixes,

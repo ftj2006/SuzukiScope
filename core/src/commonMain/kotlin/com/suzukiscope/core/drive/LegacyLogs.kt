@@ -43,6 +43,8 @@ object LegacyLogs {
                     longTrimPercent = null,
                     // The tank level needs smoothing over a whole drive to mean anything; left out here.
                     fuelLitres = null,
+                    airFlowGs = ((u(40) shl 8) or u(41)) * 0.01,
+                    fuelCut = u(138) and 1 == 1,
                 ),
             )
         }

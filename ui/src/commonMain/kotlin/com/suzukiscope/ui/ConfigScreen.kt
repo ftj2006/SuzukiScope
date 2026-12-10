@@ -980,8 +980,12 @@ internal fun SectionCard(
     expanded: Boolean,
     /** Null makes a card that is always open, with no fold arrow. */
     onToggle: (() -> Unit)?,
+    /** Explanation shown in a pop-up from an info icon in the header, instead of as text in the card. */
+    info: String? = null,
     content: @Composable () -> Unit,
 ) {
+    var infoOpen by remember { mutableStateOf(false) }
+    if (infoOpen && info != null) InfoPopup(title, info) { infoOpen = false }
     androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -992,6 +996,7 @@ internal fun SectionCard(
                 Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
                 Text(summary, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
             }
+            if (info != null) InfoButton("About $title") { infoOpen = true }
             if (onToggle != null) Text(if (expanded) "\u25BE" else "\u25B8", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
         }
         if (expanded) {
@@ -999,6 +1004,32 @@ internal fun SectionCard(
             Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) { content() }
         }
     }
+}
+
+/**
+ * The app's rule for explanations: anything longer than a line goes in a pop-up behind an info icon, not as text on the
+ * screen.
+ */
+@Composable
+internal fun InfoButton(description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        androidx.compose.material3.Icon(
+            Icons.Outlined.Info,
+            contentDescription = description,
+            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+internal fun InfoPopup(title: String, text: String, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        title = { Text(title) },
+        text = { Text(text) },
+    )
 }
 
 @Composable
@@ -1080,14 +1111,7 @@ private fun FieldSettingsDialog(
     val isPercentage = unit == "%"
     val typography = androidx.compose.material3.MaterialTheme.typography
 
-    if (priorityHelpOpen) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { priorityHelpOpen = false },
-            confirmButton = { TextButton(onClick = { priorityHelpOpen = false }) { Text("OK") } },
-            title = { Text("Priority") },
-            text = { Text(PRIORITY_HELP) },
-        )
-    }
+    if (priorityHelpOpen) InfoPopup("Priority", PRIORITY_HELP) { priorityHelpOpen = false }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),

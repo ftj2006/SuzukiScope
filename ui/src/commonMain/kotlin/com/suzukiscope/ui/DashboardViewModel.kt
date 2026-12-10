@@ -568,6 +568,9 @@ class DashboardViewModel(
             batteryVolts = ((u(99) shl 8) or u(100)) * 0.001,
             longTrimPercent = u(20) * 0.78125 - 100,
             fuelLitres = fuelLitres,
+            airFlowGs = ((u(40) shl 8) or u(41)) * 0.01,
+            fuelCut = u(138) and 1 == 1,
+            odometerKm = currentOdometerKm(),
         )
         trackPull(vin, timeMs, reply, powerKw)
         val finished = driveTracker.observe(vin, sample)
@@ -702,6 +705,19 @@ class DashboardViewModel(
         }
     }
 
+    // Working the tables out on every reply would be wasted: they only change when the odometer is read at connect.
+    private var odometerFrom: Map<*, *>? = null
+    private var odometerCached: Int? = null
+
+    private fun currentOdometerKm(): Int? {
+        val tables = _ecuTables.value
+        if (tables !== odometerFrom) {
+            odometerFrom = tables
+            odometerCached = com.suzukiscope.core.ecu.EcuTables.summarise(tables).odometerKm
+        }
+        return odometerCached
+    }
+
     private fun trackFuel(timeMs: Long, rawLevel: Int, speedKmh: Int): Double? {
         // 0xFF is "no value" rather than a full tank.
         if (rawLevel == 0xFF) return null
@@ -711,7 +727,7 @@ class DashboardViewModel(
         val tracker = fuelTracker?.takeIf { fuelTrackerVin == vin }
             ?: com.suzukiscope.core.fuel.FuelTracker(vehicleProfiles.profileFor(vin)?.fuel ?: com.suzukiscope.core.fuel.FuelState())
                 .also { fuelTracker = it; fuelTrackerVin = vin }
-        val odometer = com.suzukiscope.core.ecu.EcuTables.summarise(_ecuTables.value).odometerKm
+        val odometer = currentOdometerKm()
         val before = tracker.state
         val seen = tracker.observe(timeMs, rawLevel, speedKmh, odometer)
         val refill = seen.refill

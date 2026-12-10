@@ -81,17 +81,21 @@ internal fun RecordedRunsSection(
         ).joinToString(" · ").ifEmpty { "Full-pedal runs are recorded on their own" },
         expanded = true,
         onToggle = null,
+        info = "A run is recorded whenever the pedal is held down, through gear changes. A standing start also times " +
+            "0-100 km/h, marked on the graph.\n\nPower, torque and times are estimates from air flow and road speed.\n\n" +
+            "By speed shows the run as driven, one line through the gears; by rpm shows each gear as its own curve, like " +
+            "a dyno sheet. A run through several gears opens by speed.\n\n" +
+            "Tap a run to graph it, and pick another to compare (dashed). Share saves a run file another phone can " +
+            "import; imported runs go under the car they came from.",
     ) {
-        Text(
-            "Recorded whenever the pedal is held down, through gear changes; a standing start also times 0-100 km/h. " +
-                "Power, torque and times are estimates from air flow and road speed. Runs shared from another phone " +
-                "are imported under the car they came from.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
         selected?.let { run ->
-            DynoGraph(run, compare, Modifier.fillMaxWidth().height(220.dp).padding(top = 8.dp))
+            // Speed suits a run through the gears (one line, as driven); rpm a run in one gear (the engine's curve).
+            var bySpeed by remember(run) { mutableStateOf(run.gears.size > 1) }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !bySpeed, onClick = { bySpeed = false }, label = { Text("By rpm") })
+                FilterChip(selected = bySpeed, onClick = { bySpeed = true }, label = { Text("By speed") })
+            }
+            DynoGraph(run, compare, bySpeed, Modifier.fillMaxWidth().height(220.dp).padding(top = 4.dp))
             Text(
                 (run.label?.let { "$it · " } ?: "") + formatTime(run.startMs) + " · " + runSummary(run),
                 style = MaterialTheme.typography.labelMedium,
@@ -159,48 +163,56 @@ internal fun RecordedRunsSection(
  * a run through the gears doesn't join across a change. [compare] is drawn dashed behind.
  */
 @Composable
-internal fun DynoGraph(run: Pull, compare: Pull?, modifier: Modifier = Modifier) {
+internal fun DynoGraph(run: Pull, compare: Pull?, bySpeed: Boolean, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val axisStyle = TextStyle(fontSize = 10.sp, color = Color(0xFFBDBDBD))
     Canvas(modifier) {
         val all = run.points + compare?.points.orEmpty()
-        val rpmMin = ((all.minOfOrNull { it.rpm } ?: 1000.0) / 500).toInt() * 500.0
-        val rpmMax = (((all.maxOfOrNull { it.rpm } ?: 6500.0) / 500).toInt() + 1) * 500.0
+        // Along the bottom: rpm (each gear its own line, like a dyno sheet) or road speed (the run as driven).
+        val xOf: (com.suzukiscope.core.drive.PullPoint) -> Double = if (bySpeed) { p -> p.speedKmh } else { p -> p.rpm }
+        val step = if (bySpeed) 10.0 else 500.0
+        val xMin = if (bySpeed) ((all.minOfOrNull(xOf) ?: 0.0) / 20).toInt() * 20.0 else ((all.minOfOrNull(xOf) ?: 1000.0) / step).toInt() * step
+        val xMax = (((all.maxOfOrNull(xOf) ?: if (bySpeed) 160.0 else 6500.0) / step).toInt() + 1) * step
         val kwMax = ((all.mapNotNull { it.powerKw }.maxOrNull() ?: 100.0) / 20 + 1).toInt() * 20.0
         val nmMax = ((all.mapNotNull { it.torqueNm }.maxOrNull() ?: 200.0) / 50 + 1).toInt() * 50.0
-        val left = 34f
-        val right = size.width - 38f
-        val bottom = size.height - 18f
-        fun x(rpm: Double) = (left + (right - left) * ((rpm - rpmMin) / (rpmMax - rpmMin))).toFloat()
-        fun yKw(kw: Double) = (bottom - bottom * (kw / kwMax)).toFloat()
-        fun yNm(nm: Double) = (bottom - bottom * (nm / nmMax)).toFloat()
+        // Margins sized from the labels themselves (pixels differ by screen density), so the axes are never cut off.
+        val label = measurer.measure("000", axisStyle).size
+        val left = label.width + 6f
+        val right = size.width - label.width - 8f
+        val top = label.height / 2f
+        val bottom = size.height - label.height - 4f
+        fun x(value: Double) = (left + (right - left) * ((value - xMin) / (xMax - xMin))).toFloat()
+        fun yKw(kw: Double) = (bottom - (bottom - top) * (kw / kwMax)).toFloat()
+        fun yNm(nm: Double) = (bottom - (bottom - top) * (nm / nmMax)).toFloat()
         val grid = Color(0xFF3A3A3A)
         for (i in 0..4) {
-            val y = bottom * i / 4
+            val y = top + (bottom - top) * i / 4
             drawLine(grid, Offset(left, y), Offset(right, y))
-            drawText(measurer, "%.0f".format(kwMax * (4 - i) / 4), Offset(0f, y - 6f), axisStyle.copy(color = POWER_COLOR))
-            drawText(measurer, "%.0f".format(nmMax * (4 - i) / 4), Offset(right + 4f, y - 6f), axisStyle.copy(color = TORQUE_COLOR))
+            drawText(measurer, "%.0f".format(kwMax * (4 - i) / 4), Offset(0f, y - label.height / 2f), axisStyle.copy(color = POWER_COLOR))
+            drawText(measurer, "%.0f".format(nmMax * (4 - i) / 4), Offset(right + 4f, y - label.height / 2f), axisStyle.copy(color = TORQUE_COLOR))
         }
-        var rpm = rpmMin
-        while (rpm <= rpmMax) {
-            drawLine(grid, Offset(x(rpm), 0f), Offset(x(rpm), bottom))
-            if ((rpm.toInt() / 500) % 2 == 0) drawText(measurer, "%.0f".format(rpm / 1000) + "k", Offset(x(rpm) - 8f, bottom + 2f), axisStyle)
-            rpm += 500
+        var mark = xMin
+        while (mark <= xMax) {
+            drawLine(grid, Offset(x(mark), top), Offset(x(mark), bottom))
+            if ((mark / step).toInt() % 2 == 0) {
+                val text = if (bySpeed) "%.0f".format(mark) else "%.0f".format(mark / 1000) + "k"
+                val width = measurer.measure(text, axisStyle).size.width
+                drawText(measurer, text, Offset((x(mark) - width / 2f).coerceIn(0f, size.width - width), bottom + 3f), axisStyle)
+            }
+            mark += step
         }
         compare?.let { other ->
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-            curves(other, { it.powerKw?.let(::yKw) }, ::x, POWER_COLOR.copy(alpha = 0.6f), dash)
-            curves(other, { it.torqueNm?.let(::yNm) }, ::x, TORQUE_COLOR.copy(alpha = 0.6f), dash)
+            curves(other, { it.powerKw?.let(::yKw) }, xOf, ::x, bySpeed, POWER_COLOR.copy(alpha = 0.6f), dash)
+            curves(other, { it.torqueNm?.let(::yNm) }, xOf, ::x, bySpeed, TORQUE_COLOR.copy(alpha = 0.6f), dash)
         }
-        curves(run, { it.powerKw?.let(::yKw) }, ::x, POWER_COLOR, null)
-        curves(run, { it.torqueNm?.let(::yNm) }, ::x, TORQUE_COLOR, null)
-        // Where a standing start passed 100 km/h.
+        curves(run, { it.powerKw?.let(::yKw) }, xOf, ::x, bySpeed, POWER_COLOR, null)
+        curves(run, { it.torqueNm?.let(::yNm) }, xOf, ::x, bySpeed, TORQUE_COLOR, null)
+        // Where a standing start passed 100 km/h: on the speed scale that's simply 100.
         run.hundredAtMs?.let { at ->
-            run.points.minByOrNull { kotlin.math.abs(it.tMs - at) }?.let { point ->
-                val px = x(point.rpm)
-                drawLine(Color.White.copy(alpha = 0.7f), Offset(px, 0f), Offset(px, bottom), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
-                drawText(measurer, "100 km/h", Offset(px + 3f, 2f), axisStyle.copy(color = Color.White))
-            }
+            val px = if (bySpeed) x(100.0) else run.points.minByOrNull { kotlin.math.abs(it.tMs - at) }?.let { x(it.rpm) } ?: return@let
+            drawLine(Color.White.copy(alpha = 0.7f), Offset(px, top), Offset(px, bottom), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
+            drawText(measurer, "100 km/h", Offset(px + 3f, top), axisStyle.copy(color = Color.White))
         }
     }
 }
@@ -208,7 +220,9 @@ internal fun DynoGraph(run: Pull, compare: Pull?, modifier: Modifier = Modifier)
 private fun DrawScope.curves(
     run: Pull,
     y: (com.suzukiscope.core.drive.PullPoint) -> Float?,
+    xOf: (com.suzukiscope.core.drive.PullPoint) -> Double,
     x: (Double) -> Float,
+    bySpeed: Boolean,
     color: Color,
     effect: PathEffect?,
 ) {
@@ -217,10 +231,11 @@ private fun DrawScope.curves(
     fun flush() { path?.let { drawPath(it, color, style = Stroke(width = 4f, pathEffect = effect)) }; path = null }
     for (point in run.points) {
         val py = y(point) ?: continue
-        // A new gear, or rpm falling, starts a new line.
-        if (previous != null && (point.gear != previous.gear || point.rpm < previous.rpm)) flush()
+        // By rpm a new gear (or rpm falling) starts a new line; by speed the run is one line unless the car slowed.
+        val breaks = previous != null && if (bySpeed) point.speedKmh < previous.speedKmh - 2 else (point.gear != previous.gear || point.rpm < previous.rpm)
+        if (breaks) flush()
         val p = path
-        if (p == null) path = Path().apply { moveTo(x(point.rpm), py) } else p.lineTo(x(point.rpm), py)
+        if (p == null) path = Path().apply { moveTo(x(xOf(point)), py) } else p.lineTo(x(xOf(point)), py)
         previous = point
     }
     flush()

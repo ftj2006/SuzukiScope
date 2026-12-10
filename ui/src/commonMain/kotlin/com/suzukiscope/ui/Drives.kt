@@ -24,14 +24,19 @@ import com.suzukiscope.core.drive.LastSeen
 fun driveHeadline(drive: Drive): String =
     "%.1f km \u00B7 %d min".format(drive.distanceKm, (drive.durationMs / 60_000L).coerceAtLeast(1))
 
-/** The drive's figures as label and value; anything that wasn't measured is left out. */
-fun driveDetails(drive: Drive): List<Pair<String, String>> = listOfNotNull(
+/**
+ * The drive's figures as label and value; anything that wasn't measured is left out. Air-flow fuel is scaled by
+ * [fuelCalibration] when refills have calibrated it.
+ */
+fun driveDetails(drive: Drive, fuelCalibration: com.suzukiscope.core.fuel.FuelCalibration.Calibration? = null): List<Pair<String, String>> = listOfNotNull(
     "Peak boost" to "%.2f bar".format(drive.peakBoostBar),
     drive.peakPowerKw?.let { "Peak power (est.)" to "%.0f kW".format(it) },
     "Top speed" to "%.0f km/h".format(drive.maxSpeedKmh),
     drive.maxWaterC?.let { "Highest water" to "%.0f \u00B0C".format(it) },
     drive.maxOilC?.let { "Highest oil" to "%.0f \u00B0C".format(it) },
-    drive.fuelUsedLitres?.let { "Fuel used (est.)" to "%.1f L".format(it) },
+    drive.fuelFromAirLitres?.let { "Fuel used (${fuelSource(fuelCalibration)})" to "%.1f L".format(it * (fuelCalibration?.factor ?: 1.0)) },
+    drive.litresPer100Km?.let { "Economy (${fuelSource(fuelCalibration)})" to "%.1f L/100 km".format(it * (fuelCalibration?.factor ?: 1.0)) },
+    drive.fuelUsedLitres?.let { "Fuel used (tank level)" to "%.1f L".format(it) },
     drive.powerLossEvents?.let { "Power loss events" to "$it" },
     drive.knockEvents?.let { "Knock events (est.)" to "$it" },
 )
@@ -72,9 +77,18 @@ internal fun DetailRow(label: String, value: String) {
     }
 }
 
+private fun fuelSource(calibration: com.suzukiscope.core.fuel.FuelCalibration.Calibration?) =
+    if (calibration == null) "estimated, air flow" else "air flow, calibrated from ${calibration.tanks} tank(s)"
+
 /** The Diagnostics "Drives" page: this car's drives, newest first, each opening to its figures. */
 @Composable
-internal fun DrivesPage(drives: List<Drive>, formatTime: (Long) -> String) {
+internal fun DrivesPage(
+    drives: List<Drive>,
+    formatTime: (Long) -> String,
+    fuelCalibration: com.suzukiscope.core.fuel.FuelCalibration.Calibration? = null,
+    /** This car's tanks checked against the recorded drives, newest last; empty without fuel tracking. */
+    tanks: List<com.suzukiscope.core.fuel.FuelCalibration.Tank> = emptyList(),
+) {
     var open by remember { mutableStateOf(emptySet<Long>()) }
     SectionCard(
         icon = Icons.Outlined.Route,
@@ -82,7 +96,17 @@ internal fun DrivesPage(drives: List<Drive>, formatTime: (Long) -> String) {
         summary = if (drives.isEmpty()) "None yet" else "%d drive(s) \u00B7 %.0f km".format(drives.size, drives.sumOf { it.distanceKm }),
         expanded = true,
         onToggle = null,
+        info = DRIVES_HELP,
     ) {
+        tanks.lastOrNull()?.let { tank ->
+            Text(
+                "Last tank: %.0f%% of its %d km recorded".format(tank.coverage * 100, tank.tankKm) +
+                    if (tank.factor == null) " \u00B7 not enough to calibrate fuel" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
         if (drives.isEmpty()) {
             Text(
                 "A drive is saved a couple of minutes after the engine is switched off.",
@@ -103,8 +127,27 @@ internal fun DrivesPage(drives: List<Drive>, formatTime: (Long) -> String) {
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(driveHeadline(drive), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (isOpen) driveDetails(drive).forEach { (label, value) -> DetailRow(label, value) }
+                if (isOpen) driveDetails(drive, fuelCalibration).forEach { (label, value) -> DetailRow(label, value) }
+            }
+            // The list is newest first, so the drive after this one in the list came before it.
+            drives.getOrNull(index + 1)?.let { older -> com.suzukiscope.core.drive.unrecordedKmBetween(older, drive) }?.let { km ->
+                Text(
+                    "\u26A0 About $km km driven before this weren't recorded",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
     }
 }
+
+private const val DRIVES_HELP =
+    "A drive runs from the engine starting until it has been off (or the adapter out of reach) for two minutes, and " +
+        "is saved then. Drives rebuilt from older raw logs are marked.\n\n" +
+        "Fuel used and economy are worked out from the air the engine takes in, so they're estimates. Once fuel " +
+        "tracking has seen refills, they're calibrated against whole tanks: the fuel a tank used over the air-flow " +
+        "total of the drives in between.\n\n" +
+        "A tank only counts when at least 90% of its distance was recorded, since a drive made without the app burned " +
+        "fuel that air flow never saw. The odometer read at each connection shows when distance went unrecorded " +
+        "between two drives, marked in the list."
