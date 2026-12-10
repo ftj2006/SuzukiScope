@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.67-alpha (132)
+- Tidier dashboard header: one toolbar row, with graphs, share and full screen in a menu
+- Connection status on one line; extra detail behind an info icon
+- Vehicle details open in a pop-up
+- Recording no longer pushes the toolbar buttons over each other
+
 ## 1.6.66-alpha (131)
 - Odometer re-read about once a minute while connected, so it no longer lags the dashboard
 - Refills and drives are stamped with the current odometer
