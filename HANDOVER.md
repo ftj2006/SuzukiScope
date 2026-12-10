@@ -23,7 +23,7 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   drives beyond the distance estimate's error shows as unrecorded km. Air-flow fuel is calibrated against whole tanks
   (`FuelCalibration`): tank litres over the air-flow total of the drives between refills, only for tanks with at least
   90% of their km recorded; median of the last 5, kept within x0.8-1.3. The Drives page shows the last tank's coverage.
-- Unreleased (10 Dec): the odometer was only read at connect, so the app, refill stamps and drive starts lagged the
+- In 1.6.66 (10 Dec): the odometer was only read at connect, so the app, refill stamps and drive starts lagged the
   dashboard by the distance driven since connecting (reported on the automatic). Now `OdometerEstimate`: the `21 34`
   figure, re-read about once a minute as a hidden polled field (`engine.odometer_live`, engine module, so no extra
   switch), plus the speed-based distance since it last changed; never goes backwards within a connection. If the
@@ -47,7 +47,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.65-alpha (130)**, internal track, 10 Dec 2026, commit a6b03d7, tag `v1.6.65-alpha-build130`:
+- Latest release: **1.6.66-alpha (131)**, internal track, 10 Dec 2026, commit a540e98, tag `v1.6.66-alpha-build131`:
+  odometer re-read each minute, cluster odometer logged beside it for comparison (see the 1.6.66 note). Next: compare
+  the two in a logged drive's raw log.
+- 1.6.65-alpha (130), internal track, 10 Dec 2026, commit a6b03d7, tag `v1.6.65-alpha-build130`:
   air-flow fuel per drive with tank calibration and unrecorded-km flags, dyno By rpm / By speed, info pop-ups (see
   the 1.6.65 notes). Not yet checked on a phone.
 - 1.6.64-alpha (129), internal track, 10 Dec 2026, commit 105b102, tag `v1.6.64-alpha-build129`:
