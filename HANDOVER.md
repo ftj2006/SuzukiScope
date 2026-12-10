@@ -23,7 +23,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.62-alpha (127)**, internal track, 10 Dec 2026, commit 817be1f, tag `v1.6.62-alpha-build127`:
+- Latest release: **1.6.63-alpha (128)**, internal track, 10 Dec 2026, commit 037baf3, tag `v1.6.63-alpha-build128`:
+  polling priority per field, Wi-Fi lock, fewer module switches, runs and drives by car tag (the Unreleased 10 Dec
+  items below). Not yet checked on a phone or at the car.
+- 1.6.62-alpha (127), internal track, 10 Dec 2026, commit 817be1f, tag `v1.6.62-alpha-build127`:
   recorded runs on the Drives page, plus the one-off log sort and run rebuild below. Not yet checked on a phone.
 - 1.6.61-alpha (126), internal track, 10 Dec 2026, commit 579044a, tag `v1.6.61-alpha-build126`:
   the power and torque gauge takes the power gauge's default slot; existing installs swap once (marker
@@ -35,19 +38,19 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   VIN` without one; files from before a reinstall can't be moved),
   then runs are rebuilt from the phone's raw logs (marker `run-rebuild-v1.txt`; untagged raw logs count as the main
   car's); another car's logs come in as imported runs labelled with its tag.
-- Unreleased (10 Dec): runs and drives are grouped by car tag (last six VIN characters), with a car selector on
+- In 1.6.63 (10 Dec): runs and drives are grouped by car tag (last six VIN characters), with a car selector on
   Drives when more than one car has history. The one-off rebuild (marker `log-rebuild-v2.txt`, `LegacyLogs`) now
   rebuilds drives as well as runs, from raw-reply logs only (CSVs lack pedal and usually speed); untagged raw logs
   count as the phone's main car. "Import runs" takes shared run files (JSON, from Share) only, filed under the car
   tag the file carries. Other cars' best runs can be compared against.
-- Unreleased (10 Dec): per-field polling priority (Fast / Normal / Slow, field settings, with an info dialog).
+- In 1.6.63 (10 Dec): per-field polling priority (Fast / Normal / Slow, field settings, with an info dialog).
   A module runs at its fastest due field's priority: fast every cycle, normal ones take turns every second cycle
   while anything is fast, slow at most every 5 s (`ModuleTurns` in `LiveDataSession`). Defaults: engine fields and
   the G-meter's ABS sensors fast, fields updating every 10 s or slower slow, the rest normal. Raw logs showed
   the automatic's engine table at 0.5-0.7 updates/s with four modules; each request ~200-300 ms plus ~50-80 ms per module
   switch. Also fixed: older saves reset outside temperature to every cycle; the catalogue's slow rate now holds
   unless the user set one (`updateEveryEdited`).
-- Unreleased (10 Dec), for Wi-Fi adapters (the automatic uses a Vgate iCar Wi-Fi): Wi-Fi locks (high-performance, plus
+- In 1.6.63 (10 Dec), for Wi-Fi adapters (the automatic uses a Vgate iCar Wi-Fi): Wi-Fi locks (high-performance, plus
   low-latency on Android 10+) are held while connected to a Wi-Fi adapter, released on disconnect. Its 10 Dec raw log
   had a 1.2-2 s reply about every 8-9 s, evenly across modules and in normal order (slow, not failed), which fits
   phone Wi-Fi power saving/scans. Also each cycle now starts with the module the last one ended on and reads a
