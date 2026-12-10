@@ -27,7 +27,7 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   cluster `274 21 02` equal at all 15 minute reads, both going 79,471 -> 79,477 km with the distance driven. The
   engine's copy is live, so the cluster read is removed and speed-based distance stays off (`OdometerEstimate.onSpeed`
   unused). The earlier lag was only the connect-time-only read.
-- Unreleased (10 Dec), header round two: Record and Share at the top right (no menu); the Vehicle line is a pill
+- In 1.6.68 (10 Dec), header round two: Record and Share at the top right (no menu); the Vehicle line is a pill
   like the old connection chip (car icon, chevron, opens the pop-up) with Graphs and Full screen right-aligned beside
   it; a divider under it. The connection row is gone: the connect button shows the interface (Wi-Fi, Bluetooth, test
   data) in a ring coloured by state (amber spinning with a cross to cancel while connecting, green, red), the settings
@@ -67,7 +67,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.67-alpha (132)**, internal track, 10 Dec 2026, commit 155f4ff, tag `v1.6.67-alpha-build132`:
+- Latest release: **1.6.68-alpha (133)**, internal track, 10 Dec 2026, commit f6f0d36, tag `v1.6.68-alpha-build133`:
+  compact header, connection state on the connect button (see the 1.6.68 note). Not yet seen on a phone.
+- 1.6.67-alpha (132), internal track, 10 Dec 2026, commit 155f4ff, tag `v1.6.67-alpha-build132`:
   dashboard header tidy, Vehicle pop-up, one-off log import and cluster odometer read removed (see the 1.6.67
   notes). Not yet seen on a phone.
 - 1.6.66-alpha (131), internal track, 10 Dec 2026, commit a540e98, tag `v1.6.66-alpha-build131`:
