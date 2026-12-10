@@ -1,4 +1,2 @@
-- Connect button shows Wi-Fi, Bluetooth or test data and its state; connection details are in the settings menu
-- Warning line only appears when the connection has a problem
-- Vehicle shown as a chip with a car icon; graphs and full screen buttons beside it
-- Record and share back on the top row; divider above the gauges
+- Built and published through the new automated release process
+- Behind-the-scenes tidy-up; no visible changes from 1.6.68

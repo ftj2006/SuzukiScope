@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.69-alpha (134)
+- Built and published through the new automated release process
+- Behind-the-scenes tidy-up; no visible changes from 1.6.68
+
 ## 1.6.68-alpha (133)
 - Connect button shows Wi-Fi, Bluetooth or test data and its state; connection details are in the settings menu
 - Warning line only appears when the connection has a problem
