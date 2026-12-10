@@ -219,8 +219,21 @@ class DashboardViewModel(
         pollJob = scope.launch {
             launch { trackStaleFields() }
             session.readings().collect { reading ->
-                // Derived fields only share the engine request; their values come from processEngineReply.
-                if (registry.get(reading.fieldId)?.derivedMetric == null) handleReading(reading)
+                val derivedMetric = registry.get(reading.fieldId)?.derivedMetric
+                val simulated = source as? SimulatedLiveDataSource
+                when {
+                    // Derived fields only share the engine request; their values come from processEngineReply.
+                    derivedMetric == null -> handleReading(reading)
+                    // Test data has no engine reply to derive from, so it shows its own made-up values instead.
+                    simulated != null -> {
+                        handleReading(reading)
+                        if (derivedMetric == com.suzukiscope.core.field.DerivedMetric.POWER_AND_TORQUE) {
+                            registry.get(com.suzukiscope.core.session.PowerTorqueGauge.TORQUE_ID)?.let { torque ->
+                                handleReading(Reading(torque.id, reading.timestampMs, simulated.poll(torque)))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
