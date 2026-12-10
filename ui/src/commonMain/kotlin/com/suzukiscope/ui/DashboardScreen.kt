@@ -140,7 +140,11 @@ fun DashboardScreen(
         val ecuTables by viewModel.ecuTables.collectAsState()
         val vehicleVin by viewModel.vehicleVin.collectAsState()
         val vehicleFriendlyName by viewModel.vehicleFriendlyName.collectAsState()
-        val vehicleSummary = com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables)
+        val liveOdometer by viewModel.odometerKm.collectAsState()
+        val vehicleSummary = com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables).let { saved ->
+            // While connected, the odometer as it stands now rather than as read at connect.
+            liveOdometer?.let { saved.copy(odometerKm = it) } ?: saved
+        }
         if (!fullScreen) {
             VehicleRow(
                 vehicleSummary,

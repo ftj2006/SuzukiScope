@@ -23,6 +23,14 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   drives beyond the distance estimate's error shows as unrecorded km. Air-flow fuel is calibrated against whole tanks
   (`FuelCalibration`): tank litres over the air-flow total of the drives between refills, only for tanks with at least
   90% of their km recorded; median of the last 5, kept within x0.8-1.3. The Drives page shows the last tank's coverage.
+- Unreleased (10 Dec): the odometer was only read at connect, so the app, refill stamps and drive starts lagged the
+  dashboard by the distance driven since connecting (reported on the automatic). Now `OdometerEstimate`: the `21 34`
+  figure, re-read about once a minute as a hidden polled field (`engine.odometer_live`, engine module, so no extra
+  switch), plus the speed-based distance since it last changed; never goes backwards within a connection. If the
+  connect read fails, the saved figure is still used. Untested in the car: whether the ECU's copy moves while driving.
+  For now the speed-based distance is switched off (call commented out in `trackDrive`) and the cluster's odometer
+  (`274 21 02` bytes 4-6, km, Unconfirmed; `cluster.odometer_live`) is read once a minute beside the engine's, so a
+  logged drive (raw replies on) shows whether the two keep in step. Shown odometer is the engine's latest read.
 - Latest release: **1.6.45-alpha (110)** on the Google Play **internal** track (6 Dec 2026, commit f542421, tag
   `v1.6.45-alpha-build110`): Diagnostics tab (full scan with descriptions, scan history, shareable report,
   per-module clear), power-balance test, Config list rework, graph scales, Material icons, Back/rotation fixes,

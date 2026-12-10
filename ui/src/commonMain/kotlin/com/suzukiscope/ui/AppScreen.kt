@@ -78,6 +78,7 @@ fun AppScreen(
     val refillNotice by dashboardViewModel.refillNotice.collectAsState()
     val fuelTracking by dashboardViewModel.fuelTrackingEnabled.collectAsState()
     val fuelRefills by dashboardViewModel.fuelRefills.collectAsState()
+    val liveOdometer by dashboardViewModel.odometerKm.collectAsState()
     var diagnosticsPage by rememberSaveable { mutableStateOf(DiagnosticsPage.FAULTS) }
     val driveLog by dashboardViewModel.driveLog.collectAsState()
     val pullLog by dashboardViewModel.pullLog.collectAsState()
@@ -214,7 +215,7 @@ fun AppScreen(
                     faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(ecuTables),
                     onOpenOutputs = { showOutputs = true },
                     vin = vehicleVin,
-                    odometerKm = com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables).odometerKm,
+                    odometerKm = liveOdometer ?: com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables).odometerKm,
                     formatTime = formatTime,
                     nowMs = nowMs,
                     onShareText = onShareText,

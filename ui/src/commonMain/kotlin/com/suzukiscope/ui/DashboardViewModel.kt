@@ -149,7 +149,10 @@ class DashboardViewModel(
         // The gearbox is only asked for the lever position while the engine reports park-or-neutral.
         val needLever = _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC &&
             polled.any { it.id == GEAR_FIELD_ID } && parkNeutralGear.needsLever
-        return withLeverPosition(withGearboxTable(polled, fields.value, recordGearbox), needLever)
+        // Once the odometer has been read at connect, it's read again about once a minute (one engine request).
+        // For now the cluster's (`274 21 02`) too, so raw logs can show whether the two keep in step while driving.
+        val withOdometer = if (odometer.km != null && source is Elm327LiveDataSource) polled + ODOMETER_FIELD + CLUSTER_ODOMETER_FIELD else polled
+        return withLeverPosition(withGearboxTable(withOdometer, fields.value, recordGearbox), needLever)
     }
 
     private val parkNeutralGear = com.suzukiscope.core.field.ParkNeutralGear()
@@ -222,6 +225,13 @@ class DashboardViewModel(
     }
 
     private fun handleReading(incoming: Reading) {
+        // Read only so the raw log holds the cluster's odometer beside the engine's; not shown or used yet.
+        if (incoming.fieldId == CLUSTER_ODOMETER_FIELD_ID) return
+        if (incoming.fieldId == ODOMETER_FIELD_ID) {
+            odometer.onRead(incoming.value.toInt())
+            publishOdometer()
+            return
+        }
         if (incoming.fieldId == GEAR_LEVER_FIELD_ID) {
             // Update the gear on screen straight away, without waiting for the next engine reply.
             parkNeutralGear.onLever(incoming.value.toInt(), currentTimeMillis())?.let {
@@ -556,6 +566,8 @@ class DashboardViewModel(
     private fun trackDrive(timeMs: Long, reply: ByteArray, fuelLitres: Double?) {
         val vin = currentVin ?: return
         fun u(at: Int) = reply[at].toInt() and 0xFF
+        // Speed-based distance between odometer reads is off while we check, from raw logs, whether the engine's
+        // figure keeps up with the cluster's during a drive: odometer.onSpeed(timeMs, u(42).toDouble()).
         val powerKw = drivePower.observe(timeMs, ((u(40) shl 8) or u(41)) * 0.01, u(138) and 1 == 1)
         val sample = com.suzukiscope.core.drive.DriveSample(
             timeMs = timeMs,
@@ -705,17 +717,18 @@ class DashboardViewModel(
         }
     }
 
-    // Working the tables out on every reply would be wasted: they only change when the odometer is read at connect.
-    private var odometerFrom: Map<*, *>? = null
-    private var odometerCached: Int? = null
+    /** The odometer now: the ECU's figure plus the distance driven since (see [com.suzukiscope.core.session.OdometerEstimate]). */
+    private val odometer = com.suzukiscope.core.session.OdometerEstimate()
+    private val _odometerKm = MutableStateFlow<Int?>(null)
+    /** The live odometer while connected; null until read, and the saved table's figure is shown instead. */
+    val odometerKm: StateFlow<Int?> = _odometerKm.asStateFlow()
 
-    private fun currentOdometerKm(): Int? {
-        val tables = _ecuTables.value
-        if (tables !== odometerFrom) {
-            odometerFrom = tables
-            odometerCached = com.suzukiscope.core.ecu.EcuTables.summarise(tables).odometerKm
-        }
-        return odometerCached
+    // If the connect-time read failed, the saved figure is better than none for refills (if out of date).
+    private fun currentOdometerKm(): Int? = odometer.km ?: com.suzukiscope.core.ecu.EcuTables.summarise(_ecuTables.value).odometerKm
+
+    private fun publishOdometer() {
+        val km = odometer.km
+        if (km != _odometerKm.value) _odometerKm.value = km
     }
 
     private fun trackFuel(timeMs: Long, rawLevel: Int, speedKmh: Int): Double? {
@@ -1059,6 +1072,8 @@ class DashboardViewModel(
         session = newSession()
         (newSource as? Elm327LiveDataSource)?.ioLog?.let { currentIoLog = it }
         currentVin = (newSource as? Elm327LiveDataSource)?.vin
+        odometer.reset()
+        publishOdometer()
         if (newSource is Elm327LiveDataSource) {
             ioLogVin = currentVin
             if (_isLogging.value) runVin = runVin ?: currentVin
@@ -1442,6 +1457,9 @@ class DashboardViewModel(
             }
             heartbeat()
             rememberSnapshot(com.suzukiscope.core.session.EcuSnapshot(mapOf(0x34 to table), ""))
+            odometer.reset()
+            com.suzukiscope.core.ecu.EcuTables.summarise(mapOf(0x34 to table)).odometerKm?.let(odometer::onRead)
+            publishOdometer()
             logConnectionEvent("Odometer refreshed on connect for VIN ${vin.take(11)}")
         }
     }
@@ -1680,6 +1698,32 @@ internal const val GEAR_LEVER_FIELD_ID = "gearbox.lever"
 private const val FUEL_SAVE_EVERY_MS = 15_000L
 private const val KNOCK_NEW_DRIVE_MS = 5 * 60_000L
 private const val DRIVE_SAVE_EVERY_MS = 15_000L
+
+internal const val ODOMETER_FIELD_ID = "engine.odometer_live"
+
+/** The engine's odometer table (`7E0 21 34`, bytes 16-18), read about once a minute to keep the odometer current. Never a gauge. */
+private val ODOMETER_FIELD = FieldDefinition(
+    id = ODOMETER_FIELD_ID,
+    label = "Odometer",
+    unit = "km",
+    request = com.suzukiscope.core.field.RequestSpec(targetAddress = 0x7E0, mode = 0x21, params = listOf(0x34), responsePrefixBytes = 0, responseSuffixBytes = 0),
+    decode = com.suzukiscope.core.field.DecodeSpec(skipBytes = 16, byteLength = 3),
+    updateEveryMs = 60_000L,
+    enabled = false,
+)
+
+internal const val CLUSTER_ODOMETER_FIELD_ID = "cluster.odometer_live"
+
+/**
+ * Unconfirmed: the instrument cluster's odometer, `274 21 02` bytes 4-6 (km), matched the engine's in every parked
+ * sweep. Read about once a minute only so raw logs can compare the two during a drive. Never a gauge.
+ */
+private val CLUSTER_ODOMETER_FIELD = ODOMETER_FIELD.copy(
+    id = CLUSTER_ODOMETER_FIELD_ID,
+    label = "Cluster odometer",
+    request = com.suzukiscope.core.field.RequestSpec(targetAddress = 0x274, mode = 0x21, params = listOf(0x02), responsePrefixBytes = 0, responseSuffixBytes = 0),
+    decode = com.suzukiscope.core.field.DecodeSpec(skipBytes = 4, byteLength = 3),
+)
 
 /** Adds the hidden lever-position read (`7E1 21 05` byte 83), which tells park from neutral. Never a gauge. */
 internal fun withLeverPosition(polled: List<FieldDefinition>, need: Boolean): List<FieldDefinition> =

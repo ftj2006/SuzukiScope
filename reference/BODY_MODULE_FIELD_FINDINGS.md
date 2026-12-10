@@ -15,7 +15,10 @@ SRS is the airbag module: reads only, no tests or code clearing.
 
 ## Field candidates (unconfirmed)
 - BCM `21 08` offset 48: bit 4 right indicator, bit 5 left, bit 6 hazards.
-- IPC `21 02` offset 6: distance unit (82/81 followed three switches; read 47 on one earlier day).
+- IPC `21 02` offsets 4-6 (counting the `61 02` header), 24-bit big-endian: **odometer in km** (Unconfirmed while
+  driving). Read `00CB82` = 52,098 km on 5 Dec, matching engine `21 34`; `00CB47` = 52,039 km on 4 Dec. Offset 6 was
+  first logged as the distance unit because it went 82/81 with the km/miles switches; that is the odometer's low byte,
+  most likely rounding through miles (it has read 52,097 since, one under the engine's 52,098).
 - Temperature unit: no BCM or IPC byte followed a change and revert.
 - The BCM `21 D1`-`D3` and IPC `21 01` offsets 11-12 changes from the earlier units experiment drift on their own.
 
