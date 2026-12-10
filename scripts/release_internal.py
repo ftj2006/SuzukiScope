@@ -223,6 +223,37 @@ def update_release_metadata(name: str, code: int, bullets: list[str]) -> None:
     NOTES_FILE.write_text("\n".join(bullets) + "\n", encoding="utf-8")
 
 
+def checked_on_github(status: str) -> str | None:
+    """The commit whose Check workflow run passed, when this release adds nothing untested to it, else None.
+
+    The release commit only adds the version bump and notes; everything else must be the pushed HEAD that GitHub
+    already tested. Any doubt (uncommitted work, unpushed commits, no gh, a run that failed or hasn't finished) means
+    the tests run here instead.
+    """
+    if status:
+        return None
+    try:
+        head = git("rev-parse", "HEAD")
+        git("fetch", "-q", "origin", "main")
+        if git("rev-parse", "origin/main") != head:
+            return None
+        result = subprocess.run(
+            ["gh", "run", "list", "--workflow", "check.yml", "--commit", head, "--json", "status,conclusion"],
+            cwd=ROOT, capture_output=True, text=True, check=False, timeout=30,
+        )
+    except (ReleaseError, OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode:
+        return None
+    try:
+        runs = json.loads(result.stdout or "[]")
+    except json.JSONDecodeError:
+        return None
+    if any(run.get("status") == "completed" and run.get("conclusion") == "success" for run in runs):
+        return head[:7]
+    return None
+
+
 def run_gradle(args: list[str], env: dict[str, str], proxy_args: list[str]) -> None:
     result = subprocess.run(
         ["./gradlew", *proxy_args, *args], cwd=ROOT, env=env, check=False
@@ -269,10 +300,12 @@ def main() -> int:
         print(status)
     else:
         print("Working tree is clean.")
+    checked = None if info["pending"] else checked_on_github(status)
+    tests_here = "skipped (Check passed on GitHub for " + checked + ")" if checked else ":core:jvmTest :ui:jvmTest"
     if args.upload_here:
-        print("Gradle tasks: :core:jvmTest :ui:jvmTest, then :androidApp:publishReleaseBundle (from this machine)")
+        print(f"Tests: {tests_here}; then :androidApp:publishReleaseBundle from this machine")
     else:
-        print("Gradle tasks here: :core:jvmTest :ui:jvmTest; the Release workflow builds and uploads from the tag")
+        print(f"Tests here: {tests_here}; the Release workflow tests again, builds and uploads from the tag")
     if args.no_commit:
         print("Afterwards: nothing committed (--no-commit).")
     else:
@@ -298,7 +331,7 @@ def main() -> int:
     if args.upload_here:
         print("\nThis runs the core and UI tests, uploads to the Google Play internal track, then commits and tags.")
     else:
-        print("\nThis runs the core and UI tests, commits, tags and pushes; the Release workflow then uploads to Play.")
+        print("\nThis " + ("" if checked else "runs the core and UI tests, ") + "commits, tags and pushes; the Release workflow then uploads to Play.")
     print("Type exactly to continue: " + confirmation)
     try:
         answer = input("> ").strip()
@@ -312,11 +345,14 @@ def main() -> int:
     proxy_args = info["gradle_proxy_args"]
     assert isinstance(env, dict)
     assert isinstance(proxy_args, list)
-    run_gradle(
-        [":core:jvmTest", ":ui:jvmTest", "--no-daemon", "--offline", "--console=plain"],
-        env,
-        proxy_args,
-    )
+    if checked:
+        print(f"Tests passed on GitHub for {checked}; not running them again here.")
+    else:
+        run_gradle(
+            [":core:jvmTest", ":ui:jvmTest", "--no-daemon", "--offline", "--console=plain"],
+            env,
+            proxy_args,
+        )
     if bullets is not None:
         update_release_metadata(release_name, release_code, bullets)
 

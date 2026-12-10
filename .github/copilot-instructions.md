@@ -5,7 +5,9 @@ Private project: no Jira, commit and push directly to `main`. Google Play upload
 
 For every Play release, run `python3 scripts/release_internal.py`. `--dry-run` is a read-only preflight. The normal
 run prompts for release-note bullets, increments the patch version and code, updates `CHANGELOG.md` and the Play
-notes, runs the core and UI tests, and after an explicit confirmation commits the working tree as
+notes, runs the core and UI tests (skipped when the tree is clean, `main` is pushed and the Check workflow
+passed for that commit: the release commit only adds the version and notes), and after an explicit confirmation
+commits the working tree as
 `Release <name> (<code>) to internal track`, tags it `v<name>-build<code>` and pushes `main` and the tag. The pushed
 tag starts the Release workflow, which checks the tag matches the app version and is on `main`, runs the tests,
 builds the signed bundle and uploads it to the internal track. Follow it with `gh run watch`; if it fails, fix the
