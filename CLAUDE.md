@@ -31,10 +31,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Release (read .github/copilot-instructions.md for full details)
 python3 scripts/release_internal.py --dry-run # Preflight check only
-python3 scripts/release_internal.py           # Full release (bumps version, runs tests, uploads to internal track after confirmation, commits, tags, pushes)
+python3 scripts/release_internal.py           # Full release (bumps version, runs tests, commits, tags, pushes after confirmation; the Release action uploads)
 ```
 
-The release script updates `CHANGELOG.md` and Play notes, runs the core and UI tests, then publishes. Test failure stops before Play is contacted. After a successful upload it commits, tags `v<name>-build<code>` and pushes (`--no-push` / `--no-commit` to hold back).
+The release script updates `CHANGELOG.md` and Play notes, runs the core and UI tests, then commits, tags `v<name>-build<code>` and pushes; the pushed tag starts `.github/workflows/release.yml`, which builds and uploads to the internal track (`gh run watch` to follow it; it needs the `PLAY_SERVICE_ACCOUNT_JSON` secret). Test failure stops before anything is committed. `--no-push` holds back; `--upload-here` uploads from this machine instead.
 
 ## Working Agreements with Paul
 

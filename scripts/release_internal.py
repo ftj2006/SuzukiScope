@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Prepare and publish a SuzukiScope release to the Google Play internal track."""
+"""Prepare a SuzukiScope release for the Google Play internal track.
+
+By default it bumps the version, writes the notes, runs the tests, commits, tags and pushes; the pushed tag starts the
+Release workflow (.github/workflows/release.yml), which builds and uploads. --upload-here uploads from this machine
+instead (the fallback when GitHub Actions is unavailable).
+"""
 
 from __future__ import annotations
 
@@ -115,7 +120,7 @@ def configure_gradle_proxy(env: dict[str, str]) -> list[str]:
     return [f"-Dhttps.proxyHost={parsed.hostname}", f"-Dhttps.proxyPort={port}"]
 
 
-def preflight() -> dict[str, object]:
+def preflight(upload_here: bool) -> dict[str, object]:
     if Path(git("rev-parse", "--show-toplevel")).resolve() != ROOT:
         fail("Run this script from the SuzukiScope repository")
     branch = git("branch", "--show-current")
@@ -130,7 +135,8 @@ def preflight() -> dict[str, object]:
         fail("The Play release-notes file does not exist")
     if not (ROOT / "androidApp/release.keystore").is_file():
         fail("androidApp/release.keystore is missing")
-    validate_credentials()
+    if upload_here:
+        validate_credentials()
     java_env = configure_java()
     gradle_proxy_args = configure_gradle_proxy(java_env)
 
@@ -236,9 +242,16 @@ def main() -> int:
     parser.add_argument(
         "--no-push", action="store_true", help="commit and tag locally but don't push"
     )
+    parser.add_argument(
+        "--upload-here",
+        action="store_true",
+        help="upload to Play from this machine, then commit and tag (fallback when GitHub Actions is unavailable)",
+    )
     args = parser.parse_args()
+    if not args.upload_here and args.no_commit:
+        fail("--no-commit only applies with --upload-here: the Release workflow publishes from the pushed tag")
 
-    info = preflight()
+    info = preflight(args.upload_here)
     current_name = str(info["current_name"])
     current_code = int(info["current_code"])
     if info["pending"]:
@@ -256,7 +269,10 @@ def main() -> int:
         print(status)
     else:
         print("Working tree is clean.")
-    print("Gradle tasks: :core:jvmTest :ui:jvmTest, then :androidApp:publishReleaseBundle")
+    if args.upload_here:
+        print("Gradle tasks: :core:jvmTest :ui:jvmTest, then :androidApp:publishReleaseBundle (from this machine)")
+    else:
+        print("Gradle tasks here: :core:jvmTest :ui:jvmTest; the Release workflow builds and uploads from the tag")
     if args.no_commit:
         print("Afterwards: nothing committed (--no-commit).")
     else:
@@ -279,7 +295,10 @@ def main() -> int:
     else:
         print("\n".join(bullets))
     confirmation = f"PUBLISH {release_name} ({release_code})"
-    print("\nThis runs the core and UI tests, uploads to the Google Play internal track, then commits and tags.")
+    if args.upload_here:
+        print("\nThis runs the core and UI tests, uploads to the Google Play internal track, then commits and tags.")
+    else:
+        print("\nThis runs the core and UI tests, commits, tags and pushes; the Release workflow then uploads to Play.")
     print("Type exactly to continue: " + confirmation)
     try:
         answer = input("> ").strip()
@@ -300,6 +319,16 @@ def main() -> int:
     )
     if bullets is not None:
         update_release_metadata(release_name, release_code, bullets)
+
+    if not args.upload_here:
+        commit = commit_and_tag(release_name, release_code, push=not args.no_push)
+        tag = release_tag(release_name, release_code)
+        if args.no_push:
+            print(f"Committed {commit} and tagged {tag} locally; nothing is published until main and the tag are pushed.")
+        else:
+            print(f"Committed {commit}, tagged {tag} and pushed; the Release workflow is now uploading it.")
+            print("Follow it with: gh run watch $(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')")
+        return 0
 
     run_gradle(
         [":androidApp:publishReleaseBundle", "--no-daemon", "--console=plain"],
