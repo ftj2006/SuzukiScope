@@ -108,6 +108,20 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         _fields[BATTERY_ID] = battery.copy(autoRow = null, autoSlot = null)
     }
 
+    /**
+     * Swaps the plain power gauge for the power and torque gauge, once, on installs from before 1.6.61; only when the
+     * power gauge is still where the default layout put it.
+     */
+    fun usePowerTorqueGauge() {
+        val power = _fields[POWER_ID] ?: return
+        val twin = _fields[com.suzukiscope.core.session.PowerTorqueGauge.ID]?.takeIf { !it.enabled } ?: return
+        val (row, slot) = DEFAULT_LAYOUT.getValue(com.suzukiscope.core.session.PowerTorqueGauge.ID)
+        if (!power.enabled || power.autoRow != row || power.autoSlot != slot) return
+        _fields[com.suzukiscope.core.session.PowerTorqueGauge.ID] =
+            twin.copy(enabled = true, recordEnabled = power.recordEnabled, autoRow = row, autoSlot = slot)
+        _fields[POWER_ID] = power.copy(enabled = false, recordEnabled = false, autoRow = null, autoSlot = null)
+    }
+
     // Some catalogue entries have no useful scale or update rate; replaces only the original ones.
     private fun withCatalogDefaults(source: FieldDefinition): FieldDefinition {
         val slow = CATALOG_UPDATE_EVERY_MS[source.id]?.takeIf { source.updateEveryMs == 0L }
@@ -743,6 +757,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
 
         private const val BATTERY_ID = "engine.battery_voltage"
         private const val GEARBOX_OIL_ID = "at.oil_temp"
+        private const val POWER_ID = "engine.power_estimate"
 
         // A new install's dashboard as row to slot: a text row (its last slot left open) above two rows of gauges, the
         // most important on the right, nearest the driver. Some ids are catalogue fields, placed once the catalogue is merged.
@@ -753,7 +768,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             "engine.speed" to (0 to 3),
             "engine.gear" to (0 to 4),
             GForceFieldIds.METER to (1 to 0),
-            "engine.power_estimate" to (1 to 1),
+            com.suzukiscope.core.session.PowerTorqueGauge.ID to (1 to 1),
             "engine.can.00.advance_angle_p27" to (1 to 2),
             "engine.rpm" to (1 to 3),
             "engine.boost_relative" to (1 to 4),

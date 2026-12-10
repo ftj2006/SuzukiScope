@@ -21,7 +21,7 @@ class DefaultLayoutTest {
     fun everyDefaultGaugeExistsAndSitsWhereAgreed() {
         assertEquals(emptyList(), FieldRegistry.DEFAULT_LAYOUT_IDS.filter { registry.get(it) == null })
         assertEquals(listOf("Outside temperature", "Fuel in tank", "Total fuel trim", "Speed", "Gear"), row(0))
-        assertEquals(listOf("G-meter", "Power (estimated)", "Timing advance", "Engine RPM", "Boost (relative)"), row(1))
+        assertEquals(listOf("G-meter", "Power and torque (estimated)", "Timing advance", "Engine RPM", "Boost (relative)"), row(1))
         assertEquals(
             listOf("Power reduction", "Intake air temperature (B)", "Battery Voltage", "Water Temperature", "Oil Temperature"),
             row(2),
@@ -46,6 +46,30 @@ class DefaultLayoutTest {
         registry.setAutoPlacement("engine.battery_voltage", 0, 0)
         registry.useGearboxGauge()
         assertEquals(false, registry.get("at.oil_temp")!!.enabled)
+    }
+
+    @Test
+    fun anOlderInstallSwapsPowerForPowerAndTorqueInPlace() {
+        val twin = com.suzukiscope.core.session.PowerTorqueGauge.ID
+        // As laid out before 1.6.61.
+        registry.setEnabled(twin, false)
+        registry.setAutoPlacement(twin, null, null)
+        registry.setEnabled("engine.power_estimate", true)
+        registry.setAutoPlacement("engine.power_estimate", 1, 1)
+        registry.usePowerTorqueGauge()
+        assertEquals("Power and torque (estimated)", row(1)[1])
+        assertEquals(false, registry.get("engine.power_estimate")!!.enabled)
+    }
+
+    @Test
+    fun aMovedPowerGaugeIsLeftAlone() {
+        val twin = com.suzukiscope.core.session.PowerTorqueGauge.ID
+        registry.setEnabled(twin, false)
+        registry.setAutoPlacement(twin, null, null)
+        registry.setEnabled("engine.power_estimate", true)
+        registry.setAutoPlacement("engine.power_estimate", 0, 0)
+        registry.usePowerTorqueGauge()
+        assertEquals(false, registry.get(twin)!!.enabled)
     }
 
     @Test

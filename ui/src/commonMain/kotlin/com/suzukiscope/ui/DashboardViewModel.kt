@@ -1265,6 +1265,12 @@ class DashboardViewModel(
         widenLearnedScales()
     }
 
+    fun usePowerTorqueGauge() {
+        registry.usePowerTorqueGauge()
+        _fields.value = registry.fields
+        persist()
+    }
+
     fun useGearboxGauge() {
         registry.useGearboxGauge()
         _fields.value = registry.fields

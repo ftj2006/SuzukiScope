@@ -273,6 +273,11 @@ object AppState {
         resetDefaultScalesOnce(File(file.parentFile, "gauge-defaults-v3.txt"), setOf("engine.boost_pressure", "engine.boost_relative"))
         resetDefaultScalesOnce(File(file.parentFile, "gauge-defaults-v4.txt"), setOf("engine.boost_relative"))
         dashboardViewModel.widenLearnedScales()
+        // 1.6.61: the power and torque gauge takes the plain power gauge's default slot, once.
+        File(file.parentFile, "power-torque-gauge-v1.txt").takeIf { !it.exists() }?.let { marker ->
+            dashboardViewModel.usePowerTorqueGauge()
+            runCatching { marker.writeText("done") }
+        }
         if (newInstall) dashboardViewModel.resetToDefaultLayout(com.suzukiscope.core.field.FieldCatalogLoader.loadFullCatalog())
         scope.launch {
             dashboardViewModel.transmission.collect {
