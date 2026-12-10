@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.66-alpha (131)
+- Odometer re-read about once a minute while connected, so it no longer lags the dashboard
+- Refills and drives are stamped with the current odometer
+
 ## 1.6.65-alpha (130)
 - Drives show fuel used and economy, estimated from air flow and calibrated against full tanks
 - Drives flag distance that wasn't recorded
