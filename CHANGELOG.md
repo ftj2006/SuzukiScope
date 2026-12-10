@@ -2,6 +2,13 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.60-alpha (125)
+- Power and torque gauge: twin arcs with peaks; tap it to see recorded runs
+- Recorded runs: full-pedal runs saved automatically, dyno-style graph, 0-100 and 80-120 times (estimated)
+- Share and import runs to compare with other cars
+- Estimated torque field; power learning adapts to each car's boost
+- New gearbox fields for automatics
+
 ## 1.6.59-alpha (124)
 - Diagnostics pages now share one card style
 - Output tests screen renamed to match its button
