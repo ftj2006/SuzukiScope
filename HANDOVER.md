@@ -1,161 +1,47 @@
 # SuzukiScope handover
 
-State on 2026-12-04, written for continuing development on a new laptop; environment notes updated 2026-12-06 for WSL; current state and open work refreshed 2026-12-06. It collects everything
+State on 2026-12-04, written for continuing development on a new laptop; environment notes updated 2026-12-06 for WSL; current state trimmed 2026-12-10. It collects everything
 that previously lived only on the old machine (local notes, setup, secrets locations, open work).
 Release process details are in [.github/copilot-instructions.md](.github/copilot-instructions.md);
 history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
-- In 1.6.64 (10 Dec): the one-off rebuild missed phones' older raw logs, saved as `pj-suzukiscope-raw-<stamp>`
-  (no car tag) before 1.6.54; Drive's copies had been renamed, so it only showed on the phone. The one-off sort now
-  also renames them to today's form with the main car's tag (`modernFileName`, marker `log-sort-v2.txt`), then the
-  rebuild runs once more (marker `log-rebuild-v3.txt`). `LegacyLogs.isRawLog` still accepts the prefix in case a
-  rename is refused.
-- In 1.6.65 (10 Dec): drives add fuel used and economy estimated from air flow (`FuelFromAir`: 14.7 g air per g
-  petrol, 12.5 above 0.2 bar boost, none on fuel cut, 745 g/L), live and rebuilt; tank-level fuel stays alongside.
-  On the raw logs: 6-8 L/100 km on longer drives, 9-12 in town; the tank level disagreed 0.6-2.4x per drive (sender
-  noise, slope, a refill mid-log), so a tank-to-tank receipt is the real check. Recorded runs' explanation moved to an
-  info pop-up (`SectionCard(info = ...)`, `InfoPopup`), and the dyno graph's margins are sized from its labels so the
-  rpm axis shows.
-- In 1.6.65 (10 Dec): dyno graph has By rpm / By speed (speed by default for runs through several gears, one line
-  as driven). Drives keep the odometer at start (`startOdometerKm`, from the `21 34` read at connect); a gap between
-  drives beyond the distance estimate's error shows as unrecorded km. Air-flow fuel is calibrated against whole tanks
-  (`FuelCalibration`): tank litres over the air-flow total of the drives between refills, only for tanks with at least
-  90% of their km recorded; median of the last 5, kept within x0.8-1.3. The Drives page shows the last tank's coverage.
-- In 1.6.67 (10 Dec): the 1.6.66 comparison drive (the automatic, 15 min, 6 km by speed) had engine `21 34` and
-  cluster `274 21 02` equal at all 15 minute reads, both going 79,471 -> 79,477 km with the distance driven. The
-  engine's copy is live, so the cluster read is removed and speed-based distance stays off (`OdometerEstimate.onSpeed`
-  unused). The earlier lag was only the connect-time-only read.
-- In 1.6.68 (10 Dec), header round two: Record and Share at the top right (no menu); the Vehicle line is a pill
-  like the old connection chip (car icon, chevron, opens the pop-up) with Graphs and Full screen right-aligned beside
-  it; a divider under it. The connection row is gone: the connect button shows the interface (Wi-Fi, Bluetooth, test
-  data) in a ring coloured by state (amber spinning with a cross to cancel while connecting, green, red), the settings
-  menu starts with the adapter, status and any note plus "View connection log", and a one-line warning shows only for
-  errors or while waiting for the adapter's Wi-Fi. `ConnectionChip` removed. Not yet seen on a phone.
-- In 1.6.67 (10 Dec), dashboard tidy from the automatic's video: one toolbar row (the connection bar takes the
-  dashboard's buttons as `trailing`: record, then a menu with graphs, share and full screen); no sample count while
-  recording (it pushed the buttons over the settings gear); the status line is one line and a long bracketed note
-  ("turn on Location...") moves to an info pop-up (`splitStatusNote`); Vehicle details open in a pop-up of label and
-  value rows (`vehicleDetailRows`: VIN, odometer, saved values) with Rename; header spacing 4/8/12 dp. Not yet
-  seen on a phone.
-- In 1.6.67 (10 Dec): the one-off log sort and raw-log rebuild of runs and drives (1.6.62-1.6.64: `LogTidy`,
-  `LegacyLogs`, `rebuildFromLogs`, `modernFileName`, markers `log-sort-v*` / `log-rebuild-v*`) are removed; both phones
-  that needed them have run them. Drives already rebuilt keep their "from a raw log" mark. The notes below on them
-  are history.
-- In 1.6.66 (10 Dec): the odometer was only read at connect, so the app, refill stamps and drive starts lagged the
-  dashboard by the distance driven since connecting (reported on the automatic). Now `OdometerEstimate`: the `21 34`
-  figure, re-read about once a minute as a hidden polled field (`engine.odometer_live`, engine module, so no extra
-  switch), plus the speed-based distance since it last changed; never goes backwards within a connection. If the
-  connect read fails, the saved figure is still used. Untested in the car: whether the ECU's copy moves while driving.
-  For now the speed-based distance is switched off (call commented out in `trackDrive`) and the cluster's odometer
-  (`274 21 02` bytes 4-6, km, Unconfirmed; `cluster.odometer_live`) is read once a minute beside the engine's, so a
-  logged drive (raw replies on) shows whether the two keep in step. Shown odometer is the engine's latest read.
-- Latest release: **1.6.45-alpha (110)** on the Google Play **internal** track (6 Dec 2026, commit f542421, tag
-  `v1.6.45-alpha-build110`): Diagnostics tab (full scan with descriptions, scan history, shareable report,
-  per-module clear), power-balance test, Config list rework, graph scales, Material icons, Back/rotation fixes,
-  tag search. See CHANGELOG.md for the history.
-- In 1.6.46-alpha (111, commit a4d9e46): **Parked gauges**. Only gauges in a row are shown and polled. Picked fields with no row
-  sit in "Parked gauges · not shown" (this replaced "Remaining gauges", so anything there moved to Parked).
-  The rest are under "All fields". + parks a field and × steps it back (row → Parked → All fields), and dragging
-  moves fields between all three. The eye button is gone. Fresh installs get default rows for the default
-  gauges (`FieldRegistry.DEFAULT_PLACEMENTS`).
-- In 1.6.47-alpha (112, commit a395d74): Configure fields tidy-up. Settings and Logs and tools are one Settings card:
-  version with Update / What's new, the no-data toggle with Re-check, three logging/testing toggles, and a folded
-  "Engine ECU tools" (snapshot, power reference). The search box says "Search fields", with a counts line and an ⓘ
-  help dialog. "+ Add row" sits under the last row, and an empty row's header has Remove.
-- In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
-  automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
-  snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.68-alpha (133)**, internal track, 10 Dec 2026, commit f6f0d36, tag `v1.6.68-alpha-build133`:
-  compact header, connection state on the connect button (see the 1.6.68 note). Not yet seen on a phone.
-- 1.6.67-alpha (132), internal track, 10 Dec 2026, commit 155f4ff, tag `v1.6.67-alpha-build132`:
-  dashboard header tidy, Vehicle pop-up, one-off log import and cluster odometer read removed (see the 1.6.67
-  notes). Not yet seen on a phone.
-- 1.6.66-alpha (131), internal track, 10 Dec 2026, commit a540e98, tag `v1.6.66-alpha-build131`:
-  odometer re-read each minute, cluster odometer logged beside it for comparison (see the 1.6.66 note). Next: compare
-  the two in a logged drive's raw log.
-- 1.6.65-alpha (130), internal track, 10 Dec 2026, commit a6b03d7, tag `v1.6.65-alpha-build130`:
-  air-flow fuel per drive with tank calibration and unrecorded-km flags, dyno By rpm / By speed, info pop-ups (see
-  the 1.6.65 notes). Not yet checked on a phone.
-- 1.6.64-alpha (129), internal track, 10 Dec 2026, commit 105b102, tag `v1.6.64-alpha-build129`:
-  renames older `pj-` files and rebuilds runs and drives from them (see the 1.6.64 note above). Not yet checked on a phone.
-- 1.6.63-alpha (128), internal track, 10 Dec 2026, commit 037baf3, tag `v1.6.63-alpha-build128`:
-  polling priority per field, Wi-Fi lock, fewer module switches, runs and drives by car tag (the Unreleased 10 Dec
-  items below). Not yet checked on a phone or at the car.
-- 1.6.62-alpha (127), internal track, 10 Dec 2026, commit 817be1f, tag `v1.6.62-alpha-build127`:
-  recorded runs on the Drives page, plus the one-off log sort and run rebuild below. Not yet checked on a phone.
-- 1.6.61-alpha (126), internal track, 10 Dec 2026, commit 579044a, tag `v1.6.61-alpha-build126`:
-  the power and torque gauge takes the power gauge's default slot; existing installs swap once (marker
-  `power-torque-gauge-v1.txt`) only if the power gauge was still in place. Not yet checked on a phone.
-- In 1.6.62: recorded runs moved from Diagnostics → Vehicle to the top of Diagnostics → Drives; the power
-  and torque gauge's tap opens Drives.
-- In 1.6.62 (only matters for phones that ran older versions; new installs skip it): once after updating, files saved by older versions move into `<car>/<Logs|Debug>/<date>`
-  (`LogTidy`, marker `log-sort-v1.txt`; untagged files go to the phone's main car, the one with most drives, or `No
-  VIN` without one; files from before a reinstall can't be moved),
-  then runs are rebuilt from the phone's raw logs (marker `run-rebuild-v1.txt`; untagged raw logs count as the main
-  car's); another car's logs come in as imported runs labelled with its tag.
-- In 1.6.63 (10 Dec): runs and drives are grouped by car tag (last six VIN characters), with a car selector on
-  Drives when more than one car has history. The one-off rebuild (marker `log-rebuild-v2.txt`, `LegacyLogs`) now
-  rebuilds drives as well as runs, from raw-reply logs only (CSVs lack pedal and usually speed); untagged raw logs
-  count as the phone's main car. "Import runs" takes shared run files (JSON, from Share) only, filed under the car
-  tag the file carries. Other cars' best runs can be compared against.
-- In 1.6.63 (10 Dec): per-field polling priority (Fast / Normal / Slow, field settings, with an info dialog).
-  A module runs at its fastest due field's priority: fast every cycle, normal ones take turns every second cycle
-  while anything is fast, slow at most every 5 s (`ModuleTurns` in `LiveDataSession`). Defaults: engine fields and
-  the G-meter's ABS sensors fast, fields updating every 10 s or slower slow, the rest normal. Raw logs showed
-  the automatic's engine table at 0.5-0.7 updates/s with four modules; each request ~200-300 ms plus ~50-80 ms per module
-  switch. Also fixed: older saves reset outside temperature to every cycle; the catalogue's slow rate now holds
-  unless the user set one (`updateEveryEdited`).
-- In 1.6.63 (10 Dec), for Wi-Fi adapters (the automatic uses a Vgate iCar Wi-Fi): Wi-Fi locks (high-performance, plus
-  low-latency on Android 10+) are held while connected to a Wi-Fi adapter, released on disconnect. Its 10 Dec raw log
-  had a 1.2-2 s reply about every 8-9 s, evenly across modules and in normal order (slow, not failed), which fits
-  phone Wi-Fi power saving/scans. Also each cycle now starts with the module the last one ended on and reads a
-  module's fields together, saving one module switch a cycle. Untested at the car.
-- 1.6.60-alpha (125), internal track, 10 Dec 2026, commit 95cdf90, tag `v1.6.60-alpha-build125`:
-  power and torque twin-arc gauge (tap opens recorded runs), recorded full-pedal runs with a dyno-style graph and
-  estimated 0-100 / 80-120 times (`core/drive/Pulls.kt`, saved per VIN in `pulls.json`), share/import runs (car tag, no
-  VIN), estimated torque, power learning on settled boost above ambient + 50 kPa, gearbox fields. Not yet checked on a
-  phone or in the car.
-- 1.6.59-alpha (124), internal track, 8 Dec 2026, commit 9d05111, tag `v1.6.59-alpha-build124`:
-  consistent Diagnostics pages and new tab icons. Not yet checked on a phone.
-- 1.6.58-alpha (123), internal track, 8 Dec 2026, commit f4849cc, tag `v1.6.58-alpha-build123`:
-  drive summaries, saved values in the Vehicle section, test data fix. Not yet checked on a phone.
-- 1.6.57-alpha (122), internal track, 8 Dec 2026, commit 555ac68, tag `v1.6.57-alpha-build122`:
-  part numbers in each Faults row. Not yet checked on a phone.
-- 1.6.56-alpha (121), internal track, 8 Dec 2026, commit e5cc3e2, tag `v1.6.56-alpha-build121`:
-  one Faults list with per-module read and clear. Not yet checked on a phone.
-- 1.6.55-alpha (120), internal track, 8 Dec 2026, commit bf8af2f, tag `v1.6.55-alpha-build120`:
-  cold colour, spoken and chime alerts, cold-engine warning, per-car log folders, power factor 1.05. Not yet checked on
-  a phone or in the car.
-- 1.6.54-alpha (119), internal track, 8 Dec 2026, commit 090b6a6, tag `v1.6.54-alpha-build119`:
-  total trim in the default text row, short and long term trim parked, reset and row width button fixes. Not yet
-  checked on a phone.
-- 1.6.53-alpha (118), internal track, 8 Dec 2026, commit 6b59684, tag `v1.6.53-alpha-build118`:
-  estimated power gauge in kW; power reduction shows as "Power loss". Not yet tried in the car.
-- 1.6.52-alpha (117), internal track, 8 Dec 2026, commit fa95626, tag `v1.6.52-alpha-build117`:
-  new default dashboard and "Reset to default", Diagnostics sub-tabs, fuel tracking setting and pump litres, update
-  notice, knock event counter, alert re-arm margin, P/N flicker fix, VIN in file names. Not yet tried on a phone.
-- 1.6.51-alpha (116), internal track, 8 Dec 2026, commit 60e4b57, tag `v1.6.51-alpha-build116`:
-  fuel tracking (refill detection, per-VIN records, CSV export, notice, litres gauge). Not tried across a refill.
-- 1.6.50-alpha (115), commit 793c5c9:
-  automatic park/neutral from the gearbox lever byte, plus optional gearbox oil temperature (unconfirmed), converter
-  slip, lever position and torque (estimated) gauges. Not yet tried in the car.
-- 1.6.49-alpha (114), commit f3b5c7a:
-  Diagnostics → **Module identity** (reads `1A 80`-`9F` part/software numbers from the engine and each CAN module,
-  shareable as text) and table tags numbered per bus with single reads unnumbered (BCM, IPC, not BCM1). Also on
-  `main`: the probe `discover` command.
-- App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics**. Output tests (engine
-  actuator tests and the power-balance test) open from Diagnostics → Engine. Android Auto has the dashboard
-  plus an Actions screen (Connect, Record, Clear codes) behind the single "…" button.
+Release-by-release notes are in [CHANGELOG.md](CHANGELOG.md) and the commit messages; this section is what is true
+now (trimmed 10 Dec 2026).
+
+- Latest release: **1.6.68-alpha (133)**, internal track, 10 Dec 2026, commit f6f0d36, tag
+  `v1.6.68-alpha-build133`. 1.6.62-1.6.68 have not been checked on a phone yet: start there.
+- App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics** (Faults, Vehicle, Drives, ...).
+  Output tests (actuator tests, power balance) open from Diagnostics → Engine. Android Auto has the dashboard plus an
+  Actions screen (Connect, Record, Clear codes) behind its "…" button.
+- Dashboard header (1.6.68): the connect button shows the interface (Wi-Fi, Bluetooth, test data) in a ring coloured
+  by state; the settings menu starts with the adapter, status and "View connection log"; a warning line appears only
+  for errors or while waiting for the adapter's Wi-Fi. Record and Share sit top right. The Vehicle pill opens a
+  pop-up of label/value rows (`vehicleDetailRows`); Graphs and Full screen sit beside it, a divider below.
+  Longer explanations go behind info icons (`InfoButton`/`InfoPopup`, `SectionCard(info = ...)`).
+- Polling: per-field priority Fast / Normal / Slow (`ModuleTurns` in `LiveDataSession`): fast modules every cycle,
+  normal ones take turns every second cycle while anything is fast, slow at most every 5 s; engine and G-meter fields
+  default to fast. Each cycle starts with the module the last one ended on. Wi-Fi adapters get Wi-Fi locks while
+  connected (the automatic's Vgate iCar Wi-Fi showed 1.2-2 s stalls every 8-9 s, likely phone power saving).
+- Odometer (`OdometerEstimate`): engine `21 34` bytes 16-18 at connect, then about once a minute as a hidden field
+  (`engine.odometer_live`). A logged drive on the automatic showed it equal to the cluster's (`274 21 02` bytes 4-6)
+  at every read, moving with the distance driven, so nothing is added between reads and the cluster isn't polled.
+- Drives and runs (`core/drive`): drives from engine `21 00` replies (end 2 min after the engine stops; under 0.3 km
+  dropped), with fuel from air flow (`FuelFromAir`, estimated) calibrated against whole tanks (`FuelCalibration`:
+  only tanks with at least 90% of their km recorded, median of the last 5, x0.8-1.3) and unrecorded km flagged from
+  each drive's start odometer. Full-pedal runs with a dyno graph (By rpm / By speed) and estimated 0-100 / 80-120.
+  Both grouped by car tag (last six VIN characters); runs import and export as JSON only.
+- Files: `Documents/SuzukiScope/<tag>/Logs|Debug/<date>/`, names carry the tag. Phones' older files were sorted and
+  rebuilt by a one-off step in 1.6.62-1.6.64, removed in 1.6.67.
 - Branch `main` is the only branch. The GitHub repo is public for now (keep secrets, tester data and the stock ECU
-  file out of it). No Jira,
-  commit and push directly to `main`, Conventional Commit messages, UK English. The release script commits,
-  tags (`v<name>-build<code>`) and pushes each release itself.
+  file out of it). No Jira; commit and push directly to `main`, Conventional Commit messages, UK English. The release
+  script commits, tags (`v<name>-build<code>`) and pushes each release itself. GitHub Actions (`check.yml`) runs the
+  tests and an app compile on each push and publishes nothing (the old APK-release workflow had failed since 9 Sep).
 - Tests: `./gradlew :core:jvmTest :ui:jvmTest`. Core covers the protocol, decoders and layout (the VIN-gated
   `21 34` reader by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`); `ui` covers presentation logic
-  (dial ticks, tags, limit colours, output groups, the Config list and drag/drop). Nothing exercises the
-  screens themselves: check UI changes on a phone before relying on them.
+  (dial ticks, tags, limit colours, output groups, the Config list and drag/drop, status and Vehicle pop-up text).
+  Nothing exercises the screens themselves: check UI changes on a phone before relying on them.
 
 ## New laptop setup
 

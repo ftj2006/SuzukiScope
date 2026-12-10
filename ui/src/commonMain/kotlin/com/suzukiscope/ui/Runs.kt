@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -73,7 +73,7 @@ internal fun RecordedRunsSection(
     var compare by remember(vin) { mutableStateOf<Pull?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     SectionCard(
-        icon = Icons.Outlined.ShowChart,
+        icon = Icons.AutoMirrored.Outlined.ShowChart,
         title = "Recorded runs",
         summary = listOfNotNull(
             best?.peakPowerKw?.let { "Best %.0f kW".format(it) },

@@ -526,7 +526,6 @@ class DashboardViewModel(
     private fun trackDrive(timeMs: Long, reply: ByteArray, fuelLitres: Double?) {
         val vin = currentVin ?: return
         fun u(at: Int) = reply[at].toInt() and 0xFF
-        // No speed-based distance between the minute reads: the engine's odometer moves as the car drives.
         val powerKw = drivePower.observe(timeMs, ((u(40) shl 8) or u(41)) * 0.01, u(138) and 1 == 1)
         val sample = com.suzukiscope.core.drive.DriveSample(
             timeMs = timeMs,
