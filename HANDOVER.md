@@ -23,12 +23,14 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.61-alpha (126)**, internal track, 10 Dec 2026, commit 579044a, tag `v1.6.61-alpha-build126`:
+- Latest release: **1.6.62-alpha (127)**, internal track, 10 Dec 2026, commit 817be1f, tag `v1.6.62-alpha-build127`:
+  recorded runs on the Drives page, plus the one-off log sort and run rebuild below. Not yet checked on a phone.
+- 1.6.61-alpha (126), internal track, 10 Dec 2026, commit 579044a, tag `v1.6.61-alpha-build126`:
   the power and torque gauge takes the power gauge's default slot; existing installs swap once (marker
   `power-torque-gauge-v1.txt`) only if the power gauge was still in place. Not yet checked on a phone.
-- Unreleased (10 Dec): recorded runs moved from Diagnostics → Vehicle to the top of Diagnostics → Drives; the power
+- In 1.6.62: recorded runs moved from Diagnostics → Vehicle to the top of Diagnostics → Drives; the power
   and torque gauge's tap opens Drives.
-- Unreleased (10 Dec, only matters for phones that ran older versions; new installs skip it): once after updating, files saved by older versions move into `<car>/<Logs|Debug>/<date>`
+- In 1.6.62 (only matters for phones that ran older versions; new installs skip it): once after updating, files saved by older versions move into `<car>/<Logs|Debug>/<date>`
   (`LogTidy`, marker `log-sort-v1.txt`; untagged files go to the phone's main car, the one with most drives, or `No
   VIN` without one; files from before a reinstall can't be moved),
   then runs are rebuilt from the phone's raw logs (marker `run-rebuild-v1.txt`; untagged raw logs count as the main
