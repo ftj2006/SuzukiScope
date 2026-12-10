@@ -38,7 +38,7 @@ now (trimmed 10 Dec 2026).
   file out of it). No Jira; commit and push directly to `main`, Conventional Commit messages, UK English. The release
   script commits, tags (`v<name>-build<code>`) and pushes each release itself. GitHub Actions (`check.yml`) runs the
   tests and an app compile on each push (the old APK-release workflow had failed since 9 Sep). Play uploads run in
-  `release.yml`, started by the tag the release script pushes (needs the `PLAY_CREDENTIALS` secret; saving it as `PLAY_SERVICE_ACCOUNT_JSON` gave GitHub HTTP 500s);
+  `release.yml`, started by the tag the release script pushes (needs the `PLAY_SERVICE_ACCOUNT_JSON` secret);
   `--upload-here` is the local fallback.
 - Tests: `./gradlew :core:jvmTest :ui:jvmTest`. Core covers the protocol, decoders and layout (the VIN-gated
   `21 34` reader by `odometerRefreshReadsOnlyTable34AfterVinIsAvailable`); `ui` covers presentation logic
