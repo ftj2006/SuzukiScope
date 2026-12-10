@@ -456,27 +456,55 @@ class DashboardViewModel(
         pullLogSink?.invoke(pullTracker.log.toJson())
     }
 
-    private fun trackPull(vin: String, timeMs: Long, reply: ByteArray, rpm: Double, kmh: Double, powerKw: Double?) {
-        fun u(at: Int) = reply[at].toInt() and 0xFF
-        val ratios = registry.get("engine.gear")?.decode?.let {
-            com.suzukiscope.core.field.FieldCodec.gearRatios(it, _transmission.value ?: com.suzukiscope.core.field.Transmission.MANUAL)
-        }.orEmpty()
-        val sample = com.suzukiscope.core.drive.PullSample(
-            timeMs = timeMs,
-            rpm = rpm,
-            speedKmh = kmh,
-            gear = (u(108).takeIf { it in 1..6 } ?: com.suzukiscope.core.field.FieldCodec.gear(rpm, kmh, ratios)).takeIf { it in 1..6 },
-            pedalPercent = u(65) / 2.55,
-            fuelCut = u(138) and 1 == 1,
-            powerKw = powerKw,
-            boostBar = (u(43) - u(46)) * 0.01,
-            intakeC = u(147) - 40.0,
-            advanceDegrees = u(29) * 0.5 - 64,
-        )
+    private fun gearRatios(transmission: com.suzukiscope.core.field.Transmission?) = registry.get("engine.gear")?.decode?.let {
+        com.suzukiscope.core.field.FieldCodec.gearRatios(it, transmission ?: com.suzukiscope.core.field.Transmission.MANUAL)
+    }.orEmpty()
+
+    private fun trackPull(vin: String, timeMs: Long, reply: ByteArray, powerKw: Double?) {
+        val sample = com.suzukiscope.core.drive.pullSampleFromEngineReply(timeMs, reply, powerKw, gearRatios(_transmission.value))
         if (pullTracker.observe(vin, sample) != null) {
             _pullLog.value = pullTracker.log
             pullLogSink?.invoke(pullTracker.log.toJson())
         }
+    }
+
+    /**
+     * The car this phone is mostly used with: the most drives, else the most recently seen. Older files without a car
+     * tag are taken to be from it (raw logs only ever come from a real car).
+     */
+    fun mainVehicleVin(): String? {
+        val log = driveTracker.log
+        return log.drives.groupingBy { it.vin }.eachCount().maxByOrNull { it.value }?.key
+            ?: log.lastSeen.maxByOrNull { it.timeMs }?.vin
+            ?: currentVin
+    }
+
+    /**
+     * Finds runs in raw-reply logs saved before runs were recorded, as (file name, lines). A log from a car this phone
+     * knows (by its tag) adds to that car's runs; any other car's comes in as an imported run labelled with its tag.
+     * Untagged logs are taken to be the main car's ([mainVehicleVin]), or skipped without one. Returns how many runs
+     * were added.
+     */
+    @kotlin.jvm.Synchronized
+    fun rebuildPulls(files: List<Pair<String, List<String>>>): Int {
+        val known = (driveTracker.log.lastSeen.map { it.vin } + pullTracker.log.recent.map { it.vin } + listOfNotNull(currentVin))
+            .filter { it.length == 17 }.toSet()
+        var log = pullTracker.log
+        var added = 0
+        for ((name, lines) in files) {
+            val tag = com.suzukiscope.core.session.carFolderName(name).takeIf { it != com.suzukiscope.core.session.NO_VIN_FOLDER }
+            val vin = if (tag == null) mainVehicleVin() ?: continue else known.firstOrNull { it.takeLast(6).uppercase() == tag }
+            // An automatic reports its own gear, so the manual ratios only matter for a manual.
+            for (pull in com.suzukiscope.core.drive.rebuildPullsFromRawLog(lines, vin ?: tag!!, gearRatios(null))) {
+                val before = log
+                log = if (vin != null) log.withPull(pull) else log.withImported(pull.copy(label = tag))
+                if (log != before) added++
+            }
+        }
+        pullTracker = com.suzukiscope.core.drive.PullTracker(log)
+        _pullLog.value = log
+        pullLogSink?.invoke(log.toJson())
+        return added
     }
 
     private fun publishDrives(finished: com.suzukiscope.core.drive.Drive?, save: Boolean) {
@@ -502,7 +530,7 @@ class DashboardViewModel(
             longTrimPercent = u(20) * 0.78125 - 100,
             fuelLitres = fuelLitres,
         )
-        trackPull(vin, timeMs, reply, sample.rpm, sample.speedKmh, powerKw)
+        trackPull(vin, timeMs, reply, powerKw)
         val finished = driveTracker.observe(vin, sample)
         // Saving rewrites the whole file, so a drive in progress is only saved now and then.
         val save = finished != null || timeMs - driveSavedAtMs >= DRIVE_SAVE_EVERY_MS

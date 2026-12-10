@@ -71,4 +71,24 @@ class PullTrackerTest {
         assertTrue(log.withoutImported(imported).imported.isEmpty())
         assertNull(PullExport.fromJson("{}"))
     }
+
+    @Test
+    fun rawLogRebuildFindsTheSamePullAndSkipsADuplicate() {
+        fun reply(kmh: Int, rpm: Int, pedal: Int): String {
+            val b = ByteArray(210) { 0xFF.toByte() }
+            b[0] = 0x61; b[1] = 0
+            b[37] = (rpm * 4 shr 8).toByte(); b[38] = (rpm * 4).toByte()
+            b[40] = 0x27; b[41] = 0x10 // 100 g/s
+            b[42] = kmh.toByte(); b[43] = 190.toByte(); b[46] = 84; b[65] = pedal.toByte(); b[138] = 0; b[29] = 140.toByte(); b[147] = 70
+            return b.joinToString("") { "%02X".format(it) }
+        }
+        val lines = listOf("# time_ms module request reply") + (0..20).map { i ->
+            "${i * 200L} 7E0 2100 ${reply(60 + i, 3000 + i * 100, if (i < 18) 255 else 0)}"
+        } + "6000 7E0 2100 ${reply(80, 3000, 0)}"
+        val pulls = rebuildPullsFromRawLog(lines, vin, emptyList())
+        assertEquals(1, pulls.size)
+        assertEquals(105.0, pulls.single().peakPowerKw!!, 0.1)
+        val log = PullLog().withPull(pulls.single())
+        assertEquals(log, log.withPull(pulls.single().copy(startMs = pulls.single().startMs + 500)))
+    }
 }

@@ -51,7 +51,7 @@ internal fun runSummary(pull: Pull): String = listOfNotNull(
 ).joinToString(" · ")
 
 /**
- * The Diagnostics "Vehicle" page's recorded runs: this car's recent pulls and best, drawn like a dyno sheet, with runs
+ * The Diagnostics "Drives" page's recorded runs: this car's recent pulls and best, drawn like a dyno sheet, with runs
  * imported from other phones to compare against.
  */
 @Composable

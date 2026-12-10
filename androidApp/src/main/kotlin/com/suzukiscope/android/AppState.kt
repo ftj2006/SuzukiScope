@@ -47,6 +47,8 @@ object AppState {
     private const val STALL_MS = 12_000L
     private const val DISCONNECT_AFTER_NO_DATA_MS = 300_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** No saved settings at start-up: nothing from older versions to tidy. */
+    private var isNewInstall = false
     private val connectionSelectionLock = Any()
     private var connectionSelectionVersion = 0L
     private var simulatedDataSelected = false
@@ -267,6 +269,7 @@ object AppState {
         if (persistFile != null) return
         persistFile = file
         val newInstall = !file.exists()
+        isNewInstall = newInstall
         FieldRegistryStore.load(dashboardViewModel.registry, file)
         dashboardViewModel.refreshFields()
         resetDefaultScalesOnce(File(file.parentFile, "gauge-defaults-v2.txt"))
@@ -388,9 +391,33 @@ object AppState {
     }
 
     /** Each car's recent and best pulls. */
-    fun initPullLog(file: File) {
+    fun initPullLog(file: File, context: android.content.Context) {
+        val appCtx = context.applicationContext
         if (file.exists()) runCatching { file.readText() }.onSuccess { dashboardViewModel.loadPullLog(it) }
         dashboardViewModel.pullLogSink = { text -> runCatching { file.parentFile?.mkdirs(); file.writeText(text) } }
+        // Once after updating: files from older versions into today's car folders, then runs found in old raw logs.
+        val sorted = File(file.parentFile, "log-sort-v1.txt")
+        val rebuilt = File(file.parentFile, "run-rebuild-v1.txt")
+        // Only phones that ran a version before 1.6.62 have older files to tidy; a new install just marks it done.
+        if (isNewInstall) listOf(sorted, rebuilt).forEach { runCatching { it.writeText("done") } }
+        if (sorted.exists() && rebuilt.exists()) return
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            if (!sorted.exists()) {
+                val mainCar = dashboardViewModel.mainVehicleVin()?.takeLast(6)?.uppercase()
+                val moved = runCatching { LogTidy.sortIntoCarFolders(appCtx, mainCar) }.getOrDefault(0)
+                dashboardViewModel.logConnectionEvent("Sorted $moved older file(s) into car folders")
+                runCatching { sorted.writeText("done") }
+            }
+            if (!rebuilt.exists()) {
+                // One file at a time: raw logs are about a megabyte each.
+                val logs = LogTidy.rawLogs(appCtx)
+                val added = logs.sumOf { log ->
+                    runCatching { dashboardViewModel.rebuildPulls(listOf(log.name to LogTidy.readLines(appCtx, log))) }.getOrDefault(0)
+                }
+                dashboardViewModel.logConnectionEvent("Found $added run(s) in ${logs.size} older raw log(s)")
+                runCatching { rebuilt.writeText("done") }
+            }
+        }
     }
 
     /** Past drives and last-seen values; also ends a drive when the adapter has gone quiet. */

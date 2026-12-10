@@ -20,6 +20,50 @@ data class PullSample(
     val advanceDegrees: Double,
 )
 
+/**
+ * A pull sample from one engine `21 00` reply (offsets from the reply's start, as everywhere else). [gearRatios] work
+ * out a manual's gear; an automatic reports its own in byte 108.
+ */
+fun pullSampleFromEngineReply(timeMs: Long, reply: ByteArray, powerKw: Double?, gearRatios: List<Double>): PullSample {
+    fun u(at: Int) = reply[at].toInt() and 0xFF
+    val rpm = ((u(37) shl 8) or u(38)) * 0.25
+    val kmh = u(42).toDouble()
+    return PullSample(
+        timeMs = timeMs,
+        rpm = rpm,
+        speedKmh = kmh,
+        gear = (u(108).takeIf { it in 1..6 } ?: com.suzukiscope.core.field.FieldCodec.gear(rpm, kmh, gearRatios)).takeIf { it in 1..6 },
+        pedalPercent = u(65) / 2.55,
+        fuelCut = u(138) and 1 == 1,
+        powerKw = powerKw,
+        boostBar = (u(43) - u(46)) * 0.01,
+        intakeC = u(147) - 40.0,
+        advanceDegrees = u(29) * 0.5 - 64,
+    )
+}
+
+/**
+ * Finds the pulls in one raw-reply log (`time_ms module request reply` lines), as if driven live: power is worked out
+ * afresh from air flow, so older logs use today's figure. Returns the pulls kept, for [vin].
+ */
+fun rebuildPullsFromRawLog(lines: List<String>, vin: String, gearRatios: List<Double>): List<Pull> {
+    val power = PowerEstimate()
+    val tracker = PullTracker()
+    val found = ArrayList<Pull>()
+    for (line in lines) {
+        val parts = line.trim().split(' ')
+        if (parts.size != 4 || parts[1] != "7E0" || parts[2] != "2100" || !parts[3].startsWith("6100")) continue
+        val time = parts[0].toLongOrNull() ?: continue
+        val reply = runCatching { hexBytes(parts[3]) }.getOrNull()?.takeIf { it.size >= 152 } ?: continue
+        val kw = power.observe(time, (((reply[40].toInt() and 0xFF) shl 8) or (reply[41].toInt() and 0xFF)) * 0.01, reply[138].toInt() and 1 == 1)
+        tracker.observe(vin, pullSampleFromEngineReply(time, reply, kw, gearRatios))?.let(found::add)
+    }
+    tracker.finishNow()?.let(found::add)
+    return found
+}
+
+private fun hexBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+
 /** One full-pedal reading inside a pull; [tMs] counts from the pull's start. */
 @Serializable
 data class PullPoint(
@@ -73,8 +117,14 @@ data class PullLog(
     fun bestFor(vin: String): Pull? = best.firstOrNull { it.vin == vin }
     fun bestZeroTo100For(vin: String): Pull? = bestZeroTo100.firstOrNull { it.vin == vin }
 
+    /** True when this run is already kept (a rebuilt log overlapping one recorded live). */
+    fun has(pull: Pull): Boolean = (recent + best + bestZeroTo100 + imported).any {
+        it.vin == pull.vin && kotlin.math.abs(it.startMs - pull.startMs) < 2_000
+    }
+
     fun withPull(pull: Pull): PullLog {
-        val mine = (listOf(pull) + recentFor(pull.vin)).take(PullTracker.RECENT_PER_CAR)
+        if (has(pull)) return this
+        val mine = (listOf(pull) + recentFor(pull.vin)).sortedByDescending { it.startMs }.take(PullTracker.RECENT_PER_CAR)
         val oldBest = bestFor(pull.vin)
         val newBest = if (oldBest == null || (pull.peakPowerKw ?: 0.0) > (oldBest.peakPowerKw ?: 0.0)) pull else oldBest
         val oldLaunch = bestZeroTo100For(pull.vin)
@@ -92,7 +142,8 @@ data class PullLog(
 
     /** Adds an imported run; the same run imported twice is kept once. */
     fun withImported(pull: Pull): PullLog =
-        copy(imported = (listOf(pull) + imported.filterNot { it.startMs == pull.startMs && it.vin == pull.vin }).take(MAX_IMPORTED))
+        copy(imported = (listOf(pull) + imported.filterNot { it.vin == pull.vin && kotlin.math.abs(it.startMs - pull.startMs) < 2_000 })
+            .sortedByDescending { it.startMs }.take(MAX_IMPORTED))
 
     fun withoutImported(pull: Pull): PullLog = copy(imported = imported.filterNot { it.startMs == pull.startMs && it.vin == pull.vin })
 

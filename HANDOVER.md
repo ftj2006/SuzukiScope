@@ -26,6 +26,13 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - Latest release: **1.6.61-alpha (126)**, internal track, 10 Dec 2026, commit 579044a, tag `v1.6.61-alpha-build126`:
   the power and torque gauge takes the power gauge's default slot; existing installs swap once (marker
   `power-torque-gauge-v1.txt`) only if the power gauge was still in place. Not yet checked on a phone.
+- Unreleased (10 Dec): recorded runs moved from Diagnostics → Vehicle to the top of Diagnostics → Drives; the power
+  and torque gauge's tap opens Drives.
+- Unreleased (10 Dec, only matters for phones that ran older versions; new installs skip it): once after updating, files saved by older versions move into `<car>/<Logs|Debug>/<date>`
+  (`LogTidy`, marker `log-sort-v1.txt`; untagged files go to the phone's main car, the one with most drives, or `No
+  VIN` without one; files from before a reinstall can't be moved),
+  then runs are rebuilt from the phone's raw logs (marker `run-rebuild-v1.txt`; untagged raw logs count as the main
+  car's); another car's logs come in as imported runs labelled with its tag.
 - 1.6.60-alpha (125), internal track, 10 Dec 2026, commit 95cdf90, tag `v1.6.60-alpha-build125`:
   power and torque twin-arc gauge (tap opens recorded runs), recorded full-pedal runs with a dyno-style graph and
   estimated 0-100 / 80-120 times (`core/drive/Pulls.kt`, saved per VIN in `pulls.json`), share/import runs (car tag, no

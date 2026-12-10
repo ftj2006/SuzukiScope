@@ -91,7 +91,7 @@ fun AppScreen(
         if (id == com.suzukiscope.core.session.PowerTorqueGauge.ID) {
             onGaugesFullScreenChange(false)
             tab = 2
-            diagnosticsPage = DiagnosticsPage.VEHICLE
+            diagnosticsPage = DiagnosticsPage.DRIVES
         } else onOpenFullScreenGraph(id)
     }
     LaunchedEffect(fullScreenGraphFieldId) {
@@ -217,7 +217,8 @@ fun AppScreen(
                     onShareText = onShareText,
                     page = diagnosticsPage,
                     onPageChange = { diagnosticsPage = it },
-                    vehicleTools = {
+                    vehicleTools = { EcuToolsSection(dashboardViewModel) },
+                    drivesPage = {
                         RecordedRunsSection(
                             log = pullLog,
                             vin = vehicleVin,
@@ -227,9 +228,8 @@ fun AppScreen(
                             onRemoveImported = dashboardViewModel::removeImportedPull,
                             onReset = dashboardViewModel::resetPulls,
                         )
-                        EcuToolsSection(dashboardViewModel)
+                        DrivesPage(driveLog.drives.filter { it.vin == vehicleVin }, formatTime)
                     },
-                    drivesPage = { DrivesPage(driveLog.drives.filter { it.vin == vehicleVin }, formatTime) },
                     fuelPage = if (!fuelTracking) null else {
                         {
                             FuelPage(

@@ -14,7 +14,7 @@ object ExportStore {
     fun save(context: Context, files: List<com.suzukiscope.ui.DashboardViewModel.ExportFile>): List<String> =
         files.map { file ->
             val folderName = if (file.name.endsWith(".csv")) "Logs" else "Debug"
-            val folder = "SuzukiScope/${com.suzukiscope.core.session.carFolderName(file.name)}/$folderName/${LocalDate.now()}"
+            val folder = com.suzukiscope.core.session.exportFolder(file.name, LocalDate.now().toString())
             val relativePath = "${Environment.DIRECTORY_DOCUMENTS}/$folder/"
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {

@@ -243,7 +243,7 @@ fun DashboardScreen(
                             bestPowerKw = best?.peakPowerKw,
                             bestTorqueNm = best?.peakTorqueNm,
                             stale = field.id in staleFields,
-                            // Opens the recorded runs (Diagnostics, Vehicle) rather than a history graph.
+                            // Opens the recorded runs (Diagnostics, Drives) rather than a history graph.
                             modifier = Modifier.clickable { onOpenGraph(field.id) },
                         )
                         return@items
