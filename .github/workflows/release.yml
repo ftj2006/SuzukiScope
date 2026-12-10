@@ -2,7 +2,7 @@ name: Release
 
 # Publishes to the Google Play internal track when scripts/release_internal.py pushes a release tag
 # (v<name>-build<code>). The script bumps the version, writes the notes, runs the tests, commits and tags; this builds
-# the signed bundle from that tag and uploads it. Needs the repository secret PLAY_SERVICE_ACCOUNT_JSON (the
+# the signed bundle from that tag and uploads it. Needs the repository secret PLAY_CREDENTIALS (the
 # service-account key file's contents, or the same base64-encoded).
 on:
   push:
@@ -46,9 +46,9 @@ jobs:
 
       - name: Publish to the internal track
         env:
-          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_JSON: ${{ secrets.PLAY_CREDENTIALS }}
         run: |
-          if [ -z "$PLAY_JSON" ]; then echo "The PLAY_SERVICE_ACCOUNT_JSON secret is not set" >&2; exit 1; fi
+          if [ -z "$PLAY_JSON" ]; then echo "The PLAY_CREDENTIALS secret is not set" >&2; exit 1; fi
           creds="$RUNNER_TEMP/play.json"
           # Accepts the key file as is, or base64-encoded (one line; easier to store).
           case "$PLAY_JSON" in
