@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.65-alpha (130)
+- Drives show fuel used and economy, estimated from air flow and calibrated against full tanks
+- Drives flag distance that wasn't recorded
+- Recorded runs graph by rpm or by speed; axis labels no longer cut off
+- Explanations moved into info pop-ups
+
 ## 1.6.64-alpha (129)
 - Older saved files are renamed and sorted into car folders once
 - Runs and drives are rebuilt from older raw logs that were missed before
