@@ -229,9 +229,9 @@ internal fun splitStatusNote(status: String): Pair<String, String?> {
 }
 
 /**
- * Connect / disconnect. Idle it's the plain power button; otherwise it shows the interface in use (Wi-Fi, Bluetooth,
- * test data) inside a ring in the state's colour: amber and spinning while connecting (when it cancels), green when
- * connected, red after an error.
+ * Connect / disconnect. It shows the interface chosen or in use (Wi-Fi, Bluetooth, test data) inside a ring in the
+ * state's colour: grey while idle (so you can see what Connect will use), amber and spinning while connecting (when it
+ * cancels), green when connected, red after an error. The plain power button only when no interface is chosen yet.
  */
 @Composable
 private fun ConnectButton(
@@ -244,7 +244,7 @@ private fun ConnectButton(
     val description = when {
         isBusy -> "Cancel connecting"
         isConnected -> "Disconnect"
-        else -> "Connect"
+        else -> "Connect" + (indicator?.kind?.let { " (" + it.displayName() + ")" } ?: "")
     }
     val kindIcon = when (indicator?.kind) {
         ConnectionKind.BLUETOOTH -> Icons.Filled.Bluetooth
@@ -253,7 +253,7 @@ private fun ConnectButton(
         null -> null
     }
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
-        if (!isBusy && !isConnected && !hasError || kindIcon == null) {
+        if (kindIcon == null) {
             FilledIconButton(onClick = onClick) {
                 androidx.compose.material3.Icon(
                     if (isBusy) Icons.Filled.Close else if (isConnected) Icons.Filled.Stop else Icons.Filled.Power,
@@ -270,7 +270,13 @@ private fun ConnectButton(
                     .then(if (isBusy) Modifier else Modifier.border(2.dp, color, androidx.compose.foundation.shape.CircleShape)),
             ) {
                 // While connecting, the in-between state: a cross to cancel inside the spinning ring.
-                androidx.compose.material3.Icon(if (isBusy) Icons.Filled.Close else kindIcon, contentDescription = description, tint = color)
+                val idle = !isBusy && !isConnected && !hasError
+                androidx.compose.material3.Icon(
+                    if (isBusy) Icons.Filled.Close else kindIcon,
+                    contentDescription = description,
+                    // Idle, only the ring is grey; the icon stays readable.
+                    tint = if (idle) androidx.compose.material3.MaterialTheme.colorScheme.onSurface else color,
+                )
             }
             if (isBusy) CircularProgressIndicator(modifier = Modifier.size(44.dp), color = color, strokeWidth = 2.dp)
         }

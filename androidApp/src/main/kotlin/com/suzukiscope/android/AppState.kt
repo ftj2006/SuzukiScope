@@ -677,6 +677,7 @@ object AppState {
         connectCancelled = false
         connectingTransport = transport
         currentHardwareTransport = transport
+        refreshIndicator()
         try {
             return connectSteps(transport, selectionVersion)
         } finally {
@@ -794,6 +795,8 @@ object AppState {
         dashboardViewModel.useSource(SimulatedLiveDataSource(), startPolling = true)
         _connectionStatus.value = "Simulated data"
         rememberLastConnection("simulated")
+        // Straight away: the status collector refreshes it too, but later, and not at all if the text didn't change.
+        refreshIndicator()
     }
 
     /** Switching the test data option off also stops test data and drops it as the chosen connection. */
@@ -865,6 +868,7 @@ object AppState {
         val config = _wifiConfig.value
         _connectionStatus.value = "Wi-Fi selected: ${config.host}:${config.port}" +
             (config.lockedSsid?.let { " on '$it'" } ?: "")
+        refreshIndicator()
     }
 
     /**
