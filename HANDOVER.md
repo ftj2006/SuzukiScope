@@ -7,7 +7,7 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
-- Unreleased (10 Dec): the one-off rebuild missed phones' older raw logs, saved as `pj-suzukiscope-raw-<stamp>`
+- In 1.6.64 (10 Dec): the one-off rebuild missed phones' older raw logs, saved as `pj-suzukiscope-raw-<stamp>`
   (no car tag) before 1.6.54; Drive's copies had been renamed, so it only showed on the phone. The one-off sort now
   also renames them to today's form with the main car's tag (`modernFileName`, marker `log-sort-v2.txt`), then the
   rebuild runs once more (marker `log-rebuild-v3.txt`). `LegacyLogs.isRawLog` still accepts the prefix in case a
@@ -28,7 +28,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.63-alpha (128)**, internal track, 10 Dec 2026, commit 037baf3, tag `v1.6.63-alpha-build128`:
+- Latest release: **1.6.64-alpha (129)**, internal track, 10 Dec 2026, commit 105b102, tag `v1.6.64-alpha-build129`:
+  renames older `pj-` files and rebuilds runs and drives from them (see the 1.6.64 note above). Not yet checked on a phone.
+- 1.6.63-alpha (128), internal track, 10 Dec 2026, commit 037baf3, tag `v1.6.63-alpha-build128`:
   polling priority per field, Wi-Fi lock, fewer module switches, runs and drives by car tag (the Unreleased 10 Dec
   items below). Not yet checked on a phone or at the car.
 - 1.6.62-alpha (127), internal track, 10 Dec 2026, commit 817be1f, tag `v1.6.62-alpha-build127`:
