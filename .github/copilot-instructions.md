@@ -10,7 +10,8 @@ notes, runs the core and UI tests, and after an explicit confirmation commits th
 tag starts the Release workflow, which checks the tag matches the app version and is on `main`, runs the tests,
 builds the signed bundle and uploads it to the internal track. Follow it with `gh run watch`; if it fails, fix the
 cause and re-run the workflow (`gh run rerun <id>`), since the version is already committed and tagged.
-The workflow needs the repository secret `PLAY_SERVICE_ACCOUNT_JSON` (the service-account key file's contents).
+The workflow needs the repository secret `PLAY_SERVICE_ACCOUNT_JSON` (the service-account key file's contents, or the same base64-encoded:
+`base64 -w0 ~/.keys/SuzukiScope.json | gh secret set PLAY_SERVICE_ACCOUNT_JSON --repo ftj2006/SuzukiScope`).
 
 `--no-push` commits and tags locally only, so nothing is published until both are pushed. `--upload-here` is the
 fallback when Actions is unavailable: it uploads from this machine (credentials in `~/.keys/SuzukiScope.json` or

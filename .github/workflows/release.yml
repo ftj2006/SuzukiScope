@@ -3,7 +3,7 @@ name: Release
 # Publishes to the Google Play internal track when scripts/release_internal.py pushes a release tag
 # (v<name>-build<code>). The script bumps the version, writes the notes, runs the tests, commits and tags; this builds
 # the signed bundle from that tag and uploads it. Needs the repository secret PLAY_SERVICE_ACCOUNT_JSON (the
-# service-account key file's contents).
+# service-account key file's contents, or the same base64-encoded).
 on:
   push:
     tags: ["v*-build*"]
@@ -50,6 +50,10 @@ jobs:
         run: |
           if [ -z "$PLAY_JSON" ]; then echo "The PLAY_SERVICE_ACCOUNT_JSON secret is not set" >&2; exit 1; fi
           creds="$RUNNER_TEMP/play.json"
-          printf '%s' "$PLAY_JSON" > "$creds"
+          # Accepts the key file as is, or base64-encoded (one line; easier to store).
+          case "$PLAY_JSON" in
+            "{"*) printf '%s' "$PLAY_JSON" > "$creds" ;;
+            *) printf '%s' "$PLAY_JSON" | base64 -d > "$creds" ;;
+          esac
           PLAY_SERVICE_ACCOUNT_JSON="$creds" ./gradlew :androidApp:publishReleaseBundle --no-daemon --console=plain
           rm -f "$creds"
