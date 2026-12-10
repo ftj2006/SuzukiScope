@@ -23,7 +23,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.60-alpha (125)**, internal track, 10 Dec 2026, commit 95cdf90, tag `v1.6.60-alpha-build125`:
+- Latest release: **1.6.61-alpha (126)**, internal track, 10 Dec 2026, commit 579044a, tag `v1.6.61-alpha-build126`:
+  the power and torque gauge takes the power gauge's default slot; existing installs swap once (marker
+  `power-torque-gauge-v1.txt`) only if the power gauge was still in place. Not yet checked on a phone.
+- 1.6.60-alpha (125), internal track, 10 Dec 2026, commit 95cdf90, tag `v1.6.60-alpha-build125`:
   power and torque twin-arc gauge (tap opens recorded runs), recorded full-pedal runs with a dyno-style graph and
   estimated 0-100 / 80-120 times (`core/drive/Pulls.kt`, saved per VIN in `pulls.json`), share/import runs (car tag, no
   VIN), estimated torque, power learning on settled boost above ambient + 50 kPa, gearbox fields. Not yet checked on a
