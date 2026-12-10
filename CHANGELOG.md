@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.68-alpha (133)
+- Connect button shows Wi-Fi, Bluetooth or test data and its state; connection details are in the settings menu
+- Warning line only appears when the connection has a problem
+- Vehicle shown as a chip with a car icon; graphs and full screen buttons beside it
+- Record and share back on the top row; divider above the gauges
+
 ## 1.6.67-alpha (132)
 - Tidier dashboard header: one toolbar row, with graphs, share and full screen in a menu
 - Connection status on one line; extra detail behind an info icon
