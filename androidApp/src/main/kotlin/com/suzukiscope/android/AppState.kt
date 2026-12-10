@@ -396,9 +396,10 @@ object AppState {
         if (file.exists()) runCatching { file.readText() }.onSuccess { dashboardViewModel.loadPullLog(it) }
         dashboardViewModel.pullLogSink = { text -> runCatching { file.parentFile?.mkdirs(); file.writeText(text) } }
         // Once after updating: files from older versions into today's car folders, then runs found in old raw logs.
-        val sorted = File(file.parentFile, "log-sort-v1.txt")
-        // v2: drives as well as runs (v1 found runs in raw logs only; anything it added is skipped as already kept).
-        val rebuilt = File(file.parentFile, "log-rebuild-v2.txt")
+        // v2: also renames older "pj-" files to today's names with the main car's tag (v1 only moved them).
+        val sorted = File(file.parentFile, "log-sort-v2.txt")
+        // v3: also older "pj-suzukiscope-raw-" names, which v1 and v2 missed (anything already added is skipped).
+        val rebuilt = File(file.parentFile, "log-rebuild-v3.txt")
         // Only phones that ran a version before 1.6.62 have older files to tidy; a new install just marks it done.
         if (isNewInstall) listOf(sorted, rebuilt).forEach { runCatching { it.writeText("done") } }
         if (sorted.exists() && rebuilt.exists()) return
@@ -407,7 +408,7 @@ object AppState {
             val mainVin = dashboardViewModel.mainVehicleVin()
             if (!sorted.exists()) {
                 val moved = runCatching { LogTidy.sortIntoCarFolders(appCtx, mainVin?.let { com.suzukiscope.core.session.carTag(it) }) }.getOrDefault(0)
-                dashboardViewModel.logConnectionEvent("Sorted $moved older file(s) into car folders")
+                dashboardViewModel.logConnectionEvent("Renamed or sorted $moved older file(s) into car folders")
                 runCatching { sorted.writeText("done") }
             }
             if (!rebuilt.exists()) {

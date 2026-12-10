@@ -7,6 +7,11 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Current state
 
+- Unreleased (10 Dec): the one-off rebuild missed phones' older raw logs, saved as `pj-suzukiscope-raw-<stamp>`
+  (no car tag) before 1.6.54; Drive's copies had been renamed, so it only showed on the phone. The one-off sort now
+  also renames them to today's form with the main car's tag (`modernFileName`, marker `log-sort-v2.txt`), then the
+  rebuild runs once more (marker `log-rebuild-v3.txt`). `LegacyLogs.isRawLog` still accepts the prefix in case a
+  rename is refused.
 - Latest release: **1.6.45-alpha (110)** on the Google Play **internal** track (6 Dec 2026, commit f542421, tag
   `v1.6.45-alpha-build110`): Diagnostics tab (full scan with descriptions, scan history, shareable report,
   per-module clear), power-balance test, Config list rework, graph scales, Material icons, Back/rotation fixes,

@@ -37,4 +37,13 @@ class ExportNamesTest {
         assertEquals("SuzukiScope/117221/Debug/2026-11-08", exportFolder("suzukiscope-connection-log-20261108-110057.txt", "2026-12-08", "117221"))
         assertEquals("SuzukiScope/117221/Logs/2026-12-04", exportFolder("suzukiscope-run-117221-20261204-120844.csv", "2026-12-08", "403051"))
     }
+
+    @Test
+    fun olderNamesGetTodaysFormWithTheMainCarsTag() {
+        assertEquals("suzukiscope-raw-117221-20261205-161200.txt", modernFileName("pj-suzukiscope-raw-20261205-161200.txt", "117221"))
+        assertEquals("suzukiscope-connection-log-117221-20261108-110057.txt", modernFileName("pj-suzukiscope-connection-log-20261108-110057.txt", "117221"))
+        assertEquals("suzukiscope-run-403051-20261121-094638.csv", modernFileName("suzukiscope-run-403051-20261121-094638.csv", "117221"))
+        assertEquals("suzukiscope-raw-20261208-181906.txt", modernFileName("pj-suzukiscope-raw-20261208-181906.txt", null))
+        assertEquals("notes.txt", modernFileName("notes.txt", "117221"))
+    }
 }

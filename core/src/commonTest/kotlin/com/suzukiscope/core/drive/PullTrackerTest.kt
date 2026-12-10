@@ -105,4 +105,12 @@ class PullTrackerTest {
         val pull = Pull(tag, 5_000, emptyList())
         assertEquals(listOf(pull), PullLog().withPull(pull).recentFor(vin))
     }
+
+    @Test
+    fun olderPrefixedRawLogNamesAreRecognised() {
+        assertEquals(true, LegacyLogs.isRawLog("pj-suzukiscope-raw-20261205-161200.txt"))
+        assertEquals(true, LegacyLogs.isRawLog("suzukiscope-raw-117221-20261204-120844.txt"))
+        assertEquals(false, LegacyLogs.isRawLog("pj-suzukiscope-run-20261205-161200.csv"))
+        assertEquals("No VIN", com.suzukiscope.core.session.carFolderName("pj-suzukiscope-raw-20261205-161200.txt"))
+    }
 }

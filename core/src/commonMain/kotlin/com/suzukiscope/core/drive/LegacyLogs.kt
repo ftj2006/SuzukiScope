@@ -12,7 +12,8 @@ object LegacyLogs {
 
     const val SOURCE_RAW = "raw log"
 
-    fun isRawLog(fileName: String) = fileName.startsWith("suzukiscope-raw-")
+    /** A raw-reply log's name; versions before 1.6.54 started names with "pj-" and left out the car tag. */
+    fun isRawLog(fileName: String) = fileName.removePrefix("pj-").startsWith("suzukiscope-raw-")
 
     /** Runs and drives from one raw-reply log (`time_ms module request reply` lines), with power worked out afresh. */
     fun fromRawLog(lines: List<String>, vin: String, gearRatios: List<Double>): Rebuilt {
