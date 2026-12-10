@@ -226,6 +226,52 @@ repeating 34-byte records that look like samples around a stored event (rpm-like
 - Gear ratios, coolant byte 59 (526/528 within 2 °C) and lock-up slip repeat the 7 Dec figures.
 - The app showed P and N correctly, with a brief "P/N" on a few readings, mostly while the lever was moving.
 
+## Automatic car, 8 and 9 Dec drives and second gearbox snapshot (2026-12-10)
+
+Two drives (21 min on 8 Dec, 12 min on 9 Dec; about 15 km, 2,000 `7E1 21 05` replies) and a gearbox snapshot taken 9 Dec.
+
+**Solenoid currents (`7E1 21 05`, catalogue offsets) by gear (byte 84), medians in mA.** The same in both drives.
+
+| Gear | Line P | A | B | C | D | TCC |
+|---|---|---|---|---|---|---|
+| P / R / N | 922 | 100 | 100 | 100 | 343 (R and N 416) | 100 |
+| 1 | 990 | 420 | 100 | 100 | 343 | 100 |
+| 2 | 990 | 435 | 100 | 457 | 283 | 453 |
+| 3 | 984 | 435 | 100 | 100 | 419 | 471 |
+| 4 | 991 | 433 | 720 | 100 | 281 | 475 |
+| 5 | 992 | 303 | 720 | 100 | 419 | 473 |
+| 6 | 966 | 304 | 718 | 455 | 190-283 | 473 |
+
+Line pressure drops to about 740 mA while shifting (gear byte 0). The monitor currents (bytes 34-45) match the control
+currents to within a few mA. Byte 33 (oil pump duty) is 255 (127.5 %) throughout. The TCC current is about 450-475 mA in
+gears 2-6 and 100 mA in P, R, N and 1st, so it shows when the converter is commanded to lock.
+
+**Unmapped bytes:**
+
+| TCM byte | Reading | Status |
+|---|---|---|
+| 7 | Battery voltage, about raw x 0.257 V. Tracks engine bytes 99-100 (r = 0.99) but reads 0.3 V lower | **(estimated)** scale |
+| 69 | Follows the output shaft (bytes 4-5) and speed byte 106 (r = 0.996) | Likely vehicle speed again |
+| 54 | Low (11-20) at idle and closed throttle, large when the pedal is down; follows engine byte 62 (r = 0.97) | **Unknown** |
+| 96 | 119 until warm, then 120 | **Unknown** |
+
+**Second gearbox snapshot** (about 65 minutes of engine running after the first, 27 km of it recorded):
+tables `30`-`32` are byte for byte unchanged, so they are stored data, not live values; `80` and the `1A` identifiers are unchanged.
+Tables `60` and `61` changed: every 24-bit counter rose by 58,000-70,000 (a few by 5,000-15,000 or 130,000, one by 455,000), which at
+about 16 ticks a second fits the running time, and the 16-bit counters rose, some wrapping. **Unconfirmed**: units and
+meaning of each counter. `7F` bytes 2-5 fell 1.4 % and 9 % between the snapshots.
+
+**Learned power reference:** air flow, boost and timing cells exist only up to 4,500 rpm, 1-3 samples each, at 83-84 kPa
+ambient. Full-pedal logs reach 5,865 rpm and about 103-104 g/s at 5,500-5,700 rpm. Learning needs MAP of 180 kPa or more
+(`MIN_BOOST_KPA`) and this car's boost tapers below that at altitude above about 5,000 rpm, so the threshold is probably what
+stops the top end being learned. Both cars run at the same altitude; this one is simply tuned for less boost. Changed
+2026-12-10: learning no longer needs a fixed pressure. It needs boost settled (three replies rising under 8 kPa) and at
+least 50 kPa above ambient (`MIN_BOOST_ABOVE_BARO_KPA`), so each tune is learned at its own boost.
+
+**Mapped as fields (all off by default; Configure → search "gearbox"):** `at.gear` (byte 84), `at.coolant_temp` (59),
+`at.engine_rpm` (50-51), `at.battery_voltage` (7, estimated scale), `at.vehicle_speed` (106, Unconfirmed). Catalogue
+paddle up/down, start lock and reverse lamp bits are now marked verified; the TCC current field is searchable as lock-up.
+
 ## Not found yet
 
 - A latched "ESP off" state: not in ABS 42.3. The user's brake-switch-fault method is separate from the momentary switch input; the persistent fault/state is not identified in these logs.

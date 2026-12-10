@@ -11,8 +11,6 @@ class PowerReferenceStore {
     @Serializable
     data class ExportedVehicle(
         val vehicleId: String,
-        /** Model/engine part of the VIN; the serial is left out. */
-        val vinPrefix: String,
         val reference: PowerLimitDetector.Snapshot,
         val comparisonReferenceName: String? = null,
         val comparisonReference: PowerLimitDetector.Snapshot? = null,
@@ -25,7 +23,8 @@ class PowerReferenceStore {
         val airflowCell: String = "gear/rpm in ${PowerLimitDetector.AIRFLOW_RPM_BIN} rpm steps; also used for boost",
         val timingCell: String = "gear/rpm in ${PowerLimitDetector.TIMING_RPM_BIN} rpm steps/MAP in ${PowerLimitDetector.TIMING_MAP_BIN} kPa steps",
         val airflowCorrection: String = "g/s x sqrt((charge-air temp C + 273.15) / 298.15); no baro or humidity correction",
-        val learningRule: String = "full pedal, actual and target throttle >= 95%, MAP >= ${PowerLimitDetector.MIN_BOOST_KPA.toInt()} kPa, no fuel cut; " +
+        val learningRule: String = "full pedal, actual and target throttle >= 95%, MAP >= ambient + ${PowerLimitDetector.MIN_BOOST_ABOVE_BARO_KPA.toInt()} kPa and settled " +
+            "(${PowerLimitDetector.MIN_SETTLED_SAMPLES} replies rising < ${PowerLimitDetector.SPOOL_RISE_KPA.toInt()} kPa), no fuel cut; " +
             "reference = 3rd-best of >= ${PowerLimitDetector.MIN_REFERENCE_SAMPLES} samples",
         val reduction: String = "100 x (1 - airflow/reference x (1 - ${PowerLimitDetector.SPARK_LOSS_PER_DEG2} x timing deficit^2)); " +
             "long-term = median of up to ${PowerLimitDetector.LONG_TERM_SAMPLES} settled full-pedal readings, at most one per second",
@@ -66,18 +65,14 @@ class PowerReferenceStore {
         saved.vehicles.forEach { (vin, snapshot) -> detectors[vin] = createDetector(vin, snapshot) }
     }
 
-    fun exportJson(nowMs: Long): String = json.encodeToString(
-        Export.serializer(),
-        Export(
-            exportedAtMs = nowMs,
-            vehicles = detectors.map { (vin, detector) ->
-                ExportedVehicle(
-                    anonymousId(vin), vin.take(11), detector.snapshot(), detector.referenceName,
-                    BoosterPowerReference.snapshot.takeIf { detector.referenceName == BoosterPowerReference.NAME },
-                )
-            },
-        ),
-    )
+    /** One export per stored car, keyed by VIN, so that each file can be saved in that car's folder. */
+    fun exportJsonByVin(nowMs: Long): Map<String, String> = detectors.mapValues { (vin, detector) ->
+        val vehicle = ExportedVehicle(
+            anonymousId(vin), detector.snapshot(), detector.referenceName,
+            BoosterPowerReference.snapshot.takeIf { detector.referenceName == BoosterPowerReference.NAME },
+        )
+        json.encodeToString(Export.serializer(), Export(exportedAtMs = nowMs, vehicles = listOf(vehicle)))
+    }
 
     companion object {
         const val FORMAT = "suzukiscope-power-reference-v1"

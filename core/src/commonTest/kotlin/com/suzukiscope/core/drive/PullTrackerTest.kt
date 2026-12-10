@@ -1,0 +1,74 @@
+package com.suzukiscope.core.drive
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PullTrackerTest {
+    private val vin = "JSAAZC33S00000001"
+
+    private fun sample(t: Long, kmh: Double, rpm: Double, pedal: Double = 100.0, gear: Int? = 2, kw: Double? = 80.0, cut: Boolean = false) =
+        PullSample(t, rpm, kmh, gear, pedal, cut, kw, 1.0, 30.0, 10.0)
+
+    @Test
+    fun standingStartTimesZeroTo100AndCarriesOnThroughAGearChange() {
+        val tracker = PullTracker()
+        // Pedal down at 0.2 s, moving from 0.4 s at 10 km/h per 200 ms reply: 0.5 km/h at 0.41 s, 100 km/h at 2.4 s.
+        tracker.observe(vin, sample(0, 0.0, 900.0, pedal = 0.0))
+        var finished: Pull? = null
+        for (i in 1..20) {
+            val t = i * 200L
+            val kmh = ((i - 2) * 10.0).coerceAtLeast(0.0)
+            // The driver lifts for the 2-3 change between 90 and 110 km/h.
+            val pedal = if (kmh in 95.0..105.0) 0.0 else 100.0
+            finished = tracker.observe(vin, sample(t, kmh, 2000.0 + i * 200, pedal = pedal, gear = if (kmh < 100) 2 else 3)) ?: finished
+        }
+        assertNull(finished)
+        assertNull(tracker.observe(vin, sample(4_200, 180.0, 6000.0, pedal = 0.0)))
+        val pull = assertNotNull(tracker.observe(vin, sample(5_800, 175.0, 5800.0, pedal = 0.0)))
+        assertTrue(pull.standingStart)
+        assertEquals(1_990L, pull.zeroTo100Ms)
+        assertEquals(listOf(2, 3), pull.gears)
+        assertNotNull(pull.eightyTo120Ms)
+        assertEquals(pull, tracker.log.bestZeroTo100For(vin))
+    }
+
+    @Test
+    fun aShortStabIsNotAPull() {
+        val tracker = PullTracker()
+        tracker.observe(vin, sample(0, 60.0, 2500.0))
+        tracker.observe(vin, sample(500, 62.0, 2600.0))
+        assertNull(tracker.observe(vin, sample(3_000, 62.0, 2600.0, pedal = 0.0)))
+        assertTrue(tracker.log.recent.isEmpty())
+    }
+
+    @Test
+    fun rollingPullKeepsTheBestByPeakPower() {
+        val tracker = PullTracker()
+        fun pull(start: Long, kw: Double) {
+            for (i in 0..15) tracker.observe(vin, sample(start + i * 200L, 60.0 + i, 2500.0 + i * 150, kw = kw))
+            tracker.observe(vin, sample(start + 5_000, 80.0, 3000.0, pedal = 0.0))
+        }
+        pull(0, 100.0)
+        pull(20_000, 90.0)
+        assertEquals(2, tracker.log.recentFor(vin).size)
+        assertEquals(100.0, tracker.log.bestFor(vin)!!.peakPowerKw)
+        assertNull(tracker.log.bestZeroTo100For(vin))
+        assertEquals(tracker.log, PullLog.fromJson(tracker.log.toJson()))
+    }
+
+    @Test
+    fun sharedRunLeavesOutTheVinAndImportsOnce() {
+        val pull = Pull(vin, 1_000, listOf(PullPoint(0, 3000.0, 60.0, 2, 80.0, 255.0, 1.0, 30.0, 10.0)))
+        val text = PullExport.of(pull, "Paul", "MANUAL").toJson()
+        assertTrue(vin !in text && "000001" in text)
+        val imported = assertNotNull(PullExport.fromJson(text)).toImported()
+        assertEquals("Paul", imported.label)
+        val log = PullLog().withImported(imported).withImported(imported)
+        assertEquals(1, log.imported.size)
+        assertTrue(log.withoutImported(imported).imported.isEmpty())
+        assertNull(PullExport.fromJson("{}"))
+    }
+}

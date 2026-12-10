@@ -75,6 +75,8 @@ fun DashboardScreen(
     val isLogging by viewModel.isLogging.collectAsState()
     val timestampedHistory by viewModel.timestampedHistory.collectAsState()
     val gMeterEnvelope by viewModel.gMeterEnvelope.collectAsState()
+    val pullLog by viewModel.pullLog.collectAsState()
+    val vehicleVin by viewModel.vehicleVin.collectAsState()
     var showGraphs by rememberSaveable { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
     if (showRecordings && recordings != null) RecordingsDialog(recordings) { showRecordings = false }
@@ -225,6 +227,24 @@ fun DashboardScreen(
                             envelope = gMeterEnvelope,
                             stale = com.suzukiscope.core.gforce.GForceFieldIds.LATERAL in staleFields,
                             modifier = Modifier.clickable { onOpenGraph(com.suzukiscope.core.gforce.GForceFieldIds.LATERAL) },
+                        )
+                        return@items
+                    }
+                    if (field.id == com.suzukiscope.core.session.PowerTorqueGauge.ID) {
+                        val torqueId = com.suzukiscope.core.session.PowerTorqueGauge.TORQUE_ID
+                        val best = vehicleVin?.let { pullLog.bestFor(it) }
+                        PowerTorqueGauge(
+                            powerKw = values[field.id],
+                            torqueNm = values[torqueId],
+                            powerMax = field.gaugeMax,
+                            torqueMax = viewModel.registry.get(torqueId)?.gaugeMax ?: 350.0,
+                            powerPeak = peaks[field.id],
+                            torquePeak = peaks[torqueId],
+                            bestPowerKw = best?.peakPowerKw,
+                            bestTorqueNm = best?.peakTorqueNm,
+                            stale = field.id in staleFields,
+                            // Opens the recorded runs (Diagnostics, Vehicle) rather than a history graph.
+                            modifier = Modifier.clickable { onOpenGraph(field.id) },
                         )
                         return@items
                     }

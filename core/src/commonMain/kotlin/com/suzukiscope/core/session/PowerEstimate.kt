@@ -22,9 +22,24 @@ class PowerEstimate {
         return if (recent.size < SAMPLES) null else recent.sorted()[SAMPLES / 2]
     }
 
-    private companion object {
-        const val KW_PER_GRAM_PER_SECOND = 1.05
-        const val SAMPLES = 3
-        const val GAP_MS = 3_000L
+    companion object {
+        /**
+         * Torque in Nm from estimated power, so manual and automatic cars are compared on the same basis (an automatic's
+         * gearbox also receives the engine's own torque figure, which a tune may alter). Null below [MIN_TORQUE_RPM].
+         */
+        fun torqueNm(powerKw: Double?, rpm: Double): Double? =
+            powerKw?.takeIf { rpm >= MIN_TORQUE_RPM }?.let { it * 60_000 / (2 * kotlin.math.PI * rpm) }
+
+        const val MIN_TORQUE_RPM = 1_000.0
+        private const val KW_PER_GRAM_PER_SECOND = 1.05
+        private const val SAMPLES = 3
+        private const val GAP_MS = 3_000L
     }
+}
+
+/** The twin-arc power and torque gauge, which opens the recorded runs when tapped. */
+object PowerTorqueGauge {
+    const val ID = "engine.power_torque"
+    /** Its torque half is read and peaked under the plain torque field's id. */
+    const val TORQUE_ID = "engine.torque_estimate"
 }

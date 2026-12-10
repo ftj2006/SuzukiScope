@@ -105,6 +105,10 @@ enum class DerivedMetric {
     KNOCK_EVENTS,
     /** Engine power worked out from air flow, see [com.suzukiscope.core.session.PowerEstimate]. */
     POWER_ESTIMATE,
+    /** Engine torque from the same air-flow power figure and RPM, see [com.suzukiscope.core.session.PowerEstimate.torqueNm]. */
+    TORQUE_ESTIMATE,
+    /** The twin-arc gauge: its value is estimated kW; it also feeds [com.suzukiscope.core.session.PowerTorqueGauge.TORQUE_ID]. */
+    POWER_AND_TORQUE,
 }
 
 /** How to build the KWP2000/UDS request for this field. */

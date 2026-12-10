@@ -29,4 +29,12 @@ class PowerEstimateTest {
         repeat(3) { kw(it * 200L, 100.0) }
         assertNull(kw(60_000, 100.0))
     }
+
+    @Test
+    fun torqueComesFromThePowerFigureAndRpm() {
+        // 127 kW at 5,105 rpm is about 238 Nm.
+        assertEquals(237.6, PowerEstimate.torqueNm(127.0, 5105.0)!!, 0.1)
+        assertEquals(null, PowerEstimate.torqueNm(10.0, 800.0))
+        assertEquals(null, PowerEstimate.torqueNm(null, 3000.0))
+    }
 }

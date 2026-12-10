@@ -2541,7 +2541,12 @@
     },
     "enabled": false,
     "sourceClass": "com.malykh.szviewer.common.sdlmod.data.local.at.AT_CAN_05_Local$",
-    "verified": true
+    "verified": true,
+    "searchTerms": [
+      "lock-up",
+      "lockup",
+      "torque converter"
+    ]
   },
   {
     "id": "at.can.05.electro_magnetic_oil_pump_solenoid_duty_p31",
@@ -17449,7 +17454,7 @@
     "gaugeMax": 1.0,
     "enabled": false,
     "sourceClass": "szviewer:wf7",
-    "verified": false
+    "verified": true
   },
   {
     "id": "at.can.05.paddle_down_switch_p114b5",
@@ -17477,7 +17482,7 @@
     "gaugeMax": 1.0,
     "enabled": false,
     "sourceClass": "szviewer:wf7",
-    "verified": false
+    "verified": true
   },
   {
     "id": "at.can.05.paddle_up_switch_monitor_p116b4",
@@ -17701,7 +17706,7 @@
     "gaugeMax": 1.0,
     "enabled": false,
     "sourceClass": "szviewer:wf7",
-    "verified": false
+    "verified": true
   },
   {
     "id": "at.can.05.reverse_lamp_output_p125b5",
@@ -17729,7 +17734,7 @@
     "gaugeMax": 1.0,
     "enabled": false,
     "sourceClass": "szviewer:wf7",
-    "verified": false
+    "verified": true
   },
   {
     "id": "abs.can.00.battery_voltage_p12",

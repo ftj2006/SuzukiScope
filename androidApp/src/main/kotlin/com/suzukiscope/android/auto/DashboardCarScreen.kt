@@ -81,7 +81,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         carContext.onBackPressedDispatcher.addCallback(this, graphBackCallback)
         // Car head unit resolution/density varies a lot and isn't knowable from a photo of the
         // screen, so log it once per connection to size the grid layout from real numbers instead
-        // of guessing — see Documents/SuzukiScope/Debug/android-auto-crash.log on the phone.
+        // of guessing — see android-auto-crash.log (AutoCrashLog) on the phone.
         val metrics = carContext.resources.displayMetrics
         com.suzukiscope.android.AutoCrashLog.append(
             "Android Auto screen: ${metrics.widthPixels}x${metrics.heightPixels}px, " +
@@ -235,6 +235,15 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         )
                     } else if (graphFieldId == field.id) {
                         GaugeHistoryIcon.render(field.label, timestampedHistory[field.id].orEmpty(), field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
+                    } else if (field.id == com.suzukiscope.core.session.PowerTorqueGauge.ID) {
+                        val torqueId = com.suzukiscope.core.session.PowerTorqueGauge.TORQUE_ID
+                        val best = AppState.dashboardViewModel.vehicleVin.value?.let { AppState.dashboardViewModel.pullLog.value.bestFor(it) }
+                        PowerTorqueIcon.render(
+                            values[field.id], values[torqueId], field.gaugeMax,
+                            AppState.dashboardViewModel.registry.get(torqueId)?.gaugeMax ?: 350.0,
+                            peaks[field.id], peaks[torqueId], best?.peakPowerKw, best?.peakTorqueNm,
+                            field.id in staleFields,
+                        )
                     } else if (field.isGForceMeter) {
                         GMeterIcon.render(
                             values[field.id],

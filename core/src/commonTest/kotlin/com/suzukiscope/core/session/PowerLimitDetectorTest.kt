@@ -15,7 +15,11 @@ class PowerLimitDetectorTest {
             fuelCut = false, chargeAirTempC = chargeAirC, baroKpa = 84.0,
         )
 
-    private fun PowerLimitDetector.feed(values: List<Double>) = values.forEach { observe(pull(it), learn = true) }
+    /** Learns [values] as one settled pull: the first replies only let boost settle, as on the road. */
+    private fun PowerLimitDetector.feed(values: List<Double>) {
+        repeat(PowerLimitDetector.MIN_SETTLED_SAMPLES - 1) { observe(pull(values.first()), learn = false) }
+        values.forEach { observe(pull(it), learn = true) }
+    }
 
     @Test
     fun referenceIsTheThirdBestSoOneGlitchCannotSetIt() {
@@ -59,7 +63,7 @@ class PowerLimitDetectorTest {
     }
 
     @Test
-    fun storeKeepsVehiclesApartAndExportsWithoutTheVinSerial() {
+    fun storeKeepsVehiclesApartAndExportsWithoutAnyOfTheVin() {
         val store = PowerReferenceStore()
         store.detectorFor("JSAAZC33S00117221").feed(List(8) { 110.0 })
         store.detectorFor("JSAAZC33S00403051").feed(List(8) { 90.0 })
@@ -70,9 +74,12 @@ class PowerLimitDetectorTest {
         assertEquals(BoosterPowerReference.NAME, restored.detectorFor("JSAAZC33S00117221").referenceName)
         assertNull(restored.detectorFor("JSAAZC33S00403051").referenceName)
 
-        val export = store.exportJson(0)
-        assertTrue("117221" !in export && "403051" !in export)
-        assertTrue("JSAAZC33S00" in export)
+        val exports = store.exportJsonByVin(0)
+        assertEquals(setOf("JSAAZC33S00117221", "JSAAZC33S00403051"), exports.keys)
+        exports.values.forEach { export ->
+            assertTrue("117221" !in export && "403051" !in export)
+            assertTrue("JSAAZC33S00" !in export)
+        }
         assertNotEquals(PowerReferenceStore.anonymousId("JSAAZC33S00117221"), PowerReferenceStore.anonymousId("JSAAZC33S00403051"))
     }
 
@@ -83,6 +90,18 @@ class PowerLimitDetectorTest {
         // 90% airflow and 4 degrees below best timing: 1 - 0.9 * (1 - 0.0025 * 16) = 13.6%.
         assertEquals(13.6, detector.observe(pull(90.0, advance = 1.0), learn = false)!!.reductionPercent!!, 0.05)
         assertEquals(13.6, detector.observe(pull(40.0, pedal = 50.0, target = 50.0).copy(timestampMs = 1000), learn = false)!!.reductionPercent!!, 0.05)
+    }
+
+    @Test
+    fun lowerBoostTuneIsLearnedButSpoolUpIsNot() {
+        // A tune holding 172 kPa (88 above ambient), as the lower-boost automatic does above 5,000 rpm.
+        val detector = PowerLimitDetector()
+        repeat(10) { detector.observe(pull(100.0).copy(manifoldKpa = 172.0, timestampMs = it * 500L), learn = true) }
+        assertEquals(10 - (PowerLimitDetector.MIN_SETTLED_SAMPLES - 1), detector.snapshot().airflowCells.values.single().sampleCount)
+        // Boost still climbing 20 kPa a reply never settles, so nothing is learned.
+        val spool = PowerLimitDetector()
+        repeat(6) { spool.observe(pull(100.0).copy(manifoldKpa = 140.0 + it * 20, timestampMs = it * 500L), learn = true) }
+        assertTrue(spool.snapshot().airflowCells.isEmpty())
     }
 
     @Test

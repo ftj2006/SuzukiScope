@@ -382,6 +382,12 @@ object AppState {
         }
     }
 
+    /** Each car's recent and best pulls. */
+    fun initPullLog(file: File) {
+        if (file.exists()) runCatching { file.readText() }.onSuccess { dashboardViewModel.loadPullLog(it) }
+        dashboardViewModel.pullLogSink = { text -> runCatching { file.parentFile?.mkdirs(); file.writeText(text) } }
+    }
+
     /** Past drives and last-seen values; also ends a drive when the adapter has gone quiet. */
     fun initDriveLog(file: File) {
         if (file.exists()) runCatching { file.readText() }.onSuccess { dashboardViewModel.loadDriveLog(it) }

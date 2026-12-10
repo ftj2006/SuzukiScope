@@ -354,9 +354,12 @@ class DashboardViewModel(
             _fieldProbeStatus.value = "No power reference learned yet"
             return
         }
-        val name = "suzukiscope-power-reference-${newSessionId()}.json"
-        exportSink(listOf(ExportFile(name, powerReferences.exportJson(currentTimeMillis()))))
-        _fieldProbeStatus.value = "Saved $name in Documents/SuzukiScope (VIN serials left out)"
+        val id = newSessionId()
+        val files = powerReferences.exportJsonByVin(currentTimeMillis()).map { (vin, contents) ->
+            ExportFile(carFileName("suzukiscope-power-reference", vin, id, ".json"), contents)
+        }
+        exportSink(files)
+        _fieldProbeStatus.value = "Saved ${files.joinToString { it.name }} in Documents/SuzukiScope"
     }
 
     private fun updatePowerReferenceStatus() {
@@ -405,6 +408,77 @@ class DashboardViewModel(
         if (hadDrive && driveTracker.log.current == null) publishDrives(finished, save = true)
     }
 
+    private var pullTracker = com.suzukiscope.core.drive.PullTracker()
+    private val _pullLog = MutableStateFlow(com.suzukiscope.core.drive.PullLog())
+    /** Each car's recent and best full-pedal pulls, with 0-100 and 80-120 km/h times. */
+    val pullLog: StateFlow<com.suzukiscope.core.drive.PullLog> = _pullLog.asStateFlow()
+    var pullLogSink: ((String) -> Unit)? = null
+
+    fun loadPullLog(text: String) {
+        runCatching { com.suzukiscope.core.drive.PullLog.fromJson(text) }.onSuccess {
+            pullTracker = com.suzukiscope.core.drive.PullTracker(it)
+            _pullLog.value = it
+        }
+    }
+
+    /** Forgets this car's pulls and best times. */
+    @kotlin.jvm.Synchronized
+    fun resetPulls() {
+        val vin = currentVin ?: return
+        pullTracker = com.suzukiscope.core.drive.PullTracker(pullTracker.log.reset(vin))
+        _pullLog.value = pullTracker.log
+        pullLogSink?.invoke(pullTracker.log.toJson())
+    }
+
+    /** A run as a shareable file: (file name, contents). The full VIN is left out. */
+    fun pullFile(pull: com.suzukiscope.core.drive.Pull): Pair<String, String> {
+        val export = com.suzukiscope.core.drive.PullExport.of(
+            pull, vehicleFriendlyName.value.takeIf { pull.vin == currentVin }, _transmission.value?.name,
+        )
+        return carFileName("suzukiscope-pull", pull.vin, newSessionId(), ".json") to export.toJson()
+    }
+
+    /** Adds a run shared from another phone; returns what to tell the user. */
+    @kotlin.jvm.Synchronized
+    fun importPull(text: String): String {
+        val export = com.suzukiscope.core.drive.PullExport.fromJson(text) ?: return "That file isn't a SuzukiScope run"
+        val pull = export.toImported()
+        pullTracker = com.suzukiscope.core.drive.PullTracker(pullTracker.log.withImported(pull))
+        _pullLog.value = pullTracker.log
+        pullLogSink?.invoke(pullTracker.log.toJson())
+        return "Imported a run from ${pull.label}"
+    }
+
+    @kotlin.jvm.Synchronized
+    fun removeImportedPull(pull: com.suzukiscope.core.drive.Pull) {
+        pullTracker = com.suzukiscope.core.drive.PullTracker(pullTracker.log.withoutImported(pull))
+        _pullLog.value = pullTracker.log
+        pullLogSink?.invoke(pullTracker.log.toJson())
+    }
+
+    private fun trackPull(vin: String, timeMs: Long, reply: ByteArray, rpm: Double, kmh: Double, powerKw: Double?) {
+        fun u(at: Int) = reply[at].toInt() and 0xFF
+        val ratios = registry.get("engine.gear")?.decode?.let {
+            com.suzukiscope.core.field.FieldCodec.gearRatios(it, _transmission.value ?: com.suzukiscope.core.field.Transmission.MANUAL)
+        }.orEmpty()
+        val sample = com.suzukiscope.core.drive.PullSample(
+            timeMs = timeMs,
+            rpm = rpm,
+            speedKmh = kmh,
+            gear = (u(108).takeIf { it in 1..6 } ?: com.suzukiscope.core.field.FieldCodec.gear(rpm, kmh, ratios)).takeIf { it in 1..6 },
+            pedalPercent = u(65) / 2.55,
+            fuelCut = u(138) and 1 == 1,
+            powerKw = powerKw,
+            boostBar = (u(43) - u(46)) * 0.01,
+            intakeC = u(147) - 40.0,
+            advanceDegrees = u(29) * 0.5 - 64,
+        )
+        if (pullTracker.observe(vin, sample) != null) {
+            _pullLog.value = pullTracker.log
+            pullLogSink?.invoke(pullTracker.log.toJson())
+        }
+    }
+
     private fun publishDrives(finished: com.suzukiscope.core.drive.Drive?, save: Boolean) {
         _driveLog.value = driveTracker.log
         if (save) driveLogSink?.invoke(driveTracker.log.toJson())
@@ -415,18 +489,20 @@ class DashboardViewModel(
     private fun trackDrive(timeMs: Long, reply: ByteArray, fuelLitres: Double?) {
         val vin = currentVin ?: return
         fun u(at: Int) = reply[at].toInt() and 0xFF
+        val powerKw = drivePower.observe(timeMs, ((u(40) shl 8) or u(41)) * 0.01, u(138) and 1 == 1)
         val sample = com.suzukiscope.core.drive.DriveSample(
             timeMs = timeMs,
             rpm = ((u(37) shl 8) or u(38)) * 0.25,
             speedKmh = u(42).toDouble(),
             boostBar = (u(43) - u(46)) * 0.01,
-            powerKw = drivePower.observe(timeMs, ((u(40) shl 8) or u(41)) * 0.01, u(138) and 1 == 1),
+            powerKw = powerKw,
             waterC = u(44) - 40.0,
             oilC = u(10) - 40.0,
             batteryVolts = ((u(99) shl 8) or u(100)) * 0.001,
             longTrimPercent = u(20) * 0.78125 - 100,
             fuelLitres = fuelLitres,
         )
+        trackPull(vin, timeMs, reply, sample.rpm, sample.speedKmh, powerKw)
         val finished = driveTracker.observe(vin, sample)
         // Saving rewrites the whole file, so a drive in progress is only saved now and then.
         val save = finished != null || timeMs - driveSavedAtMs >= DRIVE_SAVE_EVERY_MS
@@ -497,6 +573,15 @@ class DashboardViewModel(
                 com.suzukiscope.core.field.DerivedMetric.FUEL_LITRES -> fuelLitres
                 com.suzukiscope.core.field.DerivedMetric.KNOCK_EVENTS -> knockEvents.toDouble()
                 com.suzukiscope.core.field.DerivedMetric.POWER_ESTIMATE -> powerKw
+                com.suzukiscope.core.field.DerivedMetric.TORQUE_ESTIMATE -> com.suzukiscope.core.session.PowerEstimate.torqueNm(powerKw, sample.rpm)
+                com.suzukiscope.core.field.DerivedMetric.POWER_AND_TORQUE -> powerKw?.also { kw ->
+                    // The torque half, unless the plain torque field is on and already read this reply.
+                    if (derived.none { it.derivedMetric == com.suzukiscope.core.field.DerivedMetric.TORQUE_ESTIMATE }) {
+                        com.suzukiscope.core.session.PowerEstimate.torqueNm(kw, sample.rpm)?.let {
+                            handleReading(Reading(com.suzukiscope.core.session.PowerTorqueGauge.TORQUE_ID, timeMs, it))
+                        }
+                    }
+                }
                 com.suzukiscope.core.field.DerivedMetric.LONGITUDINAL_G, null -> null
             }
             if (value == null) {

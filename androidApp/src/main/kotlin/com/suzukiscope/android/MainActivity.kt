@@ -80,6 +80,17 @@ class MainActivity : ComponentActivity() {
     private var pendingUpdateInfo: AppUpdateInfo? = null
     private var updateCheckInProgress = false
 
+    /** Hands the text of a picked file (an imported run) to whoever asked. */
+    private var onFilePicked: ((String) -> Unit)? = null
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val handler = onFilePicked
+        onFilePicked = null
+        if (uri == null || handler == null) return@registerForActivityResult
+        runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()
+            ?.let(handler)
+            ?: android.widget.Toast.makeText(this, "Couldn't read that file", android.widget.Toast.LENGTH_LONG).show()
+    }
+
     private val appUpdateFlow = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
@@ -206,6 +217,23 @@ class MainActivity : ComponentActivity() {
                             }
                             startActivity(Intent.createChooser(send, "Share fuel list"))
                         },
+                        onShareJson = { name, contents ->
+                            val file = java.io.File(java.io.File(cacheDir, "shared").apply { mkdirs() }, name)
+                            file.writeText(contents)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(send, "Share run"))
+                        },
+                        onPickFile = { handler ->
+                            onFilePicked = handler
+                            // Messaging apps often label JSON as text or a generic file, so any file can be picked.
+                            pickFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                        },
+                        onToast = { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() },
                         onShareText = { text ->
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"

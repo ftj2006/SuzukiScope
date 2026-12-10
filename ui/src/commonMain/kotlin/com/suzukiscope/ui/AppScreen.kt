@@ -60,6 +60,12 @@ fun AppScreen(
     onShareText: ((String) -> Unit)? = null,
     /** Shares a CSV file (the fuel list) as (name, contents). */
     onShareCsv: ((String, String) -> Unit)? = null,
+    /** Shares a recorded run as (name, contents), a JSON file. */
+    onShareJson: ((String, String) -> Unit)? = null,
+    /** Lets the user pick a file and hands back its text; null hides importing. */
+    onPickFile: (((String) -> Unit) -> Unit)? = null,
+    /** A short message for the user, e.g. after importing. */
+    onToast: (String) -> Unit = {},
 ) {
     val vehicleVin by dashboardViewModel.vehicleVin.collectAsState()
     // Saveable, so rotating the phone (which recreates the activity) keeps the open tab.
@@ -72,6 +78,7 @@ fun AppScreen(
     val fuelRefills by dashboardViewModel.fuelRefills.collectAsState()
     var diagnosticsPage by rememberSaveable { mutableStateOf(DiagnosticsPage.FAULTS) }
     val driveLog by dashboardViewModel.driveLog.collectAsState()
+    val pullLog by dashboardViewModel.pullLog.collectAsState()
     val friendlyName by dashboardViewModel.vehicleFriendlyName.collectAsState()
     val scans by dtcViewModel.scanHistory.collectAsState()
     val liveValues by dashboardViewModel.values.collectAsState()
@@ -79,6 +86,14 @@ fun AppScreen(
     val rpm = liveValues["engine.rpm"]
     val engineRunning = rpm != null && rpm > 0.0
     val graphField = fullScreenGraphFieldId?.let(dashboardViewModel.registry::get)
+    // The power and torque gauge opens the recorded runs instead of a history graph.
+    val openGraph: (String) -> Unit = { id ->
+        if (id == com.suzukiscope.core.session.PowerTorqueGauge.ID) {
+            onGaugesFullScreenChange(false)
+            tab = 2
+            diagnosticsPage = DiagnosticsPage.VEHICLE
+        } else onOpenFullScreenGraph(id)
+    }
     LaunchedEffect(fullScreenGraphFieldId) {
         onLandscapeGraphChange(fullScreenGraphFieldId != null)
     }
@@ -115,7 +130,7 @@ fun AppScreen(
             DashboardScreen(
                 dashboardViewModel,
                 recordings,
-                onOpenGraph = onOpenFullScreenGraph,
+                onOpenGraph = openGraph,
                 fullScreen = true,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -166,7 +181,7 @@ fun AppScreen(
                 0 -> DashboardScreen(
                     dashboardViewModel,
                     recordings,
-                    onOpenGraph = onOpenFullScreenGraph,
+                    onOpenGraph = openGraph,
                     connectionBar = connectionBar,
                     vehicleExtras = vehicleExtras(
                         seen = vehicleVin?.let { driveLog.lastSeenFor(it) },
@@ -202,7 +217,18 @@ fun AppScreen(
                     onShareText = onShareText,
                     page = diagnosticsPage,
                     onPageChange = { diagnosticsPage = it },
-                    vehicleTools = { EcuToolsSection(dashboardViewModel) },
+                    vehicleTools = {
+                        RecordedRunsSection(
+                            log = pullLog,
+                            vin = vehicleVin,
+                            formatTime = formatTime,
+                            onShare = onShareJson?.let { share -> { pull -> dashboardViewModel.pullFile(pull).let { (name, text) -> share(name, text) } } },
+                            onImport = onPickFile?.let { pick -> { pick { text -> onToast(dashboardViewModel.importPull(text)) } } },
+                            onRemoveImported = dashboardViewModel::removeImportedPull,
+                            onReset = dashboardViewModel::resetPulls,
+                        )
+                        EcuToolsSection(dashboardViewModel)
+                    },
                     drivesPage = { DrivesPage(driveLog.drives.filter { it.vin == vehicleVin }, formatTime) },
                     fuelPage = if (!fuelTracking) null else {
                         {

@@ -273,13 +273,14 @@ below the threshold (`isCritical`).
 
 ## Data and logs (not in the repo)
 
-- Phone exports: Documents/SuzukiScope (CSV logs, connection logs, ECU and module snapshots).
-  Android Auto crash logs: Documents/SuzukiScope/Debug/<date>/ (needs Config > Logs on).
-- Paul's copies are in Google Drive `SuzukiScope` (reorganised 2026-12-08), laid out like the phone: `Logs/<date>/`
-  (CSVs) and `Debug/<date>/` (everything else, including the 2026-12-03 module dumps) for Paul's car.
-  `Other cars/<nickname>/` keeps the same layout per vehicle; leave those out of analysis of Paul's car.
-  `Reference/` holds photos and the stock ECU file (never commit it). The K14C service manual is in a separate Drive
-  folder, `Swift Sport K14C Manual Reference`.
+- Phone exports: `Documents/SuzukiScope/<car>/Logs/<date>/` (CSVs) and `.../Debug/<date>/` (connection logs, ECU and
+  module snapshots, Android Auto crash entries; those need Config > Logs on).
+- Paul's copies are in Google Drive `SuzukiScope` (re-sorted 2026-12-08), laid out like the phone: one folder per car,
+  named by the last six VIN characters, holding `Logs/<date>/`, `Debug/<date>/` and `Dyno/`, with a `<name>.txt`
+  saying whose car it is. Paul's is the folder with `Paul.txt`; leave the others out of analysis of Paul's car.
+  `No VIN/` holds untagged files. A car's own photos and ECU file are in its `Reference/` (never commit the ECU file);
+  the top-level `Reference/` holds published ZC33S dyno graphs. The K14C service manual is in a separate Drive folder,
+  `Swift Sport K14C Manual Reference`.
 - Phone-local state per VIN: vehicle name + ECU mileage profile (`vehicle-profiles.json`) and learned
   power references (`power-references.json`), app-private storage.
 - On successful CAN connect, `1A 90` reads VIN, then `21 34` refreshes just the odometer before the

@@ -159,7 +159,8 @@ class PowerLimitDetector {
         }
 
         val fullPedal = sample.pedalPercent >= 95.0 && sample.targetThrottlePercent >= 95.0 && actualThrottle >= 95.0 && !sample.fuelCut
-        val boostEstablished = sample.manifoldKpa >= MIN_BOOST_KPA
+        // Only a low floor: each tune runs its own boost, so "established" means settled (below), not a fixed pressure.
+        val boostEstablished = sample.manifoldKpa - sample.baroKpa >= MIN_BOOST_ABOVE_BARO_KPA
         val previousTime = lastQualifyingTimeMs
         qualifyingSamples = if (fullPedal && boostEstablished) {
             if (previousTime != null && sample.timestampMs - previousTime in 0..MAX_QUALIFYING_GAP_MS &&
@@ -173,7 +174,8 @@ class PowerLimitDetector {
         val timingKey = timingCell(sample)
 
         var changed = false
-        if (learn && fullPedal && boostEstablished && airflow > 0.0) {
+        // Learn only once boost has stopped rising for a few replies, so spool-up never becomes part of the reference.
+        if (learn && fullPedal && boostEstablished && qualifyingSamples >= MIN_SETTLED_SAMPLES && airflow > 0.0) {
             changed = record(airflowCells, airflowKey, airflow, sample) or
                 record(timingCells, timingKey, sample.advanceDegrees, sample) or
                 record(boostCells, airflowKey, sample.manifoldKpa, sample)
@@ -290,7 +292,7 @@ class PowerLimitDetector {
         const val MIN_SETTLED_SAMPLES = 3
         const val LONG_TERM_SAMPLES = 300
         const val HOLD_MS = 60_000L
-        const val MIN_BOOST_KPA = 180.0
+        const val MIN_BOOST_ABOVE_BARO_KPA = 50.0
         const val DEMAND_PEDAL = 90.0
         const val SPOOL_RISE_KPA = 8.0
         const val KNOCK_DEGREES = 3.0
