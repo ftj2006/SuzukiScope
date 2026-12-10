@@ -70,10 +70,10 @@ fun vehicleExtras(
 }
 
 @Composable
-internal fun DetailRow(label: String, value: String) {
+internal fun DetailRow(label: String, value: String, labelShare: Float = 0.45f) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.45f))
-        Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.55f))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(labelShare))
+        Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f - labelShare))
     }
 }
 

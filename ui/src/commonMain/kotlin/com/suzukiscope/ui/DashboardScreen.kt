@@ -315,7 +315,8 @@ private fun VehicleRow(
         )
         if (expanded) {
             val style = MaterialTheme.typography.bodySmall
-            extras.rows.forEach { (label, value) -> DetailRow(label, value) }
+            // Wider labels here so "Peak power, last drive (est.)" stays on one line; the values are short.
+            extras.rows.forEach { (label, value) -> DetailRow(label, value, labelShare = 0.6f) }
             if (vin != null) {
                 Text("VIN: $vin", style = style)
                 androidx.compose.material3.TextButton(onClick = { nameDialogOpen = true }) {
