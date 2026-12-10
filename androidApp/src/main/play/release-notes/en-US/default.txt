@@ -1,1 +1,2 @@
-- The power and torque gauge replaces the power gauge on the dashboard (only if it was still in its default place)
+- Recorded runs now live on the Drives page
+- Older log files are sorted into car folders once, and runs are found in older raw logs

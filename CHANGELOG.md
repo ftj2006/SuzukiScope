@@ -2,6 +2,10 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.62-alpha (127)
+- Recorded runs now live on the Drives page
+- Older log files are sorted into car folders once, and runs are found in older raw logs
+
 ## 1.6.61-alpha (126)
 - The power and torque gauge replaces the power gauge on the dashboard (only if it was still in its default place)
 
