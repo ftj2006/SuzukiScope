@@ -12,13 +12,13 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   also renames them to today's form with the main car's tag (`modernFileName`, marker `log-sort-v2.txt`), then the
   rebuild runs once more (marker `log-rebuild-v3.txt`). `LegacyLogs.isRawLog` still accepts the prefix in case a
   rename is refused.
-- Unreleased (10 Dec): drives add fuel used and economy estimated from air flow (`FuelFromAir`: 14.7 g air per g
+- In 1.6.65 (10 Dec): drives add fuel used and economy estimated from air flow (`FuelFromAir`: 14.7 g air per g
   petrol, 12.5 above 0.2 bar boost, none on fuel cut, 745 g/L), live and rebuilt; tank-level fuel stays alongside.
   On the raw logs: 6-8 L/100 km on longer drives, 9-12 in town; the tank level disagreed 0.6-2.4x per drive (sender
   noise, slope, a refill mid-log), so a tank-to-tank receipt is the real check. Recorded runs' explanation moved to an
   info pop-up (`SectionCard(info = ...)`, `InfoPopup`), and the dyno graph's margins are sized from its labels so the
   rpm axis shows.
-- Unreleased (10 Dec): dyno graph has By rpm / By speed (speed by default for runs through several gears, one line
+- In 1.6.65 (10 Dec): dyno graph has By rpm / By speed (speed by default for runs through several gears, one line
   as driven). Drives keep the odometer at start (`startOdometerKm`, from the `21 34` read at connect); a gap between
   drives beyond the distance estimate's error shows as unrecorded km. Air-flow fuel is calibrated against whole tanks
   (`FuelCalibration`): tank litres over the air-flow total of the drives between refills, only for tanks with at least
@@ -39,7 +39,10 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 - In 1.6.48-alpha (113), internal track, 7 Dec 2026, commit 84a2abd, tag `v1.6.48-alpha-build113`:
   automatic cars show the TCM's gear (engine `21 00` byte 108, R and P as letters); smaller "Peak" label; gearbox
   snapshot (Engine ECU tools, automatics only); automatic raw recordings also log TCM `21 05` at 2 Hz.
-- Latest release: **1.6.64-alpha (129)**, internal track, 10 Dec 2026, commit 105b102, tag `v1.6.64-alpha-build129`:
+- Latest release: **1.6.65-alpha (130)**, internal track, 10 Dec 2026, commit a6b03d7, tag `v1.6.65-alpha-build130`:
+  air-flow fuel per drive with tank calibration and unrecorded-km flags, dyno By rpm / By speed, info pop-ups (see
+  the 1.6.65 notes). Not yet checked on a phone.
+- 1.6.64-alpha (129), internal track, 10 Dec 2026, commit 105b102, tag `v1.6.64-alpha-build129`:
   renames older `pj-` files and rebuilds runs and drives from them (see the 1.6.64 note above). Not yet checked on a phone.
 - 1.6.63-alpha (128), internal track, 10 Dec 2026, commit 037baf3, tag `v1.6.63-alpha-build128`:
   polling priority per field, Wi-Fi lock, fewer module switches, runs and drives by car tag (the Unreleased 10 Dec
