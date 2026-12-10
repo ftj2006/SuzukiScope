@@ -2,6 +2,9 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.61-alpha (126)
+- The power and torque gauge replaces the power gauge on the dashboard (only if it was still in its default place)
+
 ## 1.6.60-alpha (125)
 - Power and torque gauge: twin arcs with peaks; tap it to see recorded runs
 - Recorded runs: full-pedal runs saved automatically, dyno-style graph, 0-100 and 80-120 times (estimated)

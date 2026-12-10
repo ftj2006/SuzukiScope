@@ -1,5 +1,1 @@
-- Power and torque gauge: twin arcs with peaks; tap it to see recorded runs
-- Recorded runs: full-pedal runs saved automatically, dyno-style graph, 0-100 and 80-120 times (estimated)
-- Share and import runs to compare with other cars
-- Estimated torque field; power learning adapts to each car's boost
-- New gearbox fields for automatics
+- The power and torque gauge replaces the power gauge on the dashboard (only if it was still in its default place)
