@@ -25,7 +25,7 @@ class SuzukiScopeApplication : Application() {
         AppState.initScanHistory(File(filesDir, "dtc-scans.json"))
         AppState.initModuleIds(File(filesDir, "module-ids.json"))
         AppState.initDriveLog(File(filesDir, "drives.json"))
-        AppState.initPullLog(File(filesDir, "pulls.json"), this)
+        AppState.initPullLog(File(filesDir, "pulls.json"))
         AppState.initDtcModulesPersistence(File(filesDir, "dtc-unresponsive-modules.txt"))
         AppState.initAutoProbe(File(filesDir, "auto-probe-done.txt"))
         AppState.initAlerts(this)

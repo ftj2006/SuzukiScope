@@ -150,8 +150,9 @@ class DashboardViewModel(
         val needLever = _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC &&
             polled.any { it.id == GEAR_FIELD_ID } && parkNeutralGear.needsLever
         // Once the odometer has been read at connect, it's read again about once a minute (one engine request).
-        // For now the cluster's (`274 21 02`) too, so raw logs can show whether the two keep in step while driving.
-        val withOdometer = if (odometer.km != null && source is Elm327LiveDataSource) polled + ODOMETER_FIELD + CLUSTER_ODOMETER_FIELD else polled
+        // The engine's figure moves with the cluster's while driving (logged on the automatic, 10 Dec), so the cluster
+        // isn't asked as well.
+        val withOdometer = if (odometer.km != null && source is Elm327LiveDataSource) polled + ODOMETER_FIELD else polled
         return withLeverPosition(withGearboxTable(withOdometer, fields.value, recordGearbox), needLever)
     }
 
@@ -225,8 +226,6 @@ class DashboardViewModel(
     }
 
     private fun handleReading(incoming: Reading) {
-        // Read only so the raw log holds the cluster's odometer beside the engine's; not shown or used yet.
-        if (incoming.fieldId == CLUSTER_ODOMETER_FIELD_ID) return
         if (incoming.fieldId == ODOMETER_FIELD_ID) {
             odometer.onRead(incoming.value.toInt())
             publishOdometer()
@@ -509,45 +508,6 @@ class DashboardViewModel(
             ?: vehicleProfiles.activeVin
     }
 
-    /** What rebuilding from logs found. */
-    data class LogRebuild(val logs: Int = 0, val runs: Int = 0, val drives: Int = 0, val untagged: Int = 0) {
-        operator fun plus(o: LogRebuild) = LogRebuild(logs + o.logs, runs + o.runs, drives + o.drives, untagged + o.untagged)
-    }
-
-    /**
-     * Rebuilds runs and drives from raw-reply logs saved before they were recorded, as (file name, lines). The car
-     * comes from the tag in the name: a car this phone knows keeps its full VIN, any other is kept under its tag.
-     * [untaggedVin] is the car for names without a tag (older versions); null skips them.
-     */
-    @kotlin.jvm.Synchronized
-    fun rebuildFromLogs(files: List<Pair<String, List<String>>>, untaggedVin: String?): LogRebuild {
-        val known = (vehicleProfiles.knownVins + driveTracker.log.drives.map { it.vin } + driveTracker.log.lastSeen.map { it.vin } +
-            pullTracker.log.recent.map { it.vin } + listOfNotNull(currentVin)).filter { it.length == 17 }.toSet()
-        var pulls = pullTracker.log
-        var drives = driveTracker.log
-        var result = LogRebuild()
-        for ((name, lines) in files) {
-            val tag = com.suzukiscope.core.session.carFolderName(name).takeIf { it != com.suzukiscope.core.session.NO_VIN_FOLDER }
-            val vin = if (tag == null) untaggedVin else known.firstOrNull { com.suzukiscope.core.session.carTag(it) == tag } ?: tag
-            if (vin == null) { result += LogRebuild(untagged = 1); continue }
-            if (!com.suzukiscope.core.drive.LegacyLogs.isRawLog(name)) continue
-            // An automatic reports its own gear in the replies, so the manual ratios only matter for a manual.
-            val rebuilt = com.suzukiscope.core.drive.LegacyLogs.fromRawLog(lines, vin, gearRatios(null))
-            var added = 0
-            for (pull in rebuilt.pulls) { val next = pulls.withPull(pull); if (next != pulls) added++; pulls = next }
-            val drivesBefore = drives.drives.size
-            drives = drives.withRebuilt(rebuilt.drives)
-            result += LogRebuild(logs = 1, runs = added, drives = (drives.drives.size - drivesBefore).coerceAtLeast(0))
-        }
-        pullTracker = com.suzukiscope.core.drive.PullTracker(pulls)
-        _pullLog.value = pulls
-        pullLogSink?.invoke(pulls.toJson())
-        driveTrackerState = com.suzukiscope.core.drive.DriveTracker(drives)
-        _driveLog.value = drives
-        driveLogSink?.invoke(drives.toJson())
-        return result
-    }
-
     /** Every car with runs or drives here, by tag, the given car first. */
     fun carTagsWithHistory(first: String?): List<String> =
         (listOfNotNull(first?.let { com.suzukiscope.core.session.carTag(it) }) + driveTracker.log.carTags + pullTracker.log.carTags).distinct()
@@ -566,8 +526,7 @@ class DashboardViewModel(
     private fun trackDrive(timeMs: Long, reply: ByteArray, fuelLitres: Double?) {
         val vin = currentVin ?: return
         fun u(at: Int) = reply[at].toInt() and 0xFF
-        // Speed-based distance between odometer reads is off while we check, from raw logs, whether the engine's
-        // figure keeps up with the cluster's during a drive: odometer.onSpeed(timeMs, u(42).toDouble()).
+        // No speed-based distance between the minute reads: the engine's odometer moves as the car drives.
         val powerKw = drivePower.observe(timeMs, ((u(40) shl 8) or u(41)) * 0.01, u(138) and 1 == 1)
         val sample = com.suzukiscope.core.drive.DriveSample(
             timeMs = timeMs,
@@ -1710,19 +1669,6 @@ private val ODOMETER_FIELD = FieldDefinition(
     decode = com.suzukiscope.core.field.DecodeSpec(skipBytes = 16, byteLength = 3),
     updateEveryMs = 60_000L,
     enabled = false,
-)
-
-internal const val CLUSTER_ODOMETER_FIELD_ID = "cluster.odometer_live"
-
-/**
- * Unconfirmed: the instrument cluster's odometer, `274 21 02` bytes 4-6 (km), matched the engine's in every parked
- * sweep. Read about once a minute only so raw logs can compare the two during a drive. Never a gauge.
- */
-private val CLUSTER_ODOMETER_FIELD = ODOMETER_FIELD.copy(
-    id = CLUSTER_ODOMETER_FIELD_ID,
-    label = "Cluster odometer",
-    request = com.suzukiscope.core.field.RequestSpec(targetAddress = 0x274, mode = 0x21, params = listOf(0x02), responsePrefixBytes = 0, responseSuffixBytes = 0),
-    decode = com.suzukiscope.core.field.DecodeSpec(skipBytes = 4, byteLength = 3),
 )
 
 /** Adds the hidden lever-position read (`7E1 21 05` byte 83), which tells park from neutral. Never a gauge. */

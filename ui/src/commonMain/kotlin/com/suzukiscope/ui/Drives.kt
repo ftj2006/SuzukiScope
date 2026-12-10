@@ -60,8 +60,9 @@ fun vehicleExtras(
             seen?.let { "Last read" to formatTime(it.timeMs) },
             seen?.fuelLitres?.let { "Fuel (est.)" to "%.0f L".format(it) },
             lastTankLitresPer100Km?.let { "Last tank" to "%.1f L/100 km".format(it) },
-            lastPeak?.let { "Peak power, last drive (est.)" to "%.0f kW".format(it) },
-            bestPeak?.let { "Peak power, best (est.)" to "%.0f kW".format(it) },
+            // "(est.)" with the figure, so the labels stay short enough for one line in the pop-up.
+            lastPeak?.let { "Peak power, last drive" to "%.0f kW (est.)".format(it) },
+            bestPeak?.let { "Peak power, best" to "%.0f kW (est.)".format(it) },
             faults?.let { "Faults" to it },
             seen?.batteryVolts?.let { "Battery" to "%.1f V%s".format(it, if (seen.batteryEngineOff) " (engine off)" else " (running)") },
             seen?.longTrimPercent?.let { "Long term trim" to "%+.1f%%".format(it) },

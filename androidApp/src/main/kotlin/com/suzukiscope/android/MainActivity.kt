@@ -263,8 +263,9 @@ class MainActivity : ComponentActivity() {
                                 requestedOrientation = orientationBeforeGraph
                             }
                         },
-                        connectionBar = {
+                        connectionBar = { trailing ->
                             ConnectionBar(
+                                trailing = trailing,
                                 status = connectionStatus,
                                 onToggleConnection = { AppState.launchAction { AppState.toggleConnection(fallbackToHardware = false) } },
                                 onViewLogs = { connectionLogsOpen = true },

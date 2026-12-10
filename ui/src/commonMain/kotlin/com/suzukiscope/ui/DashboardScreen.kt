@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
@@ -58,7 +60,8 @@ fun DashboardScreen(
     viewModel: DashboardViewModel,
     recordings: RecordingsStore? = null,
     onOpenGraph: (fieldId: String) -> Unit = {},
-    connectionBar: @Composable () -> Unit = {},
+    /** The connection controls; [trailing] (the dashboard's own buttons) goes at the end of their row. */
+    connectionBar: @Composable (trailing: @Composable () -> Unit) -> Unit = {},
     /** Saved values for the Vehicle section. */
     vehicleExtras: VehicleExtras = VehicleExtras(),
     /** Gauges only: no connection bar, buttons or vehicle line (the app hides its tabs too). */
@@ -81,60 +84,62 @@ fun DashboardScreen(
     var showRecordings by rememberSaveable { mutableStateOf(false) }
     if (showRecordings && recordings != null) RecordingsDialog(recordings) { showRecordings = false }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        // The connection bar gets the full width (its chip and status line sit under its buttons);
-        // the dashboard's own buttons share its first line on the right.
-        if (!fullScreen) Box(Modifier.fillMaxWidth()) {
-            connectionBar()
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.TopEnd),
-            ) {
-            IconButton(onClick = { showGraphs = !showGraphs }) {
-                Icon(
-                    if (showGraphs) Icons.Outlined.Speed else Icons.AutoMirrored.Outlined.ShowChart,
-                    contentDescription = if (showGraphs) "Show gauges" else "Show graphs",
-                )
-            }
-            if (isLogging) {
-                Text(
-                    "${viewModel.recorder.readings().size} samples",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-                val pulse by rememberInfiniteTransition(label = "recording").animateFloat(
-                    initialValue = 1f,
-                    targetValue = 0.3f,
-                    animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
-                    label = "recordingPulse",
-                )
-                FilledIconButton(
-                    onClick = { viewModel.stopLogging() },
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.error.copy(alpha = pulse),
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Icon(androidx.compose.material.icons.Icons.Filled.Stop, contentDescription = "Stop recording")
-                }
-            } else {
-                IconButton(onClick = { viewModel.startLogging() }) {
-                    Icon(
-                        androidx.compose.material.icons.Icons.Filled.FiberManualRecord,
-                        contentDescription = "Start recording",
-                        tint = Color(0xFFE53935),
+    // Header spacing: 4 dp within a block, 8 dp between blocks (toolbar, status, vehicle, chips), 12 dp at the edges.
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        // One toolbar: the connection bar's buttons on the left, record and a menu for the rest on the right. The
+        // dashboard's buttons go in the connection bar's own row, so neither can slide over the other.
+        if (!fullScreen) connectionBar {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isLogging) {
+                    val pulse by rememberInfiniteTransition(label = "recording").animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0.3f,
+                        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+                        label = "recordingPulse",
                     )
+                    FilledIconButton(
+                        onClick = { viewModel.stopLogging() },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = pulse),
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.Stop, contentDescription = "Stop recording")
+                    }
+                } else {
+                    IconButton(onClick = { viewModel.startLogging() }) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Filled.FiberManualRecord,
+                            contentDescription = "Start recording",
+                            tint = Color(0xFFE53935),
+                        )
+                    }
                 }
-            }
-            if (recordings != null) {
-                IconButton(onClick = { showRecordings = true }) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share recordings")
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = "More")
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (showGraphs) "Show gauges" else "Show graphs") },
+                            leadingIcon = { Icon(if (showGraphs) Icons.Outlined.Speed else Icons.AutoMirrored.Outlined.ShowChart, null) },
+                            onClick = { menuOpen = false; showGraphs = !showGraphs },
+                        )
+                        if (recordings != null) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Share recordings") },
+                                leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                                onClick = { menuOpen = false; showRecordings = true },
+                            )
+                        }
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Full screen gauges") },
+                            leadingIcon = { Icon(Icons.Outlined.Fullscreen, null) },
+                            onClick = { menuOpen = false; onFullScreenChange(true) },
+                        )
+                    }
                 }
-            }
-            IconButton(onClick = { onFullScreenChange(true) }) {
-                Icon(Icons.Outlined.Fullscreen, contentDescription = "Full screen gauges")
-            }
             }
         }
         val ecuTables by viewModel.ecuTables.collectAsState()
@@ -292,40 +297,42 @@ private fun VehicleRow(
     extras: VehicleExtras,
 ) {
     if (vin == null && summary.odometerKm == null && summary.engineStarts == null && summary.learnedTrims.isEmpty() && summary.latestFault == null) return
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var detailsOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var nameDialogOpen by androidx.compose.runtime.saveable.rememberSaveable(vin) { androidx.compose.runtime.mutableStateOf(false) }
     var editingName by androidx.compose.runtime.remember(vin, friendlyName) { androidx.compose.runtime.mutableStateOf(friendlyName.orEmpty()) }
-    Column(
-        Modifier.fillMaxWidth()
-            .clickable { expanded = !expanded }
-            .padding(vertical = 4.dp),
-    ) {
-        Text(
-            buildString {
-                append(if (expanded) "\u25BE " else "\u25B8 ")
-                append("Vehicle")
-                friendlyName?.takeIf { it.isNotBlank() }?.let { append(": $it") }
-                summary.odometerKm?.let {
-                    append(if (friendlyName.isNullOrBlank()) ": " else " \u00B7 ")
-                    append("%,d km".format(it))
-                }
-                extras.headline?.let { append(" \u00B7 $it") }
-            },
-            style = MaterialTheme.typography.labelLarge,
-        )
-        if (expanded) {
-            val style = MaterialTheme.typography.bodySmall
-            // Wider labels here so "Peak power, last drive (est.)" stays on one line; the values are short.
-            extras.rows.forEach { (label, value) -> DetailRow(label, value, labelShare = 0.6f) }
-            if (vin != null) {
-                Text("VIN: $vin", style = style)
-                androidx.compose.material3.TextButton(onClick = { nameDialogOpen = true }) {
-                    Text(if (friendlyName.isNullOrBlank()) "Set friendly name" else "Edit friendly name")
-                }
-            } else {
-                Text("VIN unavailable", style = style)
+    val name = friendlyName?.takeIf { it.isNotBlank() }
+    Text(
+        buildString {
+            append("\u25B8 Vehicle")
+            name?.let { append(": $it") }
+            summary.odometerKm?.let {
+                append(if (name == null) ": " else " \u00B7 ")
+                append("%,d km".format(it))
             }
-        }
+            extras.headline?.let { append(" \u00B7 $it") }
+        },
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { detailsOpen = true }.padding(vertical = 4.dp),
+    )
+    // The details open in a pop-up rather than pushing the gauges down; every line is a label and value alike.
+    if (detailsOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { detailsOpen = false },
+            title = { Text(name ?: "Vehicle") },
+            text = {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    vehicleDetailRows(summary, vin, extras).forEach { (label, value) -> DetailRow(label, value, labelShare = 0.5f) }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { detailsOpen = false }) { Text("Close") } },
+            dismissButton = if (vin == null) null else {
+                {
+                    androidx.compose.material3.TextButton(onClick = { detailsOpen = false; nameDialogOpen = true }) {
+                        Text(if (name == null) "Set name" else "Rename")
+                    }
+                }
+            },
+        )
     }
     if (nameDialogOpen) {
         androidx.compose.material3.AlertDialog(
@@ -352,6 +359,16 @@ private fun VehicleRow(
     }
 }
 
+/** The Vehicle pop-up's lines: what the car is, then the saved values. */
+internal fun vehicleDetailRows(
+    summary: com.suzukiscope.core.ecu.EcuTables.VehicleSummary,
+    vin: String?,
+    extras: VehicleExtras,
+): List<Pair<String, String>> = listOfNotNull(
+    "VIN" to (vin ?: "Unavailable"),
+    summary.odometerKm?.let { "Odometer" to "%,d km".format(it) },
+) + extras.rows
+
 /** A narrow info row's field shown as plain label+value text instead of a gauge dial — the phone's
  * equivalent of [com.suzukiscope.android.auto.GaugeIcon.textTile] on Android Auto, since the phone
  * can lay out real text and doesn't need a rendered bitmap tile to do it. */
@@ -361,9 +378,9 @@ private fun VehicleRow(
 private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, onClick: (String) -> Unit) {
     // Wraps onto further lines rather than scrolling chips off the screen.
     androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         chips.forEach { (id, text, level) ->
             androidx.compose.material3.Surface(
@@ -382,7 +399,7 @@ private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, onClic
                         LimitLevel.COLD -> Color(0xFF42A5F5)
                         null -> Color.Unspecified
                     },
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }

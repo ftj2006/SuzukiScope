@@ -66,6 +66,8 @@ fun ConnectionBar(
     onWifiConfigOpened: () -> Unit = {},
     /** Interface in use and its state; when set it drives the chip, button and spinner instead of [status] text. */
     indicator: ConnectionIndicator? = null,
+    /** Other buttons for the same row, placed at its end (the dashboard's record button and menu). */
+    trailing: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -128,20 +130,32 @@ fun ConnectionBar(
                     DropdownMenuItem(text = { Text("Exit") }, onClick = { menuOpen = false; onExit() })
                 }
             }
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            trailing()
         }
         // Second line, full width: which interface and its state, then the latest status text.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
             if (indicator != null) {
                 ConnectionChip(indicator, Modifier.padding(end = 8.dp).clickable { menuOpen = true })
             }
+            // One line: a bracketed note ("Connected: Wi-Fi (turn on Location to see the network name)") moves into
+            // an info pop-up instead of running the line off the screen.
+            val (shortStatus, note) = splitStatusNote(status)
             Text(
-                status,
+                shortStatus,
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
+                // Secondary to the chip beside it; errors stay in the normal colour (and open the logs).
+                color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = if (indicator == null) 8.dp else 0.dp)
+                modifier = Modifier.weight(1f, fill = false).padding(start = if (indicator == null) 8.dp else 0.dp)
                     .then(if (hasError) Modifier.clickable(onClick = onViewLogs) else Modifier),
             )
+            if (note != null) {
+                var noteOpen by remember { mutableStateOf(false) }
+                InfoButton("About this status") { noteOpen = true }
+                if (noteOpen) InfoPopup("Connection", note, onDismiss = { noteOpen = false })
+            }
         }
     }
 
@@ -203,4 +217,11 @@ fun ConnectionBar(
             dismissButton = { TextButton(onClick = { wifiConfigOpen = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** "Connected: Wi-Fi (turn on Location to see the network name)" -> the status and, capitalised, its bracketed note. */
+internal fun splitStatusNote(status: String): Pair<String, String?> {
+    val match = Regex("^(.*\\S)\\s+\\(([^()]{20,})\\)$").find(status) ?: return status to null
+    val note = match.groupValues[2].replaceFirstChar { it.uppercase() }
+    return match.groupValues[1] to (if (note.endsWith(".")) note else "$note.")
 }

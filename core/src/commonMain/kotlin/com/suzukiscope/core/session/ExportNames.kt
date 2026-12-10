@@ -36,16 +36,3 @@ const val NO_VIN_FOLDER = "No VIN"
  * ones rebuilt from a log that only names the tag sit with the ones recorded live under the full VIN.
  */
 fun carTag(vinOrTag: String): String = vinOrTag.takeLast(6).uppercase()
-
-/**
- * Today's name for a file saved by an older version: without the "pj-" prefix used before 1.6.54, and with [carTag]
- * added before the stamp when the name has no tag (as in `suzukiscope-raw-117221-20261205-161200.txt`). Names already
- * in today's form come back unchanged.
- */
-fun modernFileName(fileName: String, carTag: String?): String {
-    val name = fileName.removePrefix("pj-")
-    if (carTag == null || carFolderName(name) != NO_VIN_FOLDER) return name
-    val stamped = Regex("^(.+?)-(\\d{8}-\\d{6}|\\d{13})(\\..+)?$").find(name) ?: return name
-    val (base, stamp, ext) = stamped.destructured
-    return "$base-$carTag-$stamp$ext"
-}

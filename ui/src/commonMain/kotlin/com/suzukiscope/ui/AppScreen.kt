@@ -39,7 +39,7 @@ fun AppScreen(
     dashboardViewModel: DashboardViewModel,
     dtcViewModel: DtcViewModel,
     recordings: RecordingsStore? = null,
-    connectionBar: @Composable () -> Unit,
+    connectionBar: @Composable (trailing: @Composable () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     onShareLogs: (() -> Unit)? = null,
     onCheckForUpdates: (() -> Unit)? = null,

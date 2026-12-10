@@ -107,16 +107,6 @@ data class DriveLog(
     /** Every car with drives here, by tag. */
     val carTags: List<String> get() = drives.map { com.suzukiscope.core.session.carTag(it.vin) }.distinct()
 
-    /** Adds drives rebuilt from old logs, leaving out any that overlap one already kept for the same car. */
-    fun withRebuilt(rebuilt: List<Drive>): DriveLog {
-        val added = rebuilt.filter { new ->
-            drives.none { com.suzukiscope.core.session.carTag(it.vin) == com.suzukiscope.core.session.carTag(new.vin) &&
-                new.startMs <= it.endMs && it.startMs <= new.endMs }
-        }
-        if (added.isEmpty()) return this
-        return copy(drives = (drives + added).sortedByDescending { it.startMs }.take(DriveTracker.MAX_DRIVES))
-    }
-
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {

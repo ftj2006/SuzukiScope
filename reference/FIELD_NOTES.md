@@ -21,6 +21,13 @@ Findings from testing SuzukiScope on a real car, adapters and an Android Auto he
 - **Phone Wi-Fi switching:** a "crash" on 8 Nov turned out to be the phone moving to home Wi-Fi (RAGNAR → RAGNAR 5G) while parked at home. Android and Honor's "Wi-Fi+" can leave the adapter's no-internet network. Phone Wi-Fi changes and reconnect attempts are now written into the connection log, so this shows up directly.
 - **Bluetooth on Android 12+:** `cancelDiscovery()` needs `BLUETOOTH_SCAN`, which the app doesn't need otherwise. The call is now optional, and the app only requests `BLUETOOTH_CONNECT` (it only uses already-paired adapters). Android 11 and older get the legacy `BLUETOOTH`/`BLUETOOTH_ADMIN` permissions.
 - **Clone check** (from the blog): genuine or full v1.5 clones answer `ATD`, `ATTP5` and `ATTP6` with `OK`. Cheap "v2.1" clones may connect but fail Suzuki requests.
+- **Choosing an adapter** (10 Dec): what matters is the adapter chip's speed against the link's. Look for a fast
+  modern chip (STN11xx/STN2xxx in OBDLink, Vgate's own in the vLinker range) over **Bluetooth Classic (SPP)**; the app
+  uses paired serial adapters, and BLE-only adapters (OBDLink CX, many budget ones) are not recommended. Wi-Fi works but
+  is slower and fights the phone's Wi-Fi. The car still caps the engine table at 4-5 updates a second (the ECU's
+  ~180-260 ms reply); a better adapter mostly cuts the per-request and per-module-switch overhead.
+  Shortlist: vLinker FD+ (in use, works), vLinker MS / FS Bluetooth, OBDLink LX (Android only), OBDLink MX+.
+  Below these: iCarsoft and Vgate iCar Wi-Fi (the automatic's), both noticeably slower here.
 
 ## Polling design (current)
 

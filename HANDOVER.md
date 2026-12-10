@@ -23,6 +23,20 @@ history is in [CHANGELOG.md](CHANGELOG.md).
   drives beyond the distance estimate's error shows as unrecorded km. Air-flow fuel is calibrated against whole tanks
   (`FuelCalibration`): tank litres over the air-flow total of the drives between refills, only for tanks with at least
   90% of their km recorded; median of the last 5, kept within x0.8-1.3. The Drives page shows the last tank's coverage.
+- Unreleased (10 Dec): the 1.6.66 comparison drive (the automatic, 15 min, 6 km by speed) had engine `21 34` and
+  cluster `274 21 02` equal at all 15 minute reads, both going 79,471 -> 79,477 km with the distance driven. The
+  engine's copy is live, so the cluster read is removed and speed-based distance stays off (`OdometerEstimate.onSpeed`
+  unused). The earlier lag was only the connect-time-only read.
+- Unreleased (10 Dec), dashboard tidy from the automatic's video: one toolbar row (the connection bar takes the
+  dashboard's buttons as `trailing`: record, then a menu with graphs, share and full screen); no sample count while
+  recording (it pushed the buttons over the settings gear); the status line is one line and a long bracketed note
+  ("turn on Location...") moves to an info pop-up (`splitStatusNote`); Vehicle details open in a pop-up of label and
+  value rows (`vehicleDetailRows`: VIN, odometer, saved values) with Rename; header spacing 4/8/12 dp. Not yet
+  seen on a phone.
+- Unreleased (10 Dec): the one-off log sort and raw-log rebuild of runs and drives (1.6.62-1.6.64: `LogTidy`,
+  `LegacyLogs`, `rebuildFromLogs`, `modernFileName`, markers `log-sort-v*` / `log-rebuild-v*`) are removed; both phones
+  that needed them have run them. Drives already rebuilt keep their "from a raw log" mark. The notes below on them
+  are history.
 - In 1.6.66 (10 Dec): the odometer was only read at connect, so the app, refill stamps and drive starts lagged the
   dashboard by the distance driven since connecting (reported on the automatic). Now `OdometerEstimate`: the `21 34`
   figure, re-read about once a minute as a hidden polled field (`engine.odometer_live`, engine module, so no extra

@@ -73,45 +73,16 @@ class PullTrackerTest {
     }
 
     @Test
-    fun rawLogRebuildFindsTheSamePullAndSkipsADuplicate() {
-        fun reply(kmh: Int, rpm: Int, pedal: Int): String {
-            val b = ByteArray(210) { 0xFF.toByte() }
-            b[0] = 0x61; b[1] = 0
-            b[37] = (rpm * 4 shr 8).toByte(); b[38] = (rpm * 4).toByte()
-            b[40] = 0x27; b[41] = 0x10 // 100 g/s
-            b[42] = kmh.toByte(); b[43] = 190.toByte(); b[46] = 84; b[65] = pedal.toByte(); b[138] = 0; b[29] = 140.toByte(); b[147] = 70
-            return b.joinToString("") { "%02X".format(it) }
-        }
-        val lines = listOf("# time_ms module request reply") + (0..20).map { i ->
-            "${i * 200L} 7E0 2100 ${reply(60 + i, 3000 + i * 100, if (i < 18) 255 else 0)}"
-        } + "6000 7E0 2100 ${reply(80, 3000, 0)}"
-        val pulls = LegacyLogs.fromRawLog(lines, vin, emptyList()).pulls
-        assertEquals(1, pulls.size)
-        assertEquals(105.0, pulls.single().peakPowerKw!!, 0.1)
-        val log = PullLog().withPull(pulls.single())
-        assertEquals(log, log.withPull(pulls.single().copy(startMs = pulls.single().startMs + 500)))
-    }
-
-    @Test
-    fun runsAndDrivesGroupByTagAndOverlapsAreSkipped() {
+    fun runsAndDrivesGroupByTag() {
         val live = Drive(vin, 1_000, 600_000, distanceKm = 5.0)
-        val log = DriveLog(drives = listOf(live))
         val tag = vin.takeLast(6)
-        val overlapping = Drive(tag, 500_000, 900_000, distanceKm = 3.0, source = LegacyLogs.SOURCE_RAW)
-        val later = Drive(tag, 2_000_000, 2_600_000, distanceKm = 7.0, source = LegacyLogs.SOURCE_RAW)
-        val rebuilt = log.withRebuilt(listOf(overlapping, later))
-        assertEquals(listOf(later, live), rebuilt.drivesFor(vin))
-        assertEquals(listOf(tag), rebuilt.carTags)
+        // A drive kept under the tag alone (as older imports were) belongs to the same car.
+        val later = Drive(tag, 2_000_000, 2_600_000, distanceKm = 7.0, source = "raw log")
+        val log = DriveLog(drives = listOf(later, live))
+        assertEquals(listOf(later, live), log.drivesFor(vin))
+        assertEquals(listOf(tag), log.carTags)
         val pull = Pull(tag, 5_000, emptyList())
         assertEquals(listOf(pull), PullLog().withPull(pull).recentFor(vin))
-    }
-
-    @Test
-    fun olderPrefixedRawLogNamesAreRecognised() {
-        assertEquals(true, LegacyLogs.isRawLog("pj-suzukiscope-raw-20261205-161200.txt"))
-        assertEquals(true, LegacyLogs.isRawLog("suzukiscope-raw-117221-20261204-120844.txt"))
-        assertEquals(false, LegacyLogs.isRawLog("pj-suzukiscope-run-20261205-161200.csv"))
-        assertEquals("No VIN", com.suzukiscope.core.session.carFolderName("pj-suzukiscope-raw-20261205-161200.txt"))
     }
 
     @Test
