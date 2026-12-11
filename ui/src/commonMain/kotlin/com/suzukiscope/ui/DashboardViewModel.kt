@@ -991,6 +991,8 @@ class DashboardViewModel(
         const val MIN_SPAN_FRACTION = 0.2
         const val STALE_MS = 2000L
         const val VIN_RETRY_MS = 30_000L
+        const val VIN_KEEP_MS = 5 * 60_000L
+        const val VIN_RETRY_ATTEMPTS = 10
         const val MI_LAMP_FLASH_COUNT = 3
         const val MI_LAMP_FLASH_ON_MS = 400L
         const val MI_LAMP_FLASH_OFF_MS = 400L
@@ -1034,6 +1036,10 @@ class DashboardViewModel(
 
     /** Swaps the live-data backend (e.g. simulated -> real ELM327 hardware); [startPolling] null = keep polling if it was. */
     fun useSource(newSource: LiveDataSource, startPolling: Boolean? = null) {
+        // Remembered so a quick reconnect to the same adapter keeps the car even if its VIN read gets no answer.
+        (source as? Elm327LiveDataSource)?.let { old ->
+            currentVin?.let { lastConnectionVin = Triple(it, old.transportName, lastHardwareReadingAtMs) }
+        }
         val wasRunning = pollJob != null
         stop()
         (source as? Elm327LiveDataSource)?.stopKeepAlive()
@@ -1043,7 +1049,7 @@ class DashboardViewModel(
         (newSource as? Elm327LiveDataSource)?.onRawReply = ::recordRawReply
         session = newSession()
         (newSource as? Elm327LiveDataSource)?.ioLog?.let { currentIoLog = it }
-        currentVin = (newSource as? Elm327LiveDataSource)?.vin
+        currentVin = (newSource as? Elm327LiveDataSource)?.let { it.vin ?: vinFromRecentConnection(it) }
         odometer.reset()
         publishOdometer()
         if (newSource is Elm327LiveDataSource) {
@@ -1412,16 +1418,18 @@ class DashboardViewModel(
     /**
      * When the VIN read at connect got no answer, asks again every [VIN_RETRY_MS] until it does, so a single missed
      * reply doesn't leave the whole drive without its car (no drives, fuel, odometer or file tag). Stops once read,
-     * or when this connection ends.
+     * after [VIN_RETRY_ATTEMPTS] tries, or when this connection ends.
      */
     fun retryVinWhileMissing() {
         val liveSource = source as? Elm327LiveDataSource ?: return
-        if (currentVin != null) return
+        if (liveSource.vin != null) return
         scope.launch {
             var attempt = 0
-            while (source === liveSource && currentVin == null) {
+            // Also when the VIN was kept from the previous connection: this confirms it.
+            // Capped: each try pauses polling for up to 1.5 s, and some cars may never answer it.
+            while (source === liveSource && liveSource.vin == null && attempt < VIN_RETRY_ATTEMPTS) {
                 kotlinx.coroutines.delay(VIN_RETRY_MS)
-                if (source !== liveSource || currentVin != null) return@launch
+                if (source !== liveSource || liveSource.vin != null) return@launch
                 if (diagnosticsInProgress || liveSource.transportBroken) continue
                 attempt++
                 var vin: String? = null
@@ -1434,6 +1442,7 @@ class DashboardViewModel(
                 val found = vin ?: continue
                 if (source !== liveSource) return@launch
                 logConnectionEvent("VIN read on retry $attempt")
+                if (found == currentVin) return@launch
                 currentVin = found
                 ioLogVin = found
                 if (_isLogging.value && runVin == null) runVin = found
@@ -1442,6 +1451,17 @@ class DashboardViewModel(
                 refreshVehicleOdometerOnConnect()
             }
         }
+    }
+
+    // The last connection's car: (VIN, adapter, when it last gave a reading).
+    private var lastConnectionVin: Triple<String, String, Long>? = null
+
+    /** The previous connection's VIN, when [newSource] is the same adapter back within [VIN_KEEP_MS]: the car can't have changed. */
+    private fun vinFromRecentConnection(newSource: Elm327LiveDataSource): String? {
+        val (vin, adapter, seenAtMs) = lastConnectionVin ?: return null
+        if (adapter != newSource.transportName || currentTimeMillis() - seenAtMs > VIN_KEEP_MS) return null
+        logConnectionEvent("VIN not read on reconnect; keeping ${vin.take(11)}****** from the connection lost ${(currentTimeMillis() - seenAtMs) / 1000} s ago")
+        return vin
     }
 
     suspend fun refreshVehicleOdometerOnConnect() {
