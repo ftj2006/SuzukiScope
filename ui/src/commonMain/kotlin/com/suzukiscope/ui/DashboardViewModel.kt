@@ -990,6 +990,7 @@ class DashboardViewModel(
         const val WIDEN_AFTER_READINGS = 3
         const val MIN_SPAN_FRACTION = 0.2
         const val STALE_MS = 2000L
+        const val VIN_RETRY_MS = 30_000L
         const val MI_LAMP_FLASH_COUNT = 3
         const val MI_LAMP_FLASH_ON_MS = 400L
         const val MI_LAMP_FLASH_OFF_MS = 400L
@@ -1406,6 +1407,41 @@ class DashboardViewModel(
         val snapshot = liveSource.readGearboxSnapshot(progress)
         val file = saveSnapshotFile(snapshot, kind = "gearbox")
         "Gearbox snapshot saved as $file in Documents/SuzukiScope (${snapshot.tables.size} tables answered)"
+    }
+
+    /**
+     * When the VIN read at connect got no answer, asks again every [VIN_RETRY_MS] until it does, so a single missed
+     * reply doesn't leave the whole drive without its car (no drives, fuel, odometer or file tag). Stops once read,
+     * or when this connection ends.
+     */
+    fun retryVinWhileMissing() {
+        val liveSource = source as? Elm327LiveDataSource ?: return
+        if (currentVin != null) return
+        scope.launch {
+            var attempt = 0
+            while (source === liveSource && currentVin == null) {
+                kotlinx.coroutines.delay(VIN_RETRY_MS)
+                if (source !== liveSource || currentVin != null) return@launch
+                if (diagnosticsInProgress || liveSource.transportBroken) continue
+                attempt++
+                var vin: String? = null
+                runCatching {
+                    withBusPaused { heartbeat ->
+                        heartbeat()
+                        vin = liveSource.retryVin()
+                    }
+                }
+                val found = vin ?: continue
+                if (source !== liveSource) return@launch
+                logConnectionEvent("VIN read on retry $attempt")
+                currentVin = found
+                ioLogVin = found
+                if (_isLogging.value && runVin == null) runVin = found
+                selectVehicleProfile(found)
+                updatePowerReferenceStatus()
+                refreshVehicleOdometerOnConnect()
+            }
+        }
     }
 
     suspend fun refreshVehicleOdometerOnConnect() {

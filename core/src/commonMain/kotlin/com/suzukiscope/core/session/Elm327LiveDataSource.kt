@@ -53,6 +53,9 @@ class Elm327LiveDataSource(
     // fails fast for every field sharing it). Cleared once per polling cycle via [beginCycle].
     private val requestCache = HashMap<String, Result<ByteArray>>()
 
+    // Live-poll reply timeouts, learnt per request on this connection.
+    private val adaptiveTimeout = AdaptiveTimeout()
+
 
     // Performance counters, summarised into the I/O log every PERF_WINDOW_MS.
     private class RequestStats(var count: Int = 0, var totalMs: Long = 0, var maxMs: Long = 0, var failures: Int = 0)
@@ -128,6 +131,12 @@ class Elm327LiveDataSource(
     /** Engine ECU VIN read at connect (KWP2000 1A 90); null if the ECU didn't answer. */
     var vin: String? = null
         private set
+
+    /** Tries the VIN read again when it failed at connect (a missed reply); only with polling paused. */
+    suspend fun retryVin(): String? {
+        if (vin == null && protocol == Elm327Protocol.CAN_11BIT_500K) vin = readVin()
+        return vin
+    }
 
     private suspend fun readVin(): String? {
         val vin = runCatching {
@@ -216,8 +225,16 @@ class Elm327LiveDataSource(
             requestPayload.joinToString("") { "%02X".format(it) }
         val rawAnswer = (requestCache[cacheKey] ?: run {
             ensureHeader(field)
-            // Under load the 210-byte 21 00 reply can take 500-900 ms; a dropped reply loses the peak it carried.
-            val result = runCatching { timedRequest(requestPayload, if (protocol == Elm327Protocol.CAN_11BIT_500K) 1500 else 1000) }
+            // Under load the 210-byte 21 00 reply can take 500-900 ms; a dropped reply loses the peak it carried. On CAN
+            // the wait is learnt from this request's own replies (see AdaptiveTimeout), so a lost reply costs less.
+            val result = runCatching {
+                if (protocol == Elm327Protocol.CAN_11BIT_500K) {
+                    val key = "%03X ".format(field.request.targetAddress and 0x7FF) + requestPayload.toHex()
+                    timedRequest(requestPayload, adaptiveTimeout.timeoutMs(key), onReply = { adaptiveTimeout.onReply(key, it) })
+                } else {
+                    timedRequest(requestPayload, 1000)
+                }
+            }
             requestCache[cacheKey] = result
             result
         }).getOrThrow()
@@ -324,13 +341,14 @@ class Elm327LiveDataSource(
     /** Called with (time ms, module, request hex, reply bytes) for every live-data reply. */
     var onRawReply: ((Long, String, String, ByteArray) -> Unit)? = null
 
-    private suspend fun timedRequest(payload: ByteArray, timeoutMs: Long): ByteArray {
+    private suspend fun timedRequest(payload: ByteArray, timeoutMs: Long, onReply: (Long) -> Unit = {}): ByteArray {
         val key = payload.joinToString("") { "%02X".format(it) }
         val stats = requestStats.getOrPut(key) { RequestStats() }
         val start = currentTimeMillis()
         lastRequestAtMs = start
         try {
             val reply = client.requestHex(payload, timeoutMs, checkReply = protocol == Elm327Protocol.CAN_11BIT_500K)
+            onReply(currentTimeMillis() - start)
             onRawReply?.let { sink ->
                 val header = lastHeader.orEmpty()
                 val module = if (header.size == 1) "%03X".format(header[0]) else header.getOrNull(1)?.let { "%02X".format(it) } ?: "?"
@@ -478,7 +496,8 @@ class Elm327LiveDataSource(
         }
         ioLog.append(
             IoDirection.RECEIVED,
-            "PERF ${windowMs / 1000.0}s: $cyclesInWindow cycles (avg $perCycle ms/cycle); requests: ${requests.ifEmpty { "none" }}",
+            "PERF ${windowMs / 1000.0}s: $cyclesInWindow cycles (avg $perCycle ms/cycle); requests: ${requests.ifEmpty { "none" }}" +
+                adaptiveTimeout.summary().takeIf { it.isNotEmpty() }?.let { "; reply timeouts: $it" }.orEmpty(),
         )
         requestStats.clear()
         cyclesInWindow = 0

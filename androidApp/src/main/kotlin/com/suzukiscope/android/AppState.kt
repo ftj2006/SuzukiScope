@@ -762,7 +762,7 @@ object AppState {
             _connectionStatus.value = connectionStatusFor(transport)
             rememberLastConnection(if (transport is WifiTransport) "wifi" else "bluetooth:${transport.name.removePrefix("bt://")}")
             if (transport is WifiTransport) lockToCurrentSsidIfUnset()
-            if (source.vin != null) dashboardViewModel.refreshVehicleOdometerOnConnect()
+            if (source.vin != null) dashboardViewModel.refreshVehicleOdometerOnConnect() else dashboardViewModel.retryVinWhileMissing()
             maybeRunFirstConnectionProbe()
             return true
         } catch (e: Exception) {
