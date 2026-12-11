@@ -2,6 +2,11 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.72-alpha (137)
+- A text row now sits where you put it in the layout on the phone, not always above the gauges
+- In full screen the exit button is smaller, appears when you tap the screen and fades away so it no longer covers a value
+- The mileage shown for the car stays up to date after disconnecting
+
 ## 1.6.71-alpha (136)
 - Shorter pauses when the adapter misses a reply: the app learns how quickly each module answers and stops waiting sooner, so the dials grey out less often
 - If the car's VIN isn't read when connecting, the app tries again in the background, so drives, fuel and the odometer still record
