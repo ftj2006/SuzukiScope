@@ -121,6 +121,11 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
 
 ## Open work and next steps
 
+**App performance (marked for later, 11 Dec):**
+- Switching between the Dashboard and Configure tabs takes about 1 s on the automatic's Nokia (Paul's 11:59 video,
+  1.6.70, idle). Profile it on that phone (e.g. Android Studio's profiler or a Compose recomposition trace) before
+  changing anything; it may be what feels like the app "freezing" on an older phone.
+
 **Car runs waiting (engine warm, 80 °C+ coolant, idling, parked, handbrake on; confirm each write with Paul):**
 - `probe cutrev` (hold an injector cut while applying throttle), then `probe outputs` (VVT 4/10/16/24°, OCV
   on/off, fixed ignition advance; also settles the byte-48 cam scale). Start `tools/probe/bridge.sh`, then

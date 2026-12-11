@@ -27,6 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import com.suzukiscope.core.field.FieldCatalogLoader
 
@@ -130,7 +136,23 @@ fun AppScreen(
             modifier = modifier.fillMaxSize(),
         )
     } else if (gaugesFullScreen) {
-        Box(modifier.fillMaxSize()) {
+        // The exit button shows on entering full screen and after any tap, then fades out so it doesn't cover the
+        // chips or gauges underneath. Taps still reach the gauges (watched, not consumed).
+        var taps by remember { mutableStateOf(0) }
+        var exitShown by remember { mutableStateOf(true) }
+        LaunchedEffect(taps) {
+            exitShown = true
+            kotlinx.coroutines.delay(EXIT_BUTTON_SHOWN_MS)
+            exitShown = false
+        }
+        Box(
+            modifier.fillMaxSize().pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    taps++
+                }
+            },
+        ) {
             DashboardScreen(
                 dashboardViewModel,
                 recordings,
@@ -138,11 +160,18 @@ fun AppScreen(
                 fullScreen = true,
                 modifier = Modifier.fillMaxSize(),
             )
-            androidx.compose.material3.FilledTonalIconButton(
-                onClick = { onGaugesFullScreenChange(false) },
+            androidx.compose.animation.AnimatedVisibility(
+                visible = exitShown,
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
             ) {
-                Icon(Icons.Outlined.FullscreenExit, contentDescription = "Exit full screen")
+                androidx.compose.material3.FilledTonalIconButton(
+                    onClick = { onGaugesFullScreenChange(false) },
+                    modifier = Modifier.size(36.dp).alpha(0.7f),
+                ) {
+                    Icon(Icons.Outlined.FullscreenExit, contentDescription = "Exit full screen", modifier = Modifier.size(20.dp))
+                }
             }
         }
     } else Column(modifier.fillMaxSize()) {
@@ -296,3 +325,6 @@ fun AppScreen(
         }
     }
 }
+
+/** How long the full-screen exit button stays after entering full screen or a tap. */
+private const val EXIT_BUTTON_SHOWN_MS = 4000L

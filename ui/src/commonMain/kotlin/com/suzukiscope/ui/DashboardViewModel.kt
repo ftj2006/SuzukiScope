@@ -1231,6 +1231,7 @@ class DashboardViewModel(
     @kotlin.jvm.Synchronized
     private fun recordRawReply(timeMs: Long, module: String, request: String, reply: ByteArray) {
         if (module == "7E0" && request == "2100") processEngineReply(timeMs, reply)
+        if (module == "7E0" && request == "2134") saveLiveOdometerTable(reply)
         if (!_isLogging.value || !_rawRepliesEnabled.value) return
         rawReplies += "$timeMs $module $request " + reply.joinToString("") { "%02X".format(it) }
     }
@@ -1550,6 +1551,19 @@ class DashboardViewModel(
         rememberSnapshot(snapshot)
         logConnectionEvent("ECU snapshot saved as $file")
         return file
+    }
+
+    /**
+     * The minute-by-minute engine odometer read (21 34) also updates the car's saved record, so the Vehicle row shows
+     * the latest mileage after disconnecting instead of the one read at connect. Saved only when the km changed.
+     */
+    private fun saveLiveOdometerTable(reply: ByteArray) {
+        if (currentVin == null || reply.size < 19 || reply[0] != 0x61.toByte() || reply[1] != 0x34.toByte()) return
+        // Stored like the connect-time read: the whole reply, 61 34 included.
+        val tables = mapOf(0x34 to reply.copyOf())
+        val km = com.suzukiscope.core.ecu.EcuTables.summarise(tables).odometerKm ?: return
+        if (km <= 0 || km == com.suzukiscope.core.ecu.EcuTables.summarise(_ecuTables.value).odometerKm) return
+        rememberSnapshot(com.suzukiscope.core.session.EcuSnapshot(tables, ""))
     }
 
     private fun rememberSnapshot(snapshot: com.suzukiscope.core.session.EcuSnapshot) {
