@@ -10,11 +10,12 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 Release-by-release notes are in [CHANGELOG.md](CHANGELOG.md) and the commit messages; this section is what is true
 now (trimmed 10 Dec 2026).
 
-- Latest release: **1.6.71-alpha (136)**, internal track, 11 Dec 2026, commit 02146c4, tag
-  `v1.6.71-alpha-build136` (Release workflow run 48827121182): adaptive live-poll reply timeouts (0.6-1.5 s, learnt
-  per request per connection), VIN retry when the connect-time read fails (every 30 s, 10 tries), VIN kept across a
-  reconnect to the same adapter within 5 min, test data feeds the estimated gauges. Norman is turning on connection
-  logs to show why replies go missing on his Wi-Fi adapter. 1.6.62-1.6.71 have not been checked on a phone yet.
+- Latest release: **1.6.72-alpha (137)**, internal track, 11 Dec 2026, commit 0a14f8e, tag
+  `v1.6.72-alpha-build137` (Release workflow run 48839859885): text rows keep their layout position on the phone,
+  fading full-screen exit button, saved odometer follows the live read. 1.6.71 added adaptive reply timeouts
+  (0.6-1.5 s per request per connection), the VIN retry (every 30 s, 10 tries) and keeping the VIN across a reconnect
+  to the same adapter within 5 min. Norman is turning on connection logs to show why replies go missing on his Wi-Fi
+  adapter. 1.6.62-1.6.72 have not been checked on a phone yet.
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics** (Faults, Vehicle, Drives, ...).
   Output tests (actuator tests, power balance) open from Diagnostics → Engine. Android Auto has the dashboard plus an
   Actions screen (Connect, Record, Clear codes) behind its "…" button.
