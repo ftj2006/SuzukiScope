@@ -2,6 +2,12 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.71-alpha (136)
+- Shorter pauses when the adapter misses a reply: the app learns how quickly each module answers and stops waiting sooner, so the dials grey out less often
+- If the car's VIN isn't read when connecting, the app tries again in the background, so drives, fuel and the odometer still record
+- A quick reconnect to the same adapter keeps the car instead of losing it mid-drive
+- Test data now shows values on the estimated gauges, including power and torque
+
 ## 1.6.70-alpha (135)
 - The connect button shows the chosen connection (Wi-Fi, Bluetooth or test data) in a grey ring before you connect
 - The connect button updates straight away when you switch connection
