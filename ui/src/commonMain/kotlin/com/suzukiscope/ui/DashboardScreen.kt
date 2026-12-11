@@ -202,30 +202,32 @@ fun DashboardScreen(
             }
             return@Column
         }
-        // Fields in an Android Auto Text row show as one line of chips above the gauges, as on the car.
+        // Fields in an Android Auto Text row show as a line of chips, in that row's place among the gauge rows.
         fun isTextField(field: com.suzukiscope.core.field.FieldDefinition) = !field.isGForceMeter &&
             field.autoRow?.let { autoLayout.rows.getOrNull(it)?.size } == com.suzukiscope.core.layout.TileSize.TEXT
-        val textFields = enabledFields.filter(::isTextField).sortedWith(compareBy({ it.autoRow }, { it.autoSlot ?: Int.MAX_VALUE }))
         val gaugeFields = enabledFields.filterNot(::isTextField)
+        val sections = dashboardSections(autoLayout.rows.size, enabledFields, ::isTextField)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // Spread gauges evenly over the rows they need (6 across a 5-wide screen -> 3 + 3, not 5 + 1).
             val maxColumns = (maxWidth / 160.dp).toInt().coerceAtLeast(1)
             val rows = (gaugeFields.size + maxColumns - 1) / maxColumns
             val columns = if (rows == 0) 1 else (gaugeFields.size + rows - 1) / rows
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
-                // The text chips scroll with the gauges, spanning the full width above them.
-                if (textFields.isNotEmpty()) {
-                    item(key = "textChips", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                sections.forEachIndexed { index, section ->
+                // A text row's chips span the full width and scroll with the gauges.
+                if (section.isText) {
+                    item(key = "textChips$index", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                         TextChipRow(
-                            textFields.map { field ->
+                            section.fields.map { field ->
                                 val shown = field.derivedMetric == null || field.id in values
                                 Triple(field.id, chipText(field, values[field.id], available = shown), limitLevelOf(field, values[field.id], shown))
                             },
                             onClick = onOpenGraph,
                         )
                     }
+                    return@forEachIndexed
                 }
-                items(gaugeFields, key = { it.id }) { field ->
+                items(section.fields, key = { it.id }) { field ->
                     if (field.isGForceMeter) {
                         GMeter(
                             lateral = values[com.suzukiscope.core.gforce.GForceFieldIds.LATERAL],
@@ -282,10 +284,46 @@ fun DashboardScreen(
                         modifier = Modifier.clickable { onOpenGraph(field.id) },
                     )
                 }
+                }
             }
         }
     }
 
+}
+
+/** A run of the dashboard in row order: one text row's chips, or the gauges of consecutive gauge rows. */
+internal data class DashboardSection(val isText: Boolean, val fields: List<com.suzukiscope.core.field.FieldDefinition>)
+
+/**
+ * Splits the shown fields into [DashboardSection]s following the layout's row order, so a text row sits where it is
+ * in the layout (e.g. between two gauge rows) rather than always on top. Gauge rows next to each other stay one
+ * section, so the phone can still spread their gauges evenly; chips keep their slot order.
+ */
+internal fun dashboardSections(
+    rowCount: Int,
+    fields: List<com.suzukiscope.core.field.FieldDefinition>,
+    isText: (com.suzukiscope.core.field.FieldDefinition) -> Boolean,
+): List<DashboardSection> {
+    val sections = ArrayList<DashboardSection>()
+    val placed = HashSet<String>()
+    for (row in 0 until rowCount) {
+        val members = fields.filter { it.autoRow == row }
+        placed += members.map { it.id }
+        val text = members.filter(isText).sortedBy { it.autoSlot ?: Int.MAX_VALUE }
+        val gauges = members.filterNot(isText)
+        if (text.isNotEmpty()) sections += DashboardSection(true, text)
+        if (gauges.isEmpty()) continue
+        val last = sections.lastOrNull()
+        if (last != null && !last.isText) sections[sections.size - 1] = last.copy(fields = last.fields + gauges)
+        else sections += DashboardSection(false, gauges)
+    }
+    val rest = fields.filter { it.id !in placed }
+    if (rest.isNotEmpty()) {
+        val last = sections.lastOrNull()
+        if (last != null && !last.isText) sections[sections.size - 1] = last.copy(fields = last.fields + rest)
+        else sections += DashboardSection(false, rest)
+    }
+    return sections
 }
 
 /** Collapsible line of values the engine ECU stores (from the last snapshot); hidden until one has been read. */
