@@ -45,11 +45,17 @@ android {
         targetSdk = 36
         versionCode = 138
         versionName = "1.6.73-alpha"
+        manifestPlaceholders["appName"] = "SuzukiScope"
     }
 
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
+            // A second app beside the Play Store one, so a test build can go straight onto a phone without
+            // uninstalling it (different signing keys) or losing its layouts and drives.
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appName"] = "SuzukiScope Dev"
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")

@@ -8,6 +8,18 @@ Nothing is compared: look at them. Add a screen in `ScreenPictures.draw()`. Inst
 (`sudo apt install fonts-roboto-unhinted`) so lines break where they do on a phone. It doesn't cover Android Auto, touch
 speed, Bluetooth or permissions.
 
+## Trying changes without a release
+
+Debug builds install as a second app, **SuzukiScope Dev**, beside the Play Store one, with its own settings:
+
+```
+./gradlew :androidApp:assembleDebug
+adb install -r androidApp/build/outputs/apk/debug/<the apk>
+```
+
+Under WSL use `/mnt/c/platform-tools/adb.exe -P 5038`, after copying the APK to a Windows folder. For it to appear in
+Android Auto, turn on **Unknown sources** in Android Auto's developer settings.
+
 ## Android Auto
 
 Google's Desktop Head Unit shows a phone's Android Auto in a window. The phone draws it, so it uses the installed app.

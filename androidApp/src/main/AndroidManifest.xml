@@ -30,7 +30,7 @@
     <application
         android:allowBackup="true"
         android:name=".SuzukiScopeApplication"
-        android:label="SuzukiScope"
+        android:label="${appName}"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SuzukiScope">
         <meta-data
@@ -51,7 +51,7 @@
         <service
             android:name=".auto.SuzukiScopeCarAppService"
             android:exported="true"
-            android:label="SuzukiScope"
+            android:label="${appName}"
             android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
