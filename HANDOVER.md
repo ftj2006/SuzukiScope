@@ -10,7 +10,12 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 Release-by-release notes are in [CHANGELOG.md](CHANGELOG.md) and the commit messages; this section is what is true
 now (trimmed 10 Dec 2026).
 
-- Latest release: **1.6.73-alpha (138)**, internal track, 12 Dec 2026, commit a05247e, tag
+- Latest release: **1.6.74-alpha (139)**, internal track, 12 Dec 2026, commit 8a847bb, tag
+  `v1.6.74-alpha-build139` (Release workflow run 48984653840): clearing codes from Android Auto runs to the end and shows
+  the result, faults kept per car, the last car stays on screen as "not confirmed" until its VIN is read, a critical
+  banner, layout switch in the car, dashes until a value is read. Not tried on a real car yet: the clear from Android
+  Auto and the repeated VIN request.
+- Before that: **1.6.73-alpha (138)**, internal track, 12 Dec 2026, commit a05247e, tag
   `v1.6.73-alpha-build138` (Release workflow run 48958951710; the first attempt failed on a Maven Central 429 and a
   re-run uploaded it): named layouts (`SavedLayouts`, one active layout shared by phone and Android Auto), a clock
   gauge, a spacer for text rows, foldable runs and drives. 0-100 now counts when full pedal comes within 5 s of moving
