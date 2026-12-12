@@ -95,14 +95,14 @@ fun GMeter(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Lat ${lateral?.let { "%+.2f".format(it) } ?: "--"}", style = scaleStyle, color = Color(0xFFBDBDBD))
-                Text("Lon ${longitudinal?.let { "%+.2f".format(it) } ?: "--"}", style = scaleStyle, color = Color(0xFFBDBDBD))
+                Text("Lat ${lateral?.let { "%+.2f".format(it) } ?: "\u2013"}", style = scaleStyle, color = Color(0xFFBDBDBD))
+                Text("Lon ${longitudinal?.let { "%+.2f".format(it) } ?: "\u2013"}", style = scaleStyle, color = Color(0xFFBDBDBD))
             }
         }
         Text("G-meter", style = MaterialTheme.typography.titleSmall)
         val peak = envelope.maxOrNull()?.takeIf { it > 0 }
         Text(
-            "Max ${peak?.let { "%.2f".format(it) } ?: "--"} g",
+            "Max ${peak?.let { "%.2f".format(it) } ?: "\u2013"} g",
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

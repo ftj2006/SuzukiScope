@@ -1,6 +1,7 @@
 package com.suzukiscope.android.auto
 
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.ScreenManager
 import androidx.car.app.model.Action
@@ -73,6 +74,7 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
         val layouts = AppState.dashboardViewModel.savedLayouts.value
         val layoutNames = layouts.names
         val nextLayout = layoutNames.takeIf { it.size > 1 }?.let { it[(it.indexOf(layouts.active) + 1) % it.size] }
+        val canClear = AppState.dashboardViewModel.hardwareConnected.value
         val items = ItemList.Builder()
             // Right-hand drive: blank tiles first push the actions to the driver's side of the row, and the most used
             // sit furthest right, nearest the driver.
@@ -84,10 +86,15 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             .addItem(
                 GridItem.Builder()
                     .setTitle("Clear codes")
-                    .setImage(icon(R.drawable.ic_clear_codes, null), GridItem.IMAGE_TYPE_LARGE)
+                    .apply { if (!canClear) setText("Offline") }
+                    .setImage(if (canClear) icon(R.drawable.ic_clear_codes, null) else greyIcon(R.drawable.ic_clear_codes), GridItem.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
-                        screenManager.pop()
-                        screenManager.push(ClearCodesConfirmCarScreen(carContext))
+                        if (canClear) {
+                            screenManager.pop()
+                            screenManager.push(ClearCodesConfirmCarScreen(carContext))
+                        } else {
+                            CarToast.makeText(carContext, "Connect to the car first", CarToast.LENGTH_LONG).show()
+                        }
                     }
                     .build(),
             )
@@ -108,7 +115,7 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             }
             .addItem(
                 GridItem.Builder()
-                    .setTitle(if (isLogging) "Stop recording" else "Record")
+                    .setTitle(if (isLogging) "Stop" else "Record")
                     .apply { if (isLogging) setText("Recording") }
                     .setImage(recordIcon, GridItem.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
@@ -120,7 +127,8 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             .addItem(
                 GridItem.Builder()
                     .setTitle(connectTitle)
-                    .setText(indicator.label)
+                    // After test data, Connect here goes back to the car's adapter, so it isn't labelled as test data.
+                    .apply { if (indicator.kind != ConnectionKind.TEST_DATA || AppState.usesTestData()) setText(indicator.label) }
                     .setImage(connectIcon, GridItem.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
                         AppState.launchAction { AppState.toggleConnection() }
@@ -136,6 +144,16 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             .setItemSize(GridTemplate.ITEM_SIZE_LARGE)
             .setSingleList(items)
             .build()
+    }
+
+    /** For a tile that can't be used right now. Drawn grey, as the car brightens a dark tint until it looks usable. */
+    private fun greyIcon(res: Int): CarIcon {
+        val drawable = androidx.core.content.ContextCompat.getDrawable(carContext, res)!!.mutate()
+        drawable.setTint(0xFF616161.toInt())
+        val bitmap = android.graphics.Bitmap.createBitmap(240, 240, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }
 
     private fun icon(res: Int, tint: CarColor?): CarIcon =

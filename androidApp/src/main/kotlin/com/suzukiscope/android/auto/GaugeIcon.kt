@@ -132,7 +132,7 @@ object GaugeIcon {
         if (!stale) shortPeak?.let { tick(it, SHORT_PEAK_COLOR, 0.23f) }
 
         val shownUnit = displayUnit(unit).takeUnless { shortLabel(label) == "RPM" && it == "rpm" }.orEmpty()
-        val text = if (available) valueText?.invoke(value) ?: formatValue(value, decimals) else "--"
+        val text = if (available) valueText?.invoke(value) ?: formatValue(value, decimals) else "\u2013"
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             // Readable white digits; only warning/critical recolour the number itself.
             this.color = if (stale) STALE_COLOR else alertColor(value, warningThreshold, criticalThreshold, coldThreshold) ?: Color.WHITE
@@ -315,7 +315,7 @@ object GaugeIcon {
         val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val shownUnit = displayUnit(unit)
-        val text = if (value != null && available) valueText?.invoke(value) ?: formatValue(value, decimals) else "--"
+        val text = if (value != null && available) valueText?.invoke(value) ?: formatValue(value, decimals) else "\u2013"
         val centerX = SIZE_PX / 2f
         val valueBaselineY = SIZE_PX * 0.58f
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

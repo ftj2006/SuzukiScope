@@ -88,7 +88,7 @@ object GMeterIcon {
         }
         caption("G-meter", centre - radius * 0.62f)
         val peak = envelope.maxOrNull()?.takeIf { it > 0 }
-        caption("Max ${peak?.let { "%.2f".format(it) } ?: "--"} g", centre + radius * 0.66f)
+        caption("Max ${peak?.let { "%.2f".format(it) } ?: "\u2013"} g", centre + radius * 0.66f)
 
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }

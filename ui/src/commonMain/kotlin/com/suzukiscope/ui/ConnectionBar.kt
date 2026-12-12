@@ -170,9 +170,22 @@ fun ConnectionBar(
         var host by remember(wifiConfigOpen) { mutableStateOf(wifiHost) }
         var port by remember(wifiConfigOpen) { mutableStateOf(wifiPort.toString()) }
         var lockedSsid by remember(wifiConfigOpen) { mutableStateOf(wifiLockedSsid.orEmpty()) }
+        var wifiInfoOpen by remember { mutableStateOf(false) }
+        if (wifiInfoOpen) {
+            InfoPopup(
+                "Wi-Fi adapter",
+                "Wi-Fi connects only while the phone is on the adapter's network. If it drops, the app waits and reconnects " +
+                    "when it's back.\n\nLeave the network blank to lock to the one used by the next successful connection.",
+            ) { wifiInfoOpen = false }
+        }
         AlertDialog(
             onDismissRequest = { wifiConfigOpen = false },
-            title = { Text("Wi-Fi adapter address") },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Wi-Fi adapter", modifier = Modifier.weight(1f))
+                    InfoButton("About the Wi-Fi adapter") { wifiInfoOpen = true }
+                }
+            },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("IP address") }, singleLine = true)
@@ -205,11 +218,6 @@ fun ConnectionBar(
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
-                    Text(
-                        "Wi-Fi connects only while the phone is on this network. If it drops, the app waits and reconnects when it's back. Leave blank to lock to the network of the next successful connection.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
                     if (onOpenWifiSettings != null) {
                         TextButton(onClick = onOpenWifiSettings) { Text("Choose Wi-Fi network") }
                     }

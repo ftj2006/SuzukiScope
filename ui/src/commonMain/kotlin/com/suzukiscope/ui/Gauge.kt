@@ -256,7 +256,7 @@ fun Gauge(
                     modifier = Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.62f),
                 )
                 Text(
-                    if (available) valueText?.invoke(value) ?: formatValue(value, decimals) else "--",
+                    if (available) valueText?.invoke(value) ?: formatValue(value, decimals) else "\u2013",
                     // Tabular digits keep the number from shifting as individual digits change.
                     style = androidx.compose.material3.MaterialTheme.typography.headlineMedium
                         .copy(fontFeatureSettings = "tnum", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),

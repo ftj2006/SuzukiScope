@@ -65,9 +65,9 @@ class DtcViewModel(
     private val _probeStatus = MutableStateFlow<String?>(null)
     val probeStatus: StateFlow<String?> = _probeStatus.asStateFlow()
 
-    /** The latest whole-car scan, or null until one has run. */
-    private val _scan = MutableStateFlow<DtcScanReport?>(null)
-    val scan: StateFlow<DtcScanReport?> = _scan.asStateFlow()
+    /** A scan chosen from Earlier scans; null shows the car's own latest (see [shownScan]). */
+    private val _picked = MutableStateFlow<DtcScanReport?>(null)
+    val picked: StateFlow<DtcScanReport?> = _picked.asStateFlow()
 
     /** Progress or outcome text for [scanAll]. */
     /** Part and software numbers read from each module, kept per car (VIN) on this phone. */
@@ -120,7 +120,6 @@ class DtcViewModel(
 
     fun loadScanHistory(reports: List<DtcScanReport>) {
         _scanHistory.value = reports.sortedByDescending { it.timeMs }.take(MAX_SCANS)
-        if (_scan.value == null) _scan.value = _scanHistory.value.firstOrNull()
     }
 
     /** What happened when a module's codes were cleared, or why a read failed, by module name, shown under that module. */
@@ -157,27 +156,40 @@ class DtcViewModel(
     /** Clears every module in [modules] that showed codes in the latest scan, one after another. */
     suspend fun clearAll(modules: List<ModuleOption>, vin: String?, odometerKm: Int?, nowMs: Long, snapshotFirst: Boolean) =
         withSession({ _scanStatus.value = "Connect to the adapter first" }) { s ->
-            val targets = modulesWithCodes(modules)
+            val targets = modulesWithCodes(modules, vin)
             for ((index, module) in targets.withIndex()) {
                 _scanStatus.value = "Clearing ${module.label} (${index + 1}/${targets.size})"
                 clearOne(s, module, vin, odometerKm, nowMs, snapshotFirst)
             }
-            _scanStatus.value = "Cleared ${targets.size} module(s); ${_scan.value?.totalCodes ?: 0} code(s) left"
+            _scanStatus.value = "Cleared ${targets.size} module(s); ${latestReport(vin)?.totalCodes ?: 0} code(s) left"
         }
 
-    /** The modules among [modules] (the engine included) that showed codes in the latest scan, in scan order. */
-    fun modulesWithCodes(modules: List<ModuleOption>): List<ModuleOption> {
+    /** The modules among [modules] (the engine included) that showed codes in this car's latest scan, in scan order. */
+    fun modulesWithCodes(modules: List<ModuleOption>, vin: String?): List<ModuleOption> {
         val byName = (listOf(ENGINE) + modules).associateBy { it.label }
-        return latestReport()?.modules.orEmpty().filter { it.codes.isNotEmpty() }.mapNotNull { byName[it.name] }
+        return latestReport(vin)?.modules.orEmpty().filter { it.codes.isNotEmpty() }.mapNotNull { byName[it.name] }
     }
 
-    /** Clears the engine codes, optionally saving an engine snapshot first; used from Android Auto too. */
-    suspend fun clearEngine(snapshotFirst: Boolean) =
-        clearModule(ENGINE, latestReport()?.vin, latestReport()?.odometerKm, System.currentTimeMillis(), snapshotFirst)
+    /**
+     * Clears the connected car's engine codes from Android Auto, saving an engine snapshot first, and returns what
+     * happened in words. Run it in a scope that outlives the car screen, or closing the screen stops it half-way.
+     */
+    suspend fun clearEngine(vin: String?, odometerKm: Int?): String {
+        if (_busy.value) return "Not cleared: the app is already reading or clearing codes"
+        _clearOutcomes.value -= ENGINE.label
+        return try {
+            clearModule(ENGINE, vin, odometerKm, System.currentTimeMillis(), snapshotFirst = true)
+            _clearOutcomes.value[ENGINE.label] ?: "Not cleared"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "Not cleared: ${DtcSession.reason(e)}"
+        }
+    }
 
     private suspend fun clearOne(s: DtcSession, module: ModuleOption, vin: String?, odometerKm: Int?, nowMs: Long, snapshotFirst: Boolean) {
         _working.value = module.label
-        val before = latestReport()?.takeIf { it.vin == vin }?.modules?.firstOrNull { it.name == module.label }?.codes.orEmpty()
+        val before = latestReport(vin)?.modules?.firstOrNull { it.name == module.label }?.codes.orEmpty()
         fun say(text: String) { _clearOutcomes.value += (module.label to text) }
         try {
             var saved: String? = null
@@ -250,32 +262,49 @@ class DtcViewModel(
         }
     }
 
-    private fun latestReport(): DtcScanReport? = _scanHistory.value.firstOrNull()
+    private fun latestReport(vin: String?): DtcScanReport? = _scanHistory.value.firstOrNull { it.vin == vin }
+
+    private var shownCar: String? = null
+    private var carShown = false
+
+    /** Call with the car on screen: another car's outcomes, progress text and picked scan are dropped. */
+    fun onCar(vin: String?) {
+        if (carShown && vin == shownCar) return
+        if (_busy.value) return
+        if (carShown) {
+            _picked.value = null
+            _scanStatus.value = null
+            _clearOutcomes.value = emptyMap()
+        }
+        carShown = true
+        shownCar = vin
+    }
 
     /**
      * Puts a single module's result in place of its entry in the latest scan of the same car. With no such scan, it
      * starts a partial report holding just this module.
      */
     private fun record(module: ScanModule, vin: String?, odometerKm: Int?, nowMs: Long) {
-        val latest = latestReport()
-        _scanHistory.value = if (latest != null && latest.vin == vin) {
-            listOf(latest.withModule(module)) + _scanHistory.value.drop(1)
+        val history = _scanHistory.value
+        val at = history.indexOfFirst { it.vin == vin }
+        _scanHistory.value = if (at >= 0) {
+            history.toMutableList().apply { set(at, history[at].withModule(module)) }
         } else {
-            (listOf(DtcScanReport(nowMs, vin, odometerKm, listOf(module), partial = true)) + _scanHistory.value).take(MAX_SCANS)
+            (listOf(DtcScanReport(nowMs, vin, odometerKm, listOf(module), partial = true)) + history).take(MAX_SCANS)
         }
-        _scan.value = _scanHistory.value.first()
+        _picked.value = null
         scanHistorySink?.invoke(_scanHistory.value)
     }
 
-    /** Shows an earlier scan in place of the latest one. */
-    fun showScan(report: DtcScanReport) {
-        _scan.value = report
+    /** Shows an earlier scan in place of the car's latest one; null goes back to the latest. */
+    fun showScan(report: DtcScanReport?) {
+        _picked.value = report
         _scanStatus.value = null
     }
 
     fun deleteScan(report: DtcScanReport) {
         _scanHistory.value = _scanHistory.value - report
-        if (_scan.value == report) _scan.value = _scanHistory.value.firstOrNull()
+        if (_picked.value == report) _picked.value = null
         scanHistorySink?.invoke(_scanHistory.value)
     }
 
@@ -297,7 +326,7 @@ class DtcViewModel(
             }
             persistUnresponsiveModules(_unresponsiveModules.value)
             val report = DtcScanReport(nowMs, vin, odometerKm, results)
-            _scan.value = report
+            _picked.value = null
             _scanHistory.value = (listOf(report) + _scanHistory.value).take(MAX_SCANS)
             scanHistorySink?.invoke(_scanHistory.value)
             val answered = results.count { it.answered }
@@ -493,6 +522,10 @@ class DtcViewModel(
     }
 
     companion object {
+        /** The scan to show: the [picked] one, otherwise the newest for the car [vin]. Never another car's by itself. */
+        fun shownScan(history: List<DtcScanReport>, picked: DtcScanReport?, vin: String?): DtcScanReport? =
+            picked?.takeIf { it in history } ?: history.firstOrNull { it.vin == vin }
+
         // Gives the ECU a moment to finish erasing before its tables are read back.
         private const val CLEAR_SETTLE_MS = 1000L
         /** Scans kept on the phone. */

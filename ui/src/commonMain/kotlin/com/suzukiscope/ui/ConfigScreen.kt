@@ -648,26 +648,7 @@ fun ConfigScreen(
         }
     }
 
-    if (debugLogOpen) {
-        AlertDialog(
-            onDismissRequest = { debugLogOpen = false },
-            title = { Text("Connection logs") },
-            text = {
-                Text(
-                    viewModel.connectionLogsForExport().joinToString("\n\n") { log ->
-                        "Connection ${log.id}\n${log.contents}"
-                    }.ifEmpty { "No connection logs recorded." },
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { debugLogOpen = false }) { Text("Close") }
-            },
-            dismissButton = onShareLogs?.let { share ->
-                { TextButton(onClick = share) { Text("Share") } }
-            },
-        )
-    }
+    if (debugLogOpen) ConnectionLogDialog(viewModel, onShare = onShareLogs) { debugLogOpen = false }
 }
 
 private const val MAX_AUTO_ROWS = 4
@@ -1055,9 +1036,22 @@ internal fun ActionRow(description: String, action: String, enabled: Boolean = t
 private fun ClockDialog(viewModel: DashboardViewModel, onDismiss: () -> Unit) {
     val fields by viewModel.fields.collectAsState()
     val space = fields.firstOrNull { it.isClock }?.spaceBefore ?: return
+    var infoOpen by remember { mutableStateOf(false) }
+    if (infoOpen) {
+        InfoPopup(
+            "Space before the clock",
+            "For a clock in a text row. On Android Auto it's counted in blank characters, so set it while parked, watching " +
+                "the car's screen. On the phone, anything above 0 puts the clock at the right edge.",
+        ) { infoOpen = false }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Space before the clock") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Space before the clock", modifier = Modifier.weight(1f))
+                InfoButton("About the space") { infoOpen = true }
+            }
+        },
         text = {
             Column {
                 Row(
@@ -1071,12 +1065,6 @@ private fun ClockDialog(viewModel: DashboardViewModel, onDismiss: () -> Unit) {
                         SmallAction("+$step", enabled = space < FieldDefinition.MAX_SPACE_BEFORE) { viewModel.setClockSpaceBefore(space + step) }
                     }
                 }
-                Text(
-                    "In a text row. On Android Auto it's counted in blank characters, so set it while parked, watching " +
-                        "the car's screen. On the phone, anything above 0 puts the clock at the right edge.",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
@@ -1109,39 +1097,69 @@ private fun FieldSettingsDialog(
     var updateEveryMs by remember(field.id) { mutableStateOf(field.updateEveryMs) }
     // Null follows the field's default, which depends on the update rate chosen above it.
     var priority by remember(field.id) { mutableStateOf(field.priority) }
-    var priorityHelpOpen by remember { mutableStateOf(false) }
+    var help by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val entered = listOf(
+        shortNameText, hideTitle, minText, maxText, coldText, warningText, criticalText, flashMiOnCritical, chime, speak,
+        coldEngineText, updateEveryMs, priority,
+    )
+    val original = remember(field.id) { entered }
+    var discardAsked by remember { mutableStateOf(false) }
+    val close = { if (entered != original) discardAsked = true else onDismiss() }
     val unit = displayUnit(field.unit)
     val isPercentage = unit == "%"
     val typography = androidx.compose.material3.MaterialTheme.typography
 
-    if (priorityHelpOpen) InfoPopup("Priority", PRIORITY_HELP) { priorityHelpOpen = false }
+    // Anything typed that isn't a number stops Save, rather than being saved as no limit at all.
+    fun wrong(text: String) = text.isNotBlank() && parseDecimal(text) == null
+    val scaleError = if (isPercentage) null else {
+        val low = parseDecimal(minText)
+        val high = parseDecimal(maxText)
+        when {
+            low == null || high == null -> "Enter a number for both"
+            low >= high -> "Minimum must be below maximum"
+            else -> null
+        }
+    }
+    // Fields that can read below zero get a sign button, as number keyboards often have no minus key.
+    val signed = (parseDecimal(minText) ?: 0.0) < 0.0 || unit == "\u00B0C"
+    val canSave = scaleError == null && listOf(coldText, warningText, criticalText, coldEngineText).none(::wrong)
+
+    help?.let { (title, text) -> InfoPopup(title, text) { help = null } }
+    if (discardAsked) {
+        AlertDialog(
+            onDismissRequest = { discardAsked = false },
+            title = { Text("Discard your changes?") },
+            confirmButton = { TextButton(onClick = { discardAsked = false; onDismiss() }) { Text("Discard") } },
+            dismissButton = { TextButton(onClick = { discardAsked = false }) { Text("Keep editing") } },
+        )
+    }
     androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = close) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Field settings", style = typography.titleLarge)
                         Text(field.label, style = typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(onClick = {
+                    TextButton(enabled = canSave, onClick = {
                         onSave(
                             shortNameText.trim().ifBlank { null },
                             hideTitle,
-                            if (isPercentage) null else minText.toDoubleOrNull(),
-                            if (isPercentage) null else maxText.toDoubleOrNull(),
-                            coldText.toDoubleOrNull(),
-                            warningText.toDoubleOrNull(),
-                            criticalText.toDoubleOrNull(),
-                            flashMiOnCritical && criticalText.toDoubleOrNull() != null,
+                            if (isPercentage) null else parseDecimal(minText),
+                            if (isPercentage) null else parseDecimal(maxText),
+                            parseDecimal(coldText),
+                            parseDecimal(warningText),
+                            parseDecimal(criticalText),
+                            flashMiOnCritical && parseDecimal(criticalText) != null,
                             chime,
                             speak,
-                            coldEngineText.toDoubleOrNull(),
+                            parseDecimal(coldEngineText),
                             updateEveryMs,
                             priority,
                         )
@@ -1152,7 +1170,9 @@ private fun FieldSettingsDialog(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    SubHeading("Name")
+                    HelpHeading("Name") {
+                        help = "Short name" to "Replaces the full name on gauges, text chips and Android Auto. Leave it blank for \"${chipLabel(field.label)}\"."
+                    }
                     OutlinedTextField(
                         value = shortNameText,
                         onValueChange = { shortNameText = it.take(16) },
@@ -1160,11 +1180,6 @@ private fun FieldSettingsDialog(
                         placeholder = { Text("Default: ${chipLabel(field.label)}") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        "Replaces the full name on gauges, text chips and Android Auto. Leave blank for \"${chipLabel(field.label)}\".",
-                        style = typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
                     )
                     // The G-meter and power dial have their names underneath, not on the dial.
                     if (!field.isGForceMeter && field.id != com.suzukiscope.core.session.PowerTorqueGauge.ID) {
@@ -1177,21 +1192,24 @@ private fun FieldSettingsDialog(
                     if (!isPercentage) {
                         SubHeading("Gauge scale")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            NumberField(
                                 value = minText,
-                                onValueChange = { minText = it },
-                                label = { Text("Minimum \u2014 $unit") },
-                                singleLine = true,
+                                onChange = { minText = it },
+                                label = "Minimum \u2014 $unit",
+                                signed = (parseDecimal(minText) ?: 0.0) <= 0.0 || signed,
                                 modifier = Modifier.weight(1f),
                             )
-                            OutlinedTextField(
+                            NumberField(
                                 value = maxText,
-                                onValueChange = { maxText = it },
-                                label = { Text("Maximum \u2014 $unit") },
-                                singleLine = true,
+                                onChange = { maxText = it },
+                                label = "Maximum \u2014 $unit",
+                                signed = signed,
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+                    scaleError?.let {
+                        Text(it, style = typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
                     }
                     val learned = if (field.learnedMin != null && field.learnedMax != null) {
                         "Learned from your drives: ${"%.1f".format(field.learnedMin)} \u2013 ${"%.1f".format(field.learnedMax)} $unit"
@@ -1205,33 +1223,33 @@ private fun FieldSettingsDialog(
 
                     SubHeading("Limits")
                     if (unit == "\u00B0C") {
-                        OutlinedTextField(
+                        NumberField(
                             value = coldText,
-                            onValueChange = { coldText = it },
-                            label = { Text("Cold below \u2014 $unit") },
-                            supportingText = { Text("Shown in blue while warming up. Leave blank for none.") },
-                            singleLine = true,
+                            onChange = { coldText = it },
+                            label = "Cold below \u2014 $unit",
+                            signed = signed,
                             modifier = Modifier.fillMaxWidth(),
+                            support = "Shown in blue while warming up. Leave blank for none.",
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                        NumberField(
                             value = warningText,
-                            onValueChange = { warningText = it },
-                            label = { Text("Warning \u2014 $unit") },
-                            singleLine = true,
+                            onChange = { warningText = it },
+                            label = "Warning \u2014 $unit",
+                            signed = signed,
                             modifier = Modifier.weight(1f),
                         )
-                        OutlinedTextField(
+                        NumberField(
                             value = criticalText,
-                            onValueChange = { criticalText = it },
-                            label = { Text("Critical \u2014 $unit") },
-                            singleLine = true,
+                            onChange = { criticalText = it },
+                            label = "Critical \u2014 $unit",
+                            signed = signed,
                             modifier = Modifier.weight(1f),
                         )
                     }
                     Text("When critical", style = typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-                    val hasCritical = criticalText.toDoubleOrNull() != null
+                    val hasCritical = parseDecimal(criticalText) != null
                     listOf(
                         Triple("Engine light (CAN engine ECU only)", flashMiOnCritical) { on: Boolean -> flashMiOnCritical = on },
                         Triple("Chime", chime) { on: Boolean -> chime = on },
@@ -1245,17 +1263,20 @@ private fun FieldSettingsDialog(
                     // Only gauges read with the engine's own table can be checked against its oil temperature.
                     val onEngineTable = field.request.targetAddress == 0x7E0 && field.request.mode == 0x21 && field.request.params == listOf(0x00)
                     if (onEngineTable && field.derivedMetric == null && (unit == "rpm" || unit == "bar")) {
-                        OutlinedTextField(
+                        NumberField(
                             value = coldEngineText,
-                            onValueChange = { coldEngineText = it },
-                            label = { Text("Limit while engine is cold \u2014 $unit") },
-                            supportingText = { Text("Says \"Engine cold\" above this until the oil is warm. Leave blank for none.") },
-                            singleLine = true,
+                            onChange = { coldEngineText = it },
+                            label = "Limit while engine is cold \u2014 $unit",
+                            signed = signed,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            support = "Says \"Engine cold\" above this until the oil is warm. Leave blank for none.",
                         )
                     }
 
-                    SubHeading("Update rate")
+                    HelpHeading("Update rate") {
+                        help = "Update rate" to "Slower rates keep the fast gauges quick when this field is read from a table of its own " +
+                            "(a tag other than ENG1). Fields that share the main ENG1 read cost nothing either way."
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0L to "Every cycle", 2_000L to "2 s", 10_000L to "10 s", 60_000L to "60 s").forEach { (ms, label) ->
                             androidx.compose.material3.FilterChip(
@@ -1265,19 +1286,10 @@ private fun FieldSettingsDialog(
                             )
                         }
                     }
-                    Text(
-                        "Slower rates keep the fast gauges quick when this field is read from a table of its own (a tag other than ENG1). " +
-                            "Fields that share the main ENG1 read cost nothing either way.",
-                        style = typography.bodySmall,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
 
                     val defaultPriority = com.suzukiscope.core.field.defaultPollPriority(field.copy(updateEveryMs = updateEveryMs))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SubHeading("Priority")
-                        IconButton(onClick = { priorityHelpOpen = true }) {
-                            Icon(Icons.Outlined.Info, contentDescription = "How priority works", modifier = Modifier.size(18.dp))
-                        }
+                    HelpHeading("Priority") {
+                        help = "Priority" to "This sets the whole module (${moduleName(field)}): it runs at the priority of its fastest field in use.\n\n" + PRIORITY_HELP
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         com.suzukiscope.core.field.PollPriority.entries.forEach { choice ->
@@ -1289,15 +1301,44 @@ private fun FieldSettingsDialog(
                             )
                         }
                     }
-                    Text(
-                        "Applies to the whole module (${moduleName(field)}): it runs at the priority of its fastest field in use.",
-                        style = typography.bodySmall,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
                 }
             }
         }
     }
+}
+
+/** A [SubHeading] with an info icon beside it. */
+@Composable
+private fun HelpHeading(text: String, onHelp: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SubHeading(text)
+        // Level with the heading's words, which sit low in their row.
+        Box(Modifier.padding(top = 8.dp)) { InfoButton("About $text", onHelp) }
+    }
+}
+
+/** A number box with the number keyboard: takes a decimal point or comma, and goes red on anything else. */
+@Composable
+private fun NumberField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    signed: Boolean,
+    modifier: Modifier = Modifier,
+    support: String? = null,
+) {
+    val wrong = value.isNotBlank() && parseDecimal(value) == null
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        isError = wrong,
+        supportingText = if (wrong) ({ Text("Not a number") }) else support?.let { { Text(it) } },
+        trailingIcon = if (!signed) null else ({ TextButton(onClick = { onChange(flipSign(value)) }) { Text("\u00B1") } }),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+        singleLine = true,
+        modifier = modifier,
+    )
 }
 
 internal const val PRIORITY_HELP =

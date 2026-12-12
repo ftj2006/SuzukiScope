@@ -85,7 +85,25 @@ class ScreenPictures {
                 screen.save("9-faults")
                 screen.press("not read yet)")
                 screen.save("9b-faults-all")
+                screen.press("Earlier scans")
+                screen.save("9c-faults-earlier")
+                screen.press("Other car")
+                screen.save("9d-faults-other-car")
+                screen.press("Back to latest")
+                screen.press("Fuel")
+                screen.save("9e-fuel")
+                screen.press("Vehicle")
+                screen.press("Open")
+                screen.save("9f-outputs-not-connected")
+                screen.press("Back")
+                screen.press("Configure fields")
+                screen.press("Field settings")
+                screen.save("9g-field-settings")
+                screen.press("Back")
                 screen.press("Dashboard")
+                screen.press("Share recordings")
+                screen.save("9h-recordings")
+                screen.press("Close")
                 kotlinx.coroutines.runBlocking { connectWithoutVin(viewModel) }
                 screen.settle()
                 screen.save("10-car-not-confirmed")
@@ -99,7 +117,8 @@ class ScreenPictures {
     @androidx.compose.runtime.Composable
     private fun App(viewModel: DashboardViewModel) = AppScreen(
         dashboardViewModel = viewModel,
-        dtcViewModel = DtcViewModel(),
+        dtcViewModel = androidx.compose.runtime.remember { DtcViewModel().apply { loadScanHistory(scans()) } },
+        recordings = recordings,
         connectionBar = { trailing ->
             ConnectionBar(
                 status = "Connected: test data", onToggleConnection = {}, onSelectWifi = {}, onSelectBluetooth = {},
@@ -125,8 +144,10 @@ class ScreenPictures {
         viewModel.refreshFields()
         viewModel.addLayout("Track")
         viewModel.selectLayout("Daily")
+        viewModel.loadVehicleProfiles("""{"activeVin":"$vin","vehicles":{"$vin":{"friendlyName":"My Swift"},"JSAAZC33S00000002":{"friendlyName":"Other car"}}}""")
         viewModel.loadDriveLog(DriveLog(drives = drives()).toJson())
         viewModel.loadPullLog(listOf(launch(start + 780_000, 7_400, 107.0), launch(start + 3_000_000, 8_200, 101.0)).fold(PullLog()) { log, pull -> log.withPull(pull) }.toJson())
+        viewModel.setFuelTrackingEnabled(true)
         viewModel.start()
         return viewModel
     }
@@ -140,6 +161,24 @@ class ScreenPictures {
         val source = com.suzukiscope.core.session.Elm327LiveDataSource(silent, com.suzukiscope.core.elm327.Elm327Protocol.CAN_11BIT_500K)
         source.connect()
         viewModel.useSource(source, startPolling = false)
+    }
+
+    /** This car's scan, and a newer one from another car. */
+    private fun scans(): List<com.suzukiscope.core.dtc.DtcScanReport> {
+        fun scan(at: Long, car: String, vararg codes: String) = com.suzukiscope.core.dtc.DtcScanReport(
+            at, car, 45_000,
+            listOf(com.suzukiscope.core.dtc.ScanModule("Engine", codes.map { com.suzukiscope.core.dtc.ScanCode(it, 0x20, "Made-up description") }, answered = true)),
+        )
+        return listOf(scan(start, vin, "P0171"), scan(start + 60_000, "JSAAZC33S00000002", "P0300", "P0301"))
+    }
+
+    private val recordings = object : com.suzukiscope.ui.RecordingsStore {
+        override fun list() = listOf("run-000001-20261212-100305.csv", "raw-000001-20261212-100305.txt", "run-000002-20261211-181200.csv").mapIndexed { i, name ->
+            com.suzukiscope.ui.Recording("$i", "suzukiscope-$name", if (i < 2) "2026-12-12" else "2026-12-11", "Logs", 8_000_000L / (i + 1), start - i)
+        }
+        override fun preview(id: String) = "time_ms,field,value"
+        override fun share(ids: List<String>) = Unit
+        override fun delete(ids: List<String>) = Unit
     }
 
     private fun drives() = listOf(

@@ -104,6 +104,8 @@ internal fun FuelPage(
         summary = refills.lastOrNull()?.let { tankEconomy(it) } ?: "No refills recorded yet",
         expanded = true,
         onToggle = null,
+        info = "Estimated from the fuel level when the app next connects, so judge it over several tanks. " +
+            "Top-ups under about 5 L are not counted. Tap a refill to enter the litres from the pump.",
     ) {
         average?.let {
             val tanks = refills.count { refill -> refill.litresPer100Km != null }
@@ -113,13 +115,14 @@ internal fun FuelPage(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        Text(
-            "Estimated from the fuel level when the app next connects, so judge it over several tanks. " +
-                "Top-ups under about 5 L are not counted. Tap a refill to enter the litres from the pump.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        if (refills.isEmpty()) {
+            Text(
+                "Refills appear here after you fill up",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         if (refills.isNotEmpty() && onShare != null) {
             Button(onClick = onShare, modifier = Modifier.padding(top = 8.dp)) { Text("Share CSV") }
         }

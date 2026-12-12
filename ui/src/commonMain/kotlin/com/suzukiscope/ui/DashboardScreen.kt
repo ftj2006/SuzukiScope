@@ -85,7 +85,9 @@ fun DashboardScreen(
     val vehicleVin by viewModel.vehicleVin.collectAsState()
     var showGraphs by rememberSaveable { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
-    if (showRecordings && recordings != null) RecordingsDialog(recordings) { showRecordings = false }
+    if (showRecordings && recordings != null) {
+        RecordingsDialog(recordings, carName = { tag -> viewModel.friendlyNameForTag(tag) ?: tag }) { showRecordings = false }
+    }
 
     // Header spacing: 4 dp within a block, 8 dp between blocks (toolbar, status, vehicle, chips), 12 dp at the edges.
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -288,7 +290,8 @@ fun DashboardScreen(
                         coldThreshold = field.coldThreshold.takeIf { field.id in values },
                         decimals = field.decimals,
                         stale = field.id in staleFields,
-                        available = field.derivedMetric == null || field.id in values,
+                        // A dash until it has been read, rather than the dial's resting value.
+                        available = field.id in values,
                         majorTickInterval = field.gaugeMajorTickInterval,
                         minorTickInterval = field.gaugeMinorTickInterval,
                         vacuumMajorTickInterval = field.gaugeVacuumMajorTickInterval,

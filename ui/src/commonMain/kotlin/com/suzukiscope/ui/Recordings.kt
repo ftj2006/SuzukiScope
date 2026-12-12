@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -41,21 +43,51 @@ internal fun formatSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+/** The kind of file, from the start of its name: "suzukiscope-connection-log-..." is a "Connection log". */
+private fun recordingKind(name: String): String {
+    val start = Regex("-(?:[A-Z0-9]{6}-)?(?:\\d{8}-\\d{6}|\\d{13})").find(name)?.range?.first ?: name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+    val words = name.take(start).removePrefix("suzukiscope-").replace('-', ' ')
+    return if (words == "raw") "Raw replies" else words.replaceFirstChar { it.uppercase() }
+}
+
+/**
+ * What a recording is called in the list: its kind and time ("Run 10:03:05"), from the time in its file name or, without
+ * one, when it was saved. The file name itself starts the same for every recording, so a phone's width never shows the
+ * part that differs.
+ */
+internal fun recordingTitle(recording: Recording): String {
+    val time = Regex("-\\d{8}-(\\d{2})(\\d{2})(\\d{2})").find(recording.name)?.destructured?.let { (h, m, s) -> "$h:$m:$s" }
+        ?: com.suzukiscope.core.session.formatDateTime(recording.modifiedMs).substringAfter(' ')
+    return "${recordingKind(recording.name)} $time"
+}
+
+/** The second line: the car it came from and its size. */
+internal fun recordingDetails(recording: Recording, carName: (tag: String) -> String): String {
+    val folder = com.suzukiscope.core.session.carFolderName(recording.name)
+    return (if (folder == com.suzukiscope.core.session.NO_VIN_FOLDER) "Car not known" else carName(folder)) + " \u00B7 " + formatSize(recording.sizeBytes)
+}
+
 /** Recordings grouped by day, newest first; tick several and share or delete them together. */
 @Composable
-fun RecordingsDialog(store: RecordingsStore, onDismiss: () -> Unit) {
+fun RecordingsDialog(store: RecordingsStore, carName: (tag: String) -> String = { it }, onDismiss: () -> Unit) {
     var items by remember { mutableStateOf(store.list().sortedByDescending { it.modifiedMs }) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
-    var previewText by remember { mutableStateOf<String?>(null) }
+    var previewed by remember { mutableStateOf<Recording?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val byDay = items.groupBy { it.day }
 
-    previewText?.let { text ->
+    previewed?.let { file ->
         AlertDialog(
-            onDismissRequest = { previewText = null },
-            title = { Text("Start of file") },
-            text = { Text(text, style = MaterialTheme.typography.bodySmall) },
-            confirmButton = { TextButton(onClick = { previewText = null }) { Text("OK") } },
+            onDismissRequest = { previewed = null },
+            title = { Text(recordingTitle(file)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(file.name, style = MaterialTheme.typography.labelMedium)
+                    Text("Start of the file:", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
+                    Text(remember(file.id) { store.preview(file.id) }, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { previewed = null }) { Text("OK") } },
         )
     }
     if (confirmDelete) {
@@ -96,7 +128,7 @@ fun RecordingsDialog(store: RecordingsStore, onDismiss: () -> Unit) {
                         items(files, key = { it.id }) { file ->
                             Row(
                                 Modifier.fillMaxWidth().clickable {
-                                    if (selected.isEmpty()) previewText = store.preview(file.id)
+                                    if (selected.isEmpty()) previewed = file
                                     else selected = if (file.id in selected) selected - file.id else selected + file.id
                                 },
                                 verticalAlignment = Alignment.CenterVertically,
@@ -107,8 +139,8 @@ fun RecordingsDialog(store: RecordingsStore, onDismiss: () -> Unit) {
                                     onCheckedChange = { selected = if (it) selected + file.id else selected - file.id },
                                 )
                                 Column(Modifier.weight(1f)) {
-                                    Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                    Text("${file.kind} · ${formatSize(file.sizeBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(recordingTitle(file), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                    Text(recordingDetails(file, carName), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }

@@ -150,6 +150,11 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                             }
                         }
                         launch {
+                            AppState.dashboardViewModel.recordingNotices.collect {
+                                CarToast.makeText(carContext, it, CarToast.LENGTH_LONG).show()
+                            }
+                        }
+                        launch {
                             AppState.recordingSaved.collect { path ->
                                 CarToast.makeText(carContext, "Recording saved: $path", CarToast.LENGTH_LONG).show()
                             }
@@ -276,7 +281,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         markers.limitHit(field.id, now),
                         field.gaugeMajorTickInterval,
                         field.gaugeMinorTickInterval,
-                        available = field.derivedMetric == null || field.id in values,
+                        // A dash until it has been read, rather than the dial's resting value.
+                        available = field.id in values,
                         vacuumMajorTickInterval = field.gaugeVacuumMajorTickInterval,
                         labelDivisor = field.gaugeLabelDivisor,
                         valueText = { com.suzukiscope.ui.valueText(field, it) },
@@ -316,7 +322,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             val fabs = listOf(
                 Action.Builder()
                     .setIcon(GaugeIcon.moreActionsIcon(false))
-                    .setBackgroundColor(if (isLogging && flashOn) CarColor.RED else connectionColor(status, isConnected))
+                    .setBackgroundColor(if (isLogging && flashOn) CarColor.RED else connectionColor(AppState.indicator.value))
                     .setOnClickListener {
                         carContext.getCarService(ScreenManager::class.java).push(ActionsCarScreen(carContext))
                     }
@@ -503,7 +509,9 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         points: List<com.suzukiscope.core.log.Reading>,
         now: Long,
     ): Template {
-        val tiles = GaugeHistoryIcon.renderTiles(AppState.dashboardViewModel.gaugeLabel(field), points, field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
+        // The line drawn for the power and torque gauge is its power.
+        val title = if (field.id == com.suzukiscope.core.session.PowerTorqueGauge.ID) "Power" else AppState.dashboardViewModel.gaugeLabel(field)
+        val tiles = GaugeHistoryIcon.renderTiles(title, points, field.unit, now, field.gaugeMin, field.gaugeMax, field.decimals)
         val close = OnClickListener { showGraph(null) }
         val builder = SectionedItemTemplate.Builder().addAction(graphBackAction())
         tiles.forEach { row ->
@@ -534,12 +542,12 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     /** With no header there's no status text, so the connect button's colour carries the state. */
-    private fun connectionColor(status: String, isConnected: Boolean): CarColor = when {
-        status.startsWith("Waiting for Wi-Fi") ||
-            status.contains("Connecting", ignoreCase = true) ||
-            status.contains("reconnecting", ignoreCase = true) -> CarColor.YELLOW
-        isConnected -> CarColor.GREEN
-        else -> CarColor.SECONDARY
+    private fun connectionColor(indicator: com.suzukiscope.ui.ConnectionIndicator): CarColor = when (indicator.phase) {
+        com.suzukiscope.ui.ConnectionPhase.CONNECTING, com.suzukiscope.ui.ConnectionPhase.WAITING -> CarColor.YELLOW
+        com.suzukiscope.ui.ConnectionPhase.CONNECTED ->
+            if (indicator.kind == com.suzukiscope.ui.ConnectionKind.TEST_DATA) CarColor.SECONDARY else CarColor.GREEN
+        com.suzukiscope.ui.ConnectionPhase.ERROR -> CarColor.RED
+        com.suzukiscope.ui.ConnectionPhase.IDLE -> CarColor.SECONDARY
     }
 
     /** Car template titles are host-styled (large, fixed size) so the only lever we have to make

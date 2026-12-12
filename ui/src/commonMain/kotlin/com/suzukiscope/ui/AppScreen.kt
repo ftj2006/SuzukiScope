@@ -93,9 +93,11 @@ fun AppScreen(
     val friendlyName by dashboardViewModel.vehicleFriendlyName.collectAsState()
     val scans by dtcViewModel.scanHistory.collectAsState()
     val liveValues by dashboardViewModel.values.collectAsState()
-    // Fail safe: engine-running-only outputs stay greyed unless we see a positive live RPM.
+    val staleFields by dashboardViewModel.staleFields.collectAsState()
+    val hardwareConnected by dashboardViewModel.hardwareConnected.collectAsState()
+    // Fail safe: engine-running-only outputs stay greyed unless we see a positive live RPM, read just now from the car.
     val rpm = liveValues["engine.rpm"]
-    val engineRunning = rpm != null && rpm > 0.0
+    val engineRunning = rpm != null && rpm > 0.0 && "engine.rpm" !in staleFields
     val graphField = fullScreenGraphFieldId?.let(dashboardViewModel.registry::get)
     // The power and torque gauge opens the recorded runs instead of a history graph.
     val openGraph: (String) -> Unit = { id ->
@@ -117,13 +119,22 @@ fun AppScreen(
         if (tab == 1) dashboardViewModel.loadFullCatalog(FieldCatalogLoader.loadFullCatalog())
     }
 
+    // Back from the other tabs goes to the dashboard first, rather than leaving the app. The graph and full screen
+    // have their own Back handling in the activity.
+    backHandler(tab != 0 && !showOutputs && graphField == null && !gaugesFullScreen) { tab = 0 }
     backHandler(showOutputs) { showOutputs = false }
+    androidx.compose.runtime.DisposableEffect(showOutputs) {
+        dashboardViewModel.outputTestsOpen = showOutputs
+        onDispose { dashboardViewModel.outputTestsOpen = false }
+    }
+    LaunchedEffect(Unit) { dashboardViewModel.recordingNotices.collect { onToast(it) } }
 
     if (showOutputs) {
         OutputControlsScreen(
             dtcViewModel = dtcViewModel,
             engineRunning = engineRunning,
             coolantC = liveValues["engine.water_temp"],
+            connected = hardwareConnected,
             rpm = rpm,
             onClose = { showOutputs = false },
             modifier = modifier.fillMaxSize(),
@@ -252,6 +263,7 @@ fun AppScreen(
                     formatTime = formatTime,
                     nowMs = nowMs,
                     onShareText = onShareText,
+                    carName = { other -> com.suzukiscope.core.session.carTag(other).let { dashboardViewModel.friendlyNameForTag(it) ?: it } },
                     page = diagnosticsPage,
                     onPageChange = { diagnosticsPage = it },
                     vehicleTools = { EcuToolsSection(dashboardViewModel) },

@@ -192,3 +192,9 @@ class HeldChipWidths {
         return listOfNotNull(longest[key], widestChipText(field), current).maxBy { it.length }.also { longest[key] = it }
     }
 }
+
+/** A typed number, with a decimal point or comma; null when blank or not a number. */
+fun parseDecimal(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
+/** [text] with its sign flipped, for number keyboards without a minus key. */
+fun flipSign(text: String): String = text.trim().let { if (it.startsWith("-")) it.drop(1) else "-$it" }

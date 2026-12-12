@@ -143,12 +143,19 @@ class DashboardViewModel(
     /** The fields on the dashboard: enabled and holding a slot in a row. Parked fields aren't shown or polled. */
     fun dashboardFields(): List<FieldDefinition> = _autoLayout.value.shownFields(fields.value)
 
+    /** Output tests depend on live rpm and coolant, so both are read while that screen is open, on the dashboard or not. */
+    @Volatile var outputTestsOpen = false
+
+    /** True while a real adapter is installed as the source (not idle and not test data). */
+    private val _hardwareConnected = MutableStateFlow(source is Elm327LiveDataSource)
+    val hardwareConnected: StateFlow<Boolean> = _hardwareConnected.asStateFlow()
+
     private fun polledFields(): List<FieldDefinition> {
         val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
         val gMeterShown = GForceFieldIds.METER in shownIds
         val polled = fields.value.filterNot { it.isGForceMeter || it.isAppItem }.filter {
             it.id in shownIds || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
-                || (gMeterShown && it.id == GForceFieldIds.LATERAL)
+                || (gMeterShown && it.id == GForceFieldIds.LATERAL) || (outputTestsOpen && it.id in OUTPUT_TEST_FIELDS)
         }
         val recordGearbox = _isLogging.value && _rawRepliesEnabled.value &&
             _transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC
@@ -196,7 +203,10 @@ class DashboardViewModel(
     private suspend fun trackStaleFields() {
         while (true) {
             val now = currentTimeMillis()
-            val shown = dashboardFields()
+            val shown = dashboardFields().let { onDash ->
+                if (!outputTestsOpen) onDash
+                else onDash + fields.value.filter { field -> field.id in OUTPUT_TEST_FIELDS && onDash.none { it.id == field.id } }
+            }
             // The G-meter greys out on its lateral sensor, which needn't be a gauge of its own.
             val lateral = registry.get(com.suzukiscope.core.gforce.GForceFieldIds.LATERAL)
                 ?.takeIf { shown.any { field -> field.isGForceMeter } }
@@ -1003,6 +1013,7 @@ class DashboardViewModel(
         const val WIDEN_AFTER_READINGS = 3
         const val MIN_SPAN_FRACTION = 0.2
         const val STALE_MS = 2000L
+        val OUTPUT_TEST_FIELDS = setOf("engine.rpm", "engine.water_temp")
         const val VIN_RETRY_MS = 30_000L
         const val VIN_KEEP_MS = 5 * 60_000L
         const val VIN_QUICK_RETRIES = 10
@@ -1060,6 +1071,7 @@ class DashboardViewModel(
         (source as? Elm327LiveDataSource)?.stopKeepAlive()
         (source as? Elm327LiveDataSource)?.onRawReply = null
         source = newSource
+        _hardwareConnected.value = newSource is Elm327LiveDataSource
         (newSource as? Elm327LiveDataSource)?.startKeepAlive(scope)
         (newSource as? Elm327LiveDataSource)?.onRawReply = ::recordRawReply
         session = newSession()
@@ -1735,10 +1747,16 @@ class DashboardViewModel(
         _sessionId.value = newSessionId()
         runVin = currentVin
         _isLogging.value = true
+        if (pollJob == null) _recordingNotices.tryEmit("Not connected: recording starts once readings come in")
     }
+
+    private val _recordingNotices = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Short messages about a recording that isn't saving anything, for the phone and the car's screen. */
+    val recordingNotices: SharedFlow<String> = _recordingNotices.asSharedFlow()
 
     fun stopLogging() {
         _isLogging.value = false
+        if (recorder.readings().isEmpty()) _recordingNotices.tryEmit("Nothing was recorded")
         finishCurrentRun()
         recorder.clear()
     }

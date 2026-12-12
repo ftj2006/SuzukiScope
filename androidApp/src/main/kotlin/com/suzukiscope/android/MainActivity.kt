@@ -366,19 +366,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (connectionLogsOpen) {
-                    AlertDialog(
-                        onDismissRequest = { connectionLogsOpen = false },
-                        title = { Text("Connection logs") },
-                        text = {
-                            Text(
-                                viewModel.connectionLogsForExport().joinToString("\n\n") { log ->
-                                    "Connection ${log.id}\n${log.contents}"
-                                }.ifEmpty { "No connection logs recorded." },
-                                modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState()),
-                            )
-                        },
-                        confirmButton = { TextButton(onClick = { connectionLogsOpen = false }) { Text("Close") } },
-                    )
+                    com.suzukiscope.ui.ConnectionLogDialog(viewModel, onShare = { shareDebugLogs() }) { connectionLogsOpen = false }
                 }
                 updatePrompt?.let { prompt ->
                     AlertDialog(
@@ -490,7 +478,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        checkForUpdates(showUpToDate = false)
+        // Only on a fresh start: the system also recreates the screen for things like a new font size, and asking again
+        // then would bring the prompt back straight after "Later".
+        if (savedInstanceState == null) checkForUpdates(showUpToDate = false)
     }
 
     override fun onResume() {

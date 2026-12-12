@@ -61,8 +61,16 @@ internal object GaugeHistoryIcon {
         paint.isFakeBoldText = true
         paint.textAlign = Paint.Align.CENTER
         val shownUnit = displayUnit(unit)
-        val current = values.lastOrNull()?.let { "  ${format(it, decimals ?: 1)}${if (shownUnit.isBlank()) "" else " $shownUnit"}" }.orEmpty()
-        val title = label + current
+        val current = values.lastOrNull()?.let { "${format(it, decimals ?: 1)}${if (shownUnit.isBlank()) "" else " $shownUnit"}" }.orEmpty()
+        // Sliced into tiles, the name has the middle one and the value the driver's, each at full size; whole, they share a line.
+        val sliced = titleWidth < width / 2
+        val title = if (sliced || current.isEmpty()) label else "$label  $current"
+        if (sliced && current.isNotEmpty()) {
+            val value = Paint(paint).apply { textSize = 54f * s; fontFeatureSettings = "tnum" }
+            val valueWidth = value.measureText(current)
+            if (valueWidth > titleWidth - 24f * s) value.textSize *= (titleWidth - 24f * s) / valueWidth
+            canvas.drawText(current, width - titleWidth / 2f, 54f * s, value)
+        }
         val titleSize = paint.textSize
         val measuredTitle = paint.measureText(title)
         if (measuredTitle > titleWidth - 24f * s) paint.textSize *= (titleWidth - 24f * s) / measuredTitle

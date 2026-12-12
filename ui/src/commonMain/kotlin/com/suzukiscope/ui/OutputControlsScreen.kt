@@ -290,11 +290,14 @@ fun OutputControlsScreen(
     coolantC: Double? = null,
     /** Live engine speed, shown at the top so an output's effect can be watched. */
     rpm: Double? = null,
+    /** False with no adapter (or on test data): nothing can be sent, so every output is greyed. */
+    connected: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val busy by dtcViewModel.outputBusy.collectAsState()
     val balance by dtcViewModel.balance.collectAsState()
     var confirmBalance by remember { mutableStateOf(false) }
+    var infoOpen by remember { mutableStateOf(false) }
     if (confirmBalance) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmBalance = false },
@@ -329,13 +332,25 @@ fun OutputControlsScreen(
             IconButton(onClick = onClose) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
-            Text("Output tests", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
+            Text("Output tests", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            InfoButton("About Output tests") { infoOpen = true }
         }
-        Text(
-            "Engine ECU output tests. Each command actuates a physical output; read the warnings before running one.",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(vertical = 6.dp),
-        )
+        if (infoOpen) {
+            InfoPopup(
+                "Output tests",
+                "Each test sends the engine ECU a command that switches a real part for a moment, then gives control back. " +
+                    "Read the warning before running one.\n\n" +
+                    "The injector tests need the engine running and warm. Live data pauses while a test runs.",
+            ) { infoOpen = false }
+        }
+        if (!connected) {
+            Text(
+                "Connect to the car to run these",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
 
         // Live engine state, so the effect of an output (an injector cut's rpm dip) can be watched here.
         androidx.compose.material3.Surface(
@@ -363,8 +378,9 @@ fun OutputControlsScreen(
                     val warm = coolantC != null && coolantC >= INJECTOR_MIN_COOLANT_C
                     PowerBalanceCard(
                         state = balance,
-                        canRun = !busy && engineRunning && warm,
+                        canRun = connected && !busy && engineRunning && warm,
                         blockedReason = when {
+                            !connected -> null
                             !engineRunning -> "Engine must be running"
                             !warm -> "Engine must be warm: coolant about ${INJECTOR_MIN_COOLANT_C.toInt()} \u00B0C (now ${coolantC?.toInt()?.toString() ?: "unknown"} \u00B0C)"
                             else -> null
@@ -375,7 +391,7 @@ fun OutputControlsScreen(
                 }
                 for (output in buttons) {
                     val warmEnough = output.minCoolantC == null || (coolantC != null && coolantC >= output.minCoolantC)
-                    val enabled = !busy && (!output.requiresEngineRunning || engineRunning) && warmEnough
+                    val enabled = connected && !busy && (!output.requiresEngineRunning || engineRunning) && warmEnough
                     Button(
                         onClick = { pending = output },
                         enabled = enabled,
@@ -383,7 +399,9 @@ fun OutputControlsScreen(
                     ) {
                         Text(output.label)
                     }
-                    if (output.requiresEngineRunning && !engineRunning) {
+                    if (!connected) {
+                        // Said once at the top.
+                    } else if (output.requiresEngineRunning && !engineRunning) {
                         Text(
                             "Engine must be running",
                             style = MaterialTheme.typography.labelSmall,
@@ -399,7 +417,7 @@ fun OutputControlsScreen(
                 }
                 for (ranged in sliders) {
                     val value = sliderValues[ranged.label] ?: ranged.min.toFloat()
-                    val enabled = !busy && (!ranged.requiresEngineRunning || engineRunning)
+                    val enabled = connected && !busy && (!ranged.requiresEngineRunning || engineRunning)
                     Column(Modifier.fillMaxWidth()) {
                         Text("${ranged.label}: ${value.toInt()}${ranged.unit}", style = MaterialTheme.typography.bodyMedium)
                         Slider(
@@ -414,7 +432,7 @@ fun OutputControlsScreen(
                             enabled = enabled,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Apply") }
-                        if (ranged.requiresEngineRunning && !engineRunning) {
+                        if (connected && ranged.requiresEngineRunning && !engineRunning) {
                             Text(
                                 "Engine must be running",
                                 style = MaterialTheme.typography.labelSmall,

@@ -68,10 +68,17 @@ fun DtcScreen(
     drivesPage: @Composable () -> Unit = {},
     /** The Fuel page; null (fuel tracking off) hides its sub-tab. */
     fuelPage: (@Composable () -> Unit)? = null,
+    /** A car's name from its VIN, for scans of other cars. */
+    carName: (String) -> String = { it },
 ) {
-    val scan by viewModel.scan.collectAsState()
+    val picked by viewModel.picked.collectAsState()
     val scanStatus by viewModel.scanStatus.collectAsState()
     val scanHistory by viewModel.scanHistory.collectAsState()
+    val scan = DtcViewModel.shownScan(scanHistory, picked, vin)
+    // Codes can only be cleared from the car they were read from.
+    val otherCar = scan != null && scan.vin != vin
+    val scanCarName = { report: com.suzukiscope.core.dtc.DtcScanReport -> report.vin?.let(carName) ?: "Car not known" }
+    androidx.compose.runtime.LaunchedEffect(vin) { viewModel.onCar(vin) }
     var scanExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var includeSilent by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showUnseen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -86,13 +93,15 @@ fun DtcScreen(
     var historyExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val moduleIds by viewModel.moduleIds.collectAsState()
     val carIds = moduleIds.filter { it.vin == vin }
+    val scanIds = if (scan == null) emptyList() else moduleIds.filter { it.vin == scan.vin }
     var withIds by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var shareAsked by remember { mutableStateOf(false) }
     var openRows by remember { mutableStateOf(emptySet<String>()) }
     // On CAN the catalogue's engine entry is the same ECU as the engine row.
     val otherModules = moduleOptions.filterNot { it.isCan && it.targetAddress == DtcSession.ENGINE_ECU }
     val answering = otherModules.filter { DtcViewModel.moduleKey(it) !in unresponsiveModules }
-    val withCodes = scan?.let { viewModel.modulesWithCodes(otherModules) }.orEmpty()
+    val withCodes = remember(scanHistory, vin, moduleOptions) { viewModel.modulesWithCodes(otherModules, vin) }
+    val ownLatest = scanHistory.firstOrNull { it.vin == vin }
 
     pendingClear?.let { (module, count) ->
         if (module == DtcViewModel.ENGINE) {
@@ -126,7 +135,7 @@ fun DtcScreen(
     }
     if (clearAllAsked) {
         ClearAllDialog(
-            modules = withCodes.map { module -> module.label to (scan?.modules?.firstOrNull { it.name == module.label }?.codes?.size ?: 0) },
+            modules = withCodes.map { module -> module.label to (ownLatest?.modules?.firstOrNull { it.name == module.label }?.codes?.size ?: 0) },
             includesEngine = DtcViewModel.ENGINE in withCodes,
             onDismiss = { clearAllAsked = false },
             onConfirm = { snapshotFirst ->
@@ -149,7 +158,7 @@ fun DtcScreen(
             confirmButton = {
                 TextButton(onClick = {
                     shareAsked = false
-                    scan?.let { onShareText?.invoke(it.toText(formatTime(it.timeMs), formatTime, if (includeIds) carIds else emptyList())) }
+                    scan?.let { onShareText?.invoke(it.toText(formatTime(it.timeMs), formatTime, if (includeIds) scanIds else emptyList())) }
                 }) { Text("Share") }
             },
             dismissButton = { TextButton(onClick = { shareAsked = false }) { Text("Cancel") } },
@@ -160,6 +169,7 @@ fun DtcScreen(
             scans = scanHistory,
             current = scan,
             formatTime = formatTime,
+            carName = scanCarName,
             onShow = { viewModel.showScan(it); earlierOpen = false },
             onDelete = viewModel::deleteScan,
             onDismiss = { earlierOpen = false },
@@ -171,7 +181,7 @@ fun DtcScreen(
     Column(modifier.fillMaxSize()) {
     TabRow(selectedTabIndex = pages.indexOf(shownPage)) {
         pages.forEach { entry ->
-            Tab(selected = entry == shownPage, onClick = { onPageChange(entry) }, text = { Text(entry.title) })
+            Tab(selected = entry == shownPage, onClick = { onPageChange(entry) }, text = { Text(entry.title, maxLines = 1, softWrap = false) })
         }
     }
     val scroll = androidx.compose.runtime.key(shownPage) { rememberScrollState() }
@@ -184,26 +194,34 @@ fun DtcScreen(
         val listed = listOf(DtcViewModel.ENGINE) + (if (includeSilent) otherModules else answering) +
             otherModules.filter { m -> m !in answering && !includeSilent && scan?.modules?.any { it.name == m.label } == true }
         // Until a module has been read it may not be in this car at all, so those wait behind a button.
-        val unseen = neverReadModules(listed, scan, scanHistory, vin, unresponsiveModules)
-        val shownModules = if (showUnseen) listed else listed - unseen.toSet()
+        val unseen = if (otherCar) emptyList() else neverReadModules(listed, scan, scanHistory, vin, unresponsiveModules)
+        val shownModules = when {
+            // Another car's scan is only for looking at: just what was read then, with nothing to press.
+            otherCar -> (listOf(DtcViewModel.ENGINE) + otherModules).filter { m -> scan?.modules?.any { it.name == m.label } == true }
+            showUnseen -> listed
+            else -> listed - unseen.toSet()
+        }
         SectionCard(
             icon = Icons.Outlined.Search,
             title = "Faults",
             summary = scanStatus ?: scan?.let { "${it.totalCodes} code(s) \u00B7 ${formatTime(it.timeMs)}" } ?: "Read every module, or one at a time",
             expanded = scanExpanded,
             onToggle = { scanExpanded = !scanExpanded },
+            info = "Scan all reads the engine and ${scanModules.size} other module(s). Read on a row reads just that module. " +
+                "Live data pauses while either runs.\n\n" +
+                "Scans are kept per car: this page shows the latest for the car on the dashboard, and Earlier scans has the rest.",
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Button(onClick = { viewModel.launch { scanAll(scanModules, vin, odometerKm, nowMs(), withIds) } }, enabled = !busy) { Text("Scan all") }
                 OutlinedButton(
                     onClick = { clearAllAsked = true },
-                    enabled = !busy && withCodes.isNotEmpty(),
+                    enabled = !busy && !otherCar && withCodes.isNotEmpty(),
                     modifier = Modifier.padding(start = 8.dp),
                 ) { Text("Clear all") }
                 if (scan != null && onShareText != null) {
                     OutlinedButton(
                         onClick = {
-                            if (carIds.isNotEmpty()) shareAsked = true
+                            if (scanIds.isNotEmpty()) shareAsked = true
                             else scan?.let { onShareText(it.toText(formatTime(it.timeMs), formatTime)) }
                         },
                         modifier = Modifier.padding(start = 8.dp),
@@ -212,14 +230,9 @@ fun DtcScreen(
             }
             ToggleRow("Include modules that didn't answer before (slower)", includeSilent) { includeSilent = it }
             ToggleRow("Also read part and software numbers (slower)", withIds) { withIds = it }
-            Text(
-                "Scan all reads the engine and ${scanModules.size} other module(s). Read on a row reads just that module. " +
-                    "Live data pauses while either runs.",
-                style = MaterialTheme.typography.bodySmall,
-            )
             val report = scan
             // New codes are judged against the full scan before this one.
-            val older = report?.let { r -> scanHistory.filter { it.timeMs < r.timeMs && !it.partial } }.orEmpty()
+            val older = report?.let { r -> scanHistory.filter { it.vin == r.vin && it.timeMs < r.timeMs && !it.partial } }.orEmpty()
             val previousKeys = older.firstOrNull()?.codeKeys()
             if (report != null) {
                 Text(
@@ -228,6 +241,17 @@ fun DtcScreen(
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (picked != null && report != ownLatest) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (otherCar) "Another car: ${scanCarName(report)}" else "An earlier scan",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { viewModel.showScan(null) }) { Text("Back to latest") }
+                    }
+                }
             }
             for (option in shownModules) {
                 val entry = report?.modules?.firstOrNull { it.name == option.label }
@@ -254,12 +278,12 @@ fun DtcScreen(
                             color = if (entry?.codes?.isNotEmpty() == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { viewModel.launch { readModule(option, vin, odometerKm, nowMs()) } }, enabled = !busy) { Text("Read") }
-                    if (entry?.codes?.isNotEmpty() == true) {
+                    if (!otherCar) TextButton(onClick = { viewModel.launch { readModule(option, vin, odometerKm, nowMs()) } }, enabled = !busy) { Text("Read") }
+                    if (!otherCar && entry?.codes?.isNotEmpty() == true) {
                         TextButton(onClick = { pendingClear = option to entry.codes.size }, enabled = !busy) { Text("Clear") }
                     }
                 }
-                clearOutcomes[option.label]?.let {
+                clearOutcomes[option.label]?.takeUnless { otherCar }?.let {
                     Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 if (open && entry == null) {
@@ -287,14 +311,14 @@ fun DtcScreen(
                     }
                 }
                 if (open && viewModel.canReadIds(option)) {
-                    val ids = carIds.firstOrNull { it.name == option.label }
+                    val ids = (if (otherCar) scanIds else carIds).firstOrNull { it.name == option.label }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
                         Text(
                             ids?.let { "Part numbers \u00B7 ${formatTime(it.readAtMs)}" } ?: "Part numbers not read yet",
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { viewModel.launch { readModuleIds(option, vin, nowMs()) } }, enabled = !busy) {
+                        if (!otherCar) TextButton(onClick = { viewModel.launch { readModuleIds(option, vin, nowMs()) } }, enabled = !busy) {
                             Text(if (ids == null) "Read IDs" else "Read again")
                         }
                     }
@@ -314,7 +338,7 @@ fun DtcScreen(
                     Text(if (showUnseen) "Hide modules not read yet" else "Show all (${unseen.size} not read yet)")
                 }
             }
-            if (scanHistory.size > 1) {
+            if (scanHistory.any { it != scan }) {
                 TextButton(onClick = { earlierOpen = true }) { Text("Earlier scans (${scanHistory.size})") }
             }
         }
@@ -456,6 +480,7 @@ private fun EarlierScansDialog(
     scans: List<com.suzukiscope.core.dtc.DtcScanReport>,
     current: com.suzukiscope.core.dtc.DtcScanReport?,
     formatTime: (Long) -> String,
+    carName: (com.suzukiscope.core.dtc.DtcScanReport) -> String,
     onShow: (com.suzukiscope.core.dtc.DtcScanReport) -> Unit,
     onDelete: (com.suzukiscope.core.dtc.DtcScanReport) -> Unit,
     onDismiss: () -> Unit,
@@ -476,7 +501,7 @@ private fun EarlierScansDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                "${report.totalCodes} code(s)" + (report.odometerKm?.let { " \u00B7 %,d km".format(it) } ?: ""),
+                                "${carName(report)} \u00B7 ${report.totalCodes} code(s)" + (report.odometerKm?.let { " \u00B7 %,d km".format(it) } ?: ""),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }

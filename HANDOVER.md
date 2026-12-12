@@ -200,6 +200,9 @@ Store listing changes: `./gradlew :androidApp:publishReleaseListing --rerun-task
   car (`DtcScanReport.withModule`; a clear keeps `clearedCodes`). Scan all / Clear all run the modules in turn. The
   separate Engine and Other modules cards and the "Scan modules" probe button are gone; ticking "Include modules that
   didn't answer" re-tries silent ones.
+- **Scans are per car:** Faults shows the latest scan for the car on the dashboard (`DtcViewModel.shownScan`); another car's
+  scan only appears from Earlier scans, named, with no Read or Clear. Clearing from Android Auto runs in the app's scope,
+  because a car screen's own jobs are cancelled when it closes. A clear from the car hasn't been tried on a real car yet.
 - **In 1.6.55:** temperature gauges show blue below a per-field "Cold below" limit (engine oil and water 70 °C,
   gearbox oil 50 °C). Each field's critical alert can use the engine light, a chime and/or speech, played as navigation
   audio (car speakers over Android Auto; not yet heard in the car). "Engine cold" is spoken when oil is below its cold
