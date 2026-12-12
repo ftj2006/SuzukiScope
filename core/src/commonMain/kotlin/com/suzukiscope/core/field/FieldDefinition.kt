@@ -35,8 +35,9 @@ data class FieldDefinition(
     val gaugeVacuumMajorTickInterval: Double? = null,
     /** Numbers on a numbered dial are the value divided by this (1000 prints a tachometer's 0-7 for 0-7000 rpm). */
     val gaugeLabelDivisor: Double = 1.0,
-    /** For the spacer: its width on Android Auto, in blank characters (the car doesn't say how wide its screen is). */
-    val spacerWidth: Int = DEFAULT_SPACER_WIDTH,
+    /** For the clock: space before it in a text row, in blank characters on Android Auto (the car doesn't say how wide
+     * its screen is). Above zero, the phone puts the clock at the right edge. */
+    val spaceBefore: Int = 0,
     /** Shown as a gauge on the Dashboard. */
     val enabled: Boolean = true,
     /** Included in the CSV log/recorder when logging is running \u2014 independent of [enabled],
@@ -98,17 +99,12 @@ data class FieldDefinition(
     /** The phone's time as a gauge: placed like any field, but never read from the car or recorded. */
     val isClock: Boolean get() = id == CLOCK_ID
 
-    /** A gap in a text row, pushing what follows it to the right. */
-    val isSpacer: Boolean get() = id == SPACER_ID
-
     /** Drawn by the app itself: never read from the car, recorded or graphed. */
-    val isAppItem: Boolean get() = isClock || isSpacer
+    val isAppItem: Boolean get() = isClock
 
     companion object {
         const val CLOCK_ID = "app.clock"
-        const val SPACER_ID = "app.spacer"
-        const val DEFAULT_SPACER_WIDTH = 20
-        const val MAX_SPACER_WIDTH = 200
+        const val MAX_SPACE_BEFORE = 200
     }
 }
 

@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -221,7 +222,9 @@ fun DashboardScreen(
                         // Redraws the chips when the minute changes, even with nothing being read.
                         if (section.fields.any { it.isClock }) clockParts()
                         TextChipRow(
-                            section.fields.map { field ->
+                            widest = section.fields.filterNot { it.isClock }.associate { it.id to widestChipText(it) },
+                            alignRight = section.fields.filter { it.isClock && it.spaceBefore > 0 }.map { it.id }.toSet(),
+                            chips = section.fields.map { field ->
                                 val shown = field.derivedMetric == null || field.id in values
                                 Triple(field.id, chipText(field, values[field.id], available = shown), limitLevelOf(field, values[field.id], shown))
                             },
@@ -231,10 +234,6 @@ fun DashboardScreen(
                     return@forEachIndexed
                 }
                 items(section.fields, key = { it.id }) { field ->
-                    if (field.isSpacer) {
-                        Box(Modifier) // In a gauge row it's simply an empty place.
-                        return@items
-                    }
                     if (field.isClock) {
                         ClockGauge()
                         return@items
@@ -441,7 +440,7 @@ internal fun vehicleDetailRows(
 /** One line of compact chips ("Gear: 5"); scrolls sideways if it runs past the screen width. */
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, onClick: (String) -> Unit) {
+private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, alignRight: Set<String>, widest: Map<String, String>, onClick: (String) -> Unit) {
     // Wraps onto further lines rather than scrolling chips off the screen.
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
@@ -449,29 +448,31 @@ private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, onClic
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         chips.forEach { (id, text, level) ->
-            if (id == com.suzukiscope.core.field.FieldDefinition.SPACER_ID) {
-                // Takes up the rest of the line, so the chips after it sit at the right edge.
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                return@forEach
-            }
+            // Takes up the rest of the line, so this chip and any after it sit at the right edge.
+            if (id in alignRight) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             androidx.compose.material3.Surface(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.clickable { onClick(id) },
             ) {
-                Text(
-                    text,
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    // Amber and red from the field's own warning and critical limits, as on the dials.
-                    color = when (level) {
-                        LimitLevel.CRITICAL -> Color(0xFFE53935)
-                        LimitLevel.WARNING -> Color(0xFFFFB300)
-                        LimitLevel.COLD -> Color(0xFF42A5F5)
-                        null -> Color.Unspecified
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    // Unseen, and only there to hold the chip at the width of its longest reading.
+                    widest[id]?.let {
+                        Text(it, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1, color = Color.Transparent, modifier = Modifier.clearAndSetSemantics {})
+                    }
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        // Amber and red from the field's own warning and critical limits, as on the dials.
+                        color = when (level) {
+                            LimitLevel.CRITICAL -> Color(0xFFE53935)
+                            LimitLevel.WARNING -> Color(0xFFFFB300)
+                            LimitLevel.COLD -> Color(0xFF42A5F5)
+                            null -> Color.Unspecified
+                        },
+                    )
+                }
             }
         }
     }

@@ -1321,8 +1321,8 @@ class DashboardViewModel(
         persist()
     }
 
-    fun setSpacerWidth(width: Int) {
-        registry.setSpacerWidth(width)
+    fun setClockSpaceBefore(space: Int) {
+        registry.setClockSpaceBefore(space)
         _fields.value = registry.fields
         persist()
     }

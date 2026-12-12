@@ -99,16 +99,15 @@ class ScreenPictures {
         onPickFiles = { },
     )
 
-    /** The default dashboard plus the clock, pushed right by the spacer, and a second layout. */
+    /** The default dashboard plus the clock, pushed right by its space before, and a second layout. */
     private fun viewModel(scope: CoroutineScope): DashboardViewModel {
         val viewModel = DashboardViewModel(scope, SimulatedLiveDataSource(), FieldRegistry.withExampleDefaults())
         viewModel.resetToDefaultLayout(FieldCatalogLoader.loadFullCatalog())
         val textRow = viewModel.dashboardFields().filter { it.autoRow == 0 }
         textRow.drop(2).forEach { viewModel.stepFieldOff(it.id) }
-        listOf(FieldDefinition.SPACER_ID to 4, FieldDefinition.CLOCK_ID to 5).forEach { (id, slot) ->
-            viewModel.setFieldEnabled(id, true)
-            viewModel.registry.setAutoPlacement(id, 0, slot)
-        }
+        viewModel.setFieldEnabled(FieldDefinition.CLOCK_ID, true)
+        viewModel.registry.setAutoPlacement(FieldDefinition.CLOCK_ID, 0, 4)
+        viewModel.setClockSpaceBefore(20)
         viewModel.setAutoLayout(AutoLayoutConfig())
         viewModel.refreshFields()
         viewModel.addLayout("Track")

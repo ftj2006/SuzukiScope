@@ -37,9 +37,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     fun setThresholds(id: String, warningThreshold: Double?, criticalThreshold: Double?) {
         _fields[id]?.let { _fields[id] = it.copy(warningThreshold = warningThreshold, criticalThreshold = criticalThreshold) }
     }
-    fun setSpacerWidth(width: Int) {
-        _fields[FieldDefinition.SPACER_ID]?.let {
-            _fields[it.id] = it.copy(spacerWidth = width.coerceIn(1, FieldDefinition.MAX_SPACER_WIDTH))
+    fun setClockSpaceBefore(space: Int) {
+        _fields[FieldDefinition.CLOCK_ID]?.let {
+            _fields[it.id] = it.copy(spaceBefore = space.coerceIn(0, FieldDefinition.MAX_SPACE_BEFORE))
         }
     }
     fun setColdThreshold(id: String, coldThreshold: Double?) {
@@ -236,7 +236,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         val loaded: List<FieldDefinition> = json.decodeFromString(text)
         val merged = LinkedHashMap<String, FieldDefinition>()
         for (persisted in loaded) {
-            if (persisted.id == GForceFieldIds.RETIRED_SPEED_LONGITUDINAL || persisted.id in RETIRED_OBD_FIELD_IDS) continue
+            if (persisted.id == GForceFieldIds.RETIRED_SPEED_LONGITUDINAL || persisted.id in RETIRED_FIELD_IDS) continue
             val existing = _fields[persisted.id]
             val upgradeEstimatedLateralG =
                 persisted.id == ESTIMATED_LATERAL_G_ID && persisted.label == "G sensor (lateral)"
@@ -265,7 +265,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 learnedMax = persisted.learnedMax,
                 autoRow = persisted.autoRow,
                 autoSlot = persisted.autoSlot,
-                spacerWidth = persisted.spacerWidth,
+                spaceBefore = persisted.spaceBefore,
             ) ?: persisted
         }
         for ((id, field) in _fields) {
@@ -283,7 +283,8 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
 
     companion object {
         // The OBD-II fuel trims were removed: this car's engine ECU rejects OBD mode 01, so they never returned data.
-        private val RETIRED_OBD_FIELD_IDS = setOf("engine.fuel_trim_short_obd", "engine.fuel_trim_long_obd")
+        // The spacer (1.6.73 only) became the clock's "space before".
+        private val RETIRED_FIELD_IDS = setOf("engine.fuel_trim_short_obd", "engine.fuel_trim_long_obd", "app.spacer")
         private const val ESTIMATED_LATERAL_G_ID = GForceFieldIds.LATERAL
         private val TCM_05 = RequestSpec(targetAddress = 0x7E1, mode = 0x21, params = listOf(0x05), responsePrefixBytes = 0, responseSuffixBytes = 0)
         private val ABS_00 = RequestSpec(targetAddress = 0x261, mode = 0x21, params = listOf(0x00), responsePrefixBytes = 0, responseSuffixBytes = 0)
@@ -779,17 +780,6 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     enabled = false,
                     recordEnabled = false,
                     searchTerms = listOf("time", "digital clock"),
-                ),
-                FieldDefinition(
-                    id = FieldDefinition.SPACER_ID,
-                    label = "Spacer (text rows)",
-                    unit = "",
-                    // Never sent (see FieldDefinition.isSpacer).
-                    request = ABS_00,
-                    decode = DecodeSpec(),
-                    enabled = false,
-                    recordEnabled = false,
-                    searchTerms = listOf("gap", "blank", "align right"),
                 ),
                 FieldDefinition(
                     id = GForceFieldIds.LONGITUDINAL,

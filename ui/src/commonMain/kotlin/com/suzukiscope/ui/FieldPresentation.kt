@@ -1,5 +1,7 @@
 package com.suzukiscope.ui
 
+import com.suzukiscope.core.field.FieldDefinition
+
 fun displayUnit(unit: String): String = when (unit) {
     "percent", "%" -> "%"
     "A" -> "A"
@@ -97,7 +99,7 @@ fun limitLevelOf(field: com.suzukiscope.core.field.FieldDefinition, value: Doubl
 }
 
 fun chipText(field: com.suzukiscope.core.field.FieldDefinition, value: Double?, available: Boolean = true): String =
-    if (field.isClock) ClockText.line() else if (field.isSpacer) "" else chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true, text = { valueText(field, it) })
+    if (field.isClock) ClockText.line() else chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true, text = { valueText(field, it) })
 
 fun chipText(
     label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true, labelIsShort: Boolean = false,
@@ -167,3 +169,8 @@ fun dialTicks(min: Double, max: Double, major: Double, minor: Double?, vacuumMaj
     }
     return out
 }
+
+/** The longest a field's chip gets across its scale. Text rows hold each chip at this width, so a changing number
+ * doesn't move its neighbours. */
+fun widestChipText(field: FieldDefinition): String =
+    listOf(chipText(field, field.gaugeMin), chipText(field, field.gaugeMax)).maxBy { it.length }

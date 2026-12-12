@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LayoutSwitchTest {
@@ -62,15 +63,15 @@ class LayoutSwitchTest {
     }
 
     @Test
-    fun theSpacerIsNeverReadAndKeepsItsWidth() {
+    fun theSpaceBeforeTheClockIsKeptAndTheOldSpacerIsDropped() {
         val vm = viewModel()
-        vm.registry.fields.forEach { vm.setFieldEnabled(it.id, false) }
-        vm.setFieldEnabled(FieldDefinition.SPACER_ID, true)
-        vm.setSpacerWidth(45)
-        assertFalse(vm.hasPollableFields())
+        vm.setClockSpaceBefore(45)
         val restored = FieldRegistry.withExampleDefaults().also { it.loadFromJson(vm.registry.toJson()) }
-        assertEquals(45, restored.get(FieldDefinition.SPACER_ID)!!.spacerWidth)
-        vm.setSpacerWidth(0)
-        assertEquals(1, vm.registry.get(FieldDefinition.SPACER_ID)!!.spacerWidth)
+        assertEquals(45, restored.get(FieldDefinition.CLOCK_ID)!!.spaceBefore)
+        vm.setClockSpaceBefore(-1)
+        assertEquals(0, vm.registry.get(FieldDefinition.CLOCK_ID)!!.spaceBefore)
+        // A save from 1.6.73, which had the spacer as an item of its own.
+        val old = vm.registry.toJson().replace("\"${FieldDefinition.CLOCK_ID}\"", "\"app.spacer\"")
+        assertNull(FieldRegistry.withExampleDefaults().also { it.loadFromJson(old) }.get("app.spacer"))
     }
 }
