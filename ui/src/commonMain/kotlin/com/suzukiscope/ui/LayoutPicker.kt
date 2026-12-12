@@ -30,9 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.suzukiscope.core.layout.SavedLayouts
 
-private enum class LayoutDialog { NEW, RENAME, DELETE, HELP }
+private enum class LayoutDialog { NEW, RENAME, RESET, DELETE, HELP }
 
-/** Configure's layout line: which layout is being edited, and New, Rename and Delete. */
+/** Configure's layout line: which layout is being edited, and New, Rename, Reset to default and Delete. */
 @Composable
 internal fun LayoutPickerRow(viewModel: DashboardViewModel) {
     val saved by viewModel.savedLayouts.collectAsState()
@@ -50,6 +50,7 @@ internal fun LayoutPickerRow(viewModel: DashboardViewModel) {
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("New layout") }, onClick = { menuOpen = false; dialog = LayoutDialog.NEW })
                 DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; dialog = LayoutDialog.RENAME })
+                DropdownMenuItem(text = { Text("Reset to default") }, onClick = { menuOpen = false; dialog = LayoutDialog.RESET })
                 DropdownMenuItem(
                     text = { Text("Delete") },
                     enabled = saved.layouts.size > 1,
@@ -64,6 +65,23 @@ internal fun LayoutPickerRow(viewModel: DashboardViewModel) {
         LayoutDialog.NEW -> LayoutNameDialog("New layout", "", "Create", saved, except = null, close) { viewModel.addLayout(it) }
         LayoutDialog.RENAME ->
             LayoutNameDialog("Rename layout", saved.active, "Rename", saved, except = saved.active, close) { viewModel.renameLayout(it) }
+        LayoutDialog.RESET -> AlertDialog(
+            onDismissRequest = close,
+            title = { Text("Reset \"${saved.active}\" to the default layout?") },
+            text = {
+                Text(
+                    "This replaces this layout's rows and Parked gauges with the default ones. " +
+                        "Your other layouts, limits, scales and short names are kept.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    close()
+                    viewModel.resetToDefaultLayout(com.suzukiscope.core.field.FieldCatalogLoader.loadFullCatalog())
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+        )
         LayoutDialog.DELETE -> AlertDialog(
             onDismissRequest = close,
             title = { Text("Delete \"${saved.active}\"?") },

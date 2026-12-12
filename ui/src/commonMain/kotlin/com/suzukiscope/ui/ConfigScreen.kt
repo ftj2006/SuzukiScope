@@ -98,10 +98,8 @@ fun ConfigScreen(
     var editingField by remember { mutableStateOf<FieldDefinition?>(null) }
     var moduleInfo by remember { mutableStateOf<String?>(null) }
     var listHelpOpen by remember { mutableStateOf(false) }
-    var resetLayoutAsked by remember { mutableStateOf(false) }
     val tags = remember(fields) { tableTags(fields) }
     val autoLayout by viewModel.autoLayout.collectAsState()
-    val savedLayouts by viewModel.savedLayouts.collectAsState()
     // The gauges in a row: the only ones shown and polled (parked ones aren't).
     val shownIds = remember(fields, autoLayout) { autoLayout.shownFields(fields).mapTo(HashSet()) { it.id } }
     // How many dashboard fields use each table, so a field on an already-read table is shown as free to add.
@@ -148,25 +146,6 @@ fun ConfigScreen(
                 viewModel.setColdEngineLimit(field.id, coldEngineLimit)
                 editingField = null
             },
-        )
-    }
-    if (resetLayoutAsked) {
-        AlertDialog(
-            onDismissRequest = { resetLayoutAsked = false },
-            title = { Text("Reset \"${savedLayouts.active}\" to the default layout?") },
-            text = {
-                Text(
-                    "This replaces this layout's rows and Parked gauges with the default ones. " +
-                        "Your other layouts, limits, scales and short names are kept."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    resetLayoutAsked = false
-                    viewModel.resetToDefaultLayout(com.suzukiscope.core.field.FieldCatalogLoader.loadFullCatalog())
-                }) { Text("Reset") }
-            },
-            dismissButton = { TextButton(onClick = { resetLayoutAsked = false }) { Text("Cancel") } },
         )
     }
     if (listHelpOpen) {
@@ -373,9 +352,6 @@ fun ConfigScreen(
             }
             SettingRow("Alert sound") {
                 SmallAction("Test") { viewModel.testAlertSound() }
-            }
-            SettingRow("Dashboard layout") {
-                SmallAction("Reset to default") { resetLayoutAsked = true }
             }
             androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
             ToggleRow("Fuel tracking (refills and economy)", fuelTrackingEnabled) { viewModel.setFuelTrackingEnabled(it) }
