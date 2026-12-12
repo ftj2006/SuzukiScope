@@ -3,7 +3,7 @@
 ## Phone screens
 
 `./gradlew :ui:jvmTest --tests '*ScreenPictures*' -Pscreens` draws the dashboard, Configure, runs and drives with made-up
-data and saves pictures to `ui/build/screens`, at a small phone's size, the Honor Magic 7 Pro's, and the small one with large text.
+data and saves pictures to `ui/build/screens`, at the Honor Magic 7 Pro's size (the one to judge by), a small phone's, and the small one with large text.
 Nothing is compared: look at them. Add a screen in `ScreenPictures.draw()`. Install Android's font
 (`sudo apt install fonts-roboto-unhinted`) so lines break where they do on a phone. It doesn't cover Android Auto, touch
 speed, Bluetooth or permissions.
