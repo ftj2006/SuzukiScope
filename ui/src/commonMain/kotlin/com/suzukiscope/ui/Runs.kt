@@ -203,7 +203,7 @@ internal fun DynoGraph(run: Pull, compare: Pull?, bySpeed: Boolean, modifier: Mo
             if ((mark / step).toInt() % 2 == 0) {
                 val text = if (bySpeed) "%.0f".format(mark) else "%.0f".format(mark / 1000) + "k"
                 val width = measurer.measure(text, axisStyle).size.width
-                drawText(measurer, text, Offset((x(mark) - width / 2f).coerceIn(0f, size.width - width), bottom + 3f), axisStyle)
+                drawText(measurer, text, Offset((x(mark) - width / 2f).coerceIn(0f, right - width), bottom + 3f), axisStyle)
             }
             mark += step
         }
@@ -218,7 +218,9 @@ internal fun DynoGraph(run: Pull, compare: Pull?, bySpeed: Boolean, modifier: Mo
         run.hundredAtMs?.let { at ->
             val px = if (bySpeed) x(100.0) else run.points.minByOrNull { kotlin.math.abs(it.tMs - at) }?.let { x(it.rpm) } ?: return@let
             drawLine(Color.White.copy(alpha = 0.7f), Offset(px, top), Offset(px, bottom), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
-            drawText(measurer, "100 km/h", Offset(px + 3f, top), axisStyle.copy(color = Color.White))
+            // Left of the line when it would run into the right-hand scale.
+            val width = measurer.measure("100 km/h", axisStyle).size.width
+            drawText(measurer, "100 km/h", Offset(if (px + 3f + width <= right) px + 3f else px - 3f - width, top), axisStyle.copy(color = Color.White))
         }
     }
 }

@@ -34,9 +34,9 @@ import kotlin.test.Test
 class ScreenPictures {
     private val folder = System.getProperty("screens.dir").orEmpty()
     private val phones = listOf(
-        // The small test phone (16:9, 1080p) and a typical newer, taller one; then the small one with large text.
+        // The small test phone (16:9, 1080p), the Honor Magic 7 Pro (its density is a guess), and the small one with large text.
         Phone("small", 1080, 1920, 3f),
-        Phone("tall", 1080, 2400, 2.625f),
+        Phone("honor", 1280, 2800, 3f),
         Phone("small-large-text", 1080, 1920, 3f, fontScale = 1.3f),
     )
     private val vin = "JSAAZC33S00000001"
@@ -64,6 +64,8 @@ class ScreenPictures {
                 screen.press("Diagnostics")
                 screen.press("Drives")
                 screen.save("5-runs")
+                screen.press("By rpm")
+                screen.save("5b-runs-rpm")
                 screen.press("Recorded runs")
                 screen.press("49.5 km")
                 screen.save("6-drives")

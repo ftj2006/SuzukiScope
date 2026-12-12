@@ -79,7 +79,7 @@ internal fun DetailRow(label: String, value: String, labelShare: Float = 0.45f) 
 }
 
 private fun fuelSource(calibration: com.suzukiscope.core.fuel.FuelCalibration.Calibration?) =
-    if (calibration == null) "estimated, air flow" else "calibrated, ${calibration.tanks} tank(s)"
+    if (calibration == null) "est., air flow" else "calibrated, ${calibration.tanks} tank(s)"
 
 /** The Diagnostics "Drives" page: this car's drives, newest first, each opening to its figures. */
 @Composable
