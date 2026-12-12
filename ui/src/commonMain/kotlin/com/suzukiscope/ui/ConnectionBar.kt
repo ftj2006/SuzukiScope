@@ -100,13 +100,18 @@ fun ConnectionBar(
                     // The connection's details live here rather than in a row of their own on the dashboard.
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 280.dp)) {
                         if (indicator != null) {
+                            val kindName = indicator.kind.displayName()
                             Text(
-                                indicator.kind.displayName() + " \u00B7 " + indicator.label,
+                                // Test data's label is its kind's name, so don't say it twice.
+                                if (indicator.label.equals(kindName, ignoreCase = true)) kindName else "$kindName \u00B7 ${indicator.label}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = indicator.color(),
                             )
                         }
-                        Text(shortStatus, style = MaterialTheme.typography.bodySmall)
+                        // "Simulated data" only repeats a "Test data" heading; its other states still show.
+                        if (!(indicator?.kind == ConnectionKind.TEST_DATA && shortStatus == "Simulated data")) {
+                            Text(shortStatus, style = MaterialTheme.typography.bodySmall)
+                        }
                         note?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -116,7 +121,7 @@ fun ConnectionBar(
                     DropdownMenuItem(text = { Text("Wi-Fi") }, onClick = { menuOpen = false; onSelectWifi() })
                     DropdownMenuItem(text = { Text("Bluetooth") }, onClick = { menuOpen = false; onSelectBluetooth() })
                     if (showTestData) {
-                        DropdownMenuItem(text = { Text("Test Data") }, onClick = { menuOpen = false; onUseSimulated() })
+                        DropdownMenuItem(text = { Text("Test data") }, onClick = { menuOpen = false; onUseSimulated() })
                     }
                     if (onSaveWifiConfig != null || onOpenWifiSettings != null || onOpenBluetoothSettings != null) {
                         HorizontalDivider()
