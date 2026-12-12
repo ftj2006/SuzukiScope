@@ -2,6 +2,14 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.73-alpha (138)
+- Saved layouts: keep a daily and a track dashboard, and switch between them
+- New digital clock gauge (off by default)
+- 0-100 is now timed when the pedal reaches the floor just after moving off, and a lost reply no longer cuts a run in two
+- Spacer for text rows, to move what follows to the right; set its width for Android Auto
+- Recorded runs and Drives can be folded, with more room for a drive's labels
+- Reset to default is now in the layout menu
+
 ## 1.6.72-alpha (137)
 - A text row now sits where you put it in the layout on the phone, not always above the gauges
 - In full screen the exit button is smaller, appears when you tap the screen and fades away so it no longer covers a value
