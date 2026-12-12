@@ -166,7 +166,7 @@ fun DashboardScreen(
         if (showGraphs) {
             val history by viewModel.history.collectAsState()
             LazyColumn(Modifier.fillMaxSize()) {
-                columnItems(enabledFields.filterNot { it.isClock }, key = { it.id }) { field ->
+                columnItems(enabledFields.filterNot { it.isAppItem }, key = { it.id }) { field ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable { onOpenGraph(field.id) }) {
                         val unit = displayUnit(field.unit)
                         val current = values[field.id]
@@ -231,6 +231,10 @@ fun DashboardScreen(
                     return@forEachIndexed
                 }
                 items(section.fields, key = { it.id }) { field ->
+                    if (field.isSpacer) {
+                        Box(Modifier) // In a gauge row it's simply an empty place.
+                        return@items
+                    }
                     if (field.isClock) {
                         ClockGauge()
                         return@items
@@ -445,6 +449,11 @@ private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, onClic
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         chips.forEach { (id, text, level) ->
+            if (id == com.suzukiscope.core.field.FieldDefinition.SPACER_ID) {
+                // Takes up the rest of the line, so the chips after it sit at the right edge.
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                return@forEach
+            }
             androidx.compose.material3.Surface(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,

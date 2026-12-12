@@ -98,11 +98,12 @@ fun AppScreen(
     val graphField = fullScreenGraphFieldId?.let(dashboardViewModel.registry::get)
     // The power and torque gauge opens the recorded runs instead of a history graph.
     val openGraph: (String) -> Unit = { id ->
-        if (id == com.suzukiscope.core.field.FieldDefinition.CLOCK_ID) Unit // Nothing to graph.
+        if (dashboardViewModel.registry.get(id)?.isAppItem == true) Unit // Nothing to graph.
         else if (id == com.suzukiscope.core.session.PowerTorqueGauge.ID) {
             onGaugesFullScreenChange(false)
             tab = 2
             diagnosticsPage = DiagnosticsPage.DRIVES
+            dashboardViewModel.setConfigFolds(dashboardViewModel.configFolds.value - RUNS_FOLD)
         } else onOpenFullScreenGraph(id)
     }
     LaunchedEffect(fullScreenGraphFieldId) {
@@ -272,7 +273,11 @@ fun AppScreen(
                                 }
                             }
                         }
+                        val folds by dashboardViewModel.configFolds.collectAsState()
+                        val toggleFold = { key: String -> dashboardViewModel.setConfigFolds(if (key in folds) folds - key else folds + key) }
                         RecordedRunsSection(
+                            expanded = RUNS_FOLD !in folds,
+                            onToggle = { toggleFold(RUNS_FOLD) },
                             log = pullLog,
                             // Not connected and no car chosen yet: the car this phone is mostly used with.
                             vin = shownTag,
@@ -300,7 +305,7 @@ fun AppScreen(
                         val calibration = remember(fuelRefills, shownDrives, refillsApply) {
                             if (refillsApply) com.suzukiscope.core.fuel.FuelCalibration.of(fuelRefills, shownDrives) else null
                         }
-                        DrivesPage(shownDrives, formatTime, calibration, tanks)
+                        DrivesPage(shownDrives, DRIVES_FOLD !in folds, { toggleFold(DRIVES_FOLD) }, formatTime, calibration, tanks)
                     },
                     fuelPage = if (!fuelTracking) null else {
                         {

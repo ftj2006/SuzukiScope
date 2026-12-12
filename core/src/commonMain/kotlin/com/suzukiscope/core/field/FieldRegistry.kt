@@ -37,6 +37,11 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     fun setThresholds(id: String, warningThreshold: Double?, criticalThreshold: Double?) {
         _fields[id]?.let { _fields[id] = it.copy(warningThreshold = warningThreshold, criticalThreshold = criticalThreshold) }
     }
+    fun setSpacerWidth(width: Int) {
+        _fields[FieldDefinition.SPACER_ID]?.let {
+            _fields[it.id] = it.copy(spacerWidth = width.coerceIn(1, FieldDefinition.MAX_SPACER_WIDTH))
+        }
+    }
     fun setColdThreshold(id: String, coldThreshold: Double?) {
         _fields[id]?.takeIf { it.coldThreshold != coldThreshold }?.let {
             _fields[id] = it.copy(coldThreshold = coldThreshold, coldThresholdEdited = true)
@@ -196,7 +201,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     private fun isCatalogId(id: String) = id.count { it == '.' } >= 3
 
     private fun dataKeys(field: FieldDefinition): List<Any> =
-        if (field.derivedMetric != null || field.isClock) emptyList() else listOf(field.request to field.decode)
+        if (field.derivedMetric != null || field.isAppItem) emptyList() else listOf(field.request to field.decode)
             .map { (request, decode) ->
                 listOf(
                     request.targetAddress, request.isFunctionalAddress, request.mode, request.params,
@@ -260,6 +265,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 learnedMax = persisted.learnedMax,
                 autoRow = persisted.autoRow,
                 autoSlot = persisted.autoSlot,
+                spacerWidth = persisted.spacerWidth,
             ) ?: persisted
         }
         for ((id, field) in _fields) {
@@ -773,6 +779,17 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     enabled = false,
                     recordEnabled = false,
                     searchTerms = listOf("time", "digital clock"),
+                ),
+                FieldDefinition(
+                    id = FieldDefinition.SPACER_ID,
+                    label = "Spacer (text rows)",
+                    unit = "",
+                    // Never sent (see FieldDefinition.isSpacer).
+                    request = ABS_00,
+                    decode = DecodeSpec(),
+                    enabled = false,
+                    recordEnabled = false,
+                    searchTerms = listOf("gap", "blank", "align right"),
                 ),
                 FieldDefinition(
                     id = GForceFieldIds.LONGITUDINAL,

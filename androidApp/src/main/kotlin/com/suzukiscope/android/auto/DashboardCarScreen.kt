@@ -227,7 +227,9 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             GridItem.Builder()
                 // No title (optional since car-app 1.7): the label is baked into the GaugeIcon/textTile bitmap.
                 .setImage(
-                    if (field.isClock) {
+                    if (field.isSpacer) {
+                        GaugeIcon.blankIcon()
+                    } else if (field.isClock) {
                         com.suzukiscope.ui.ClockText.parts().let { (time, half) -> GaugeIcon.clockTile(time, half) }
                     } else if (rowSizeOf(field) == TileSize.TEXT) {
                         GaugeIcon.textTile(
@@ -395,12 +397,31 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     // Set once chips fail to build on this head unit; the text row then uses a title line.
     private var textChipsFailed = false
 
+    /** See-through, for the spacer; whether the car honours it is up to the car. */
+    @get:androidx.annotation.OptIn(androidx.car.app.annotations.ExperimentalCarApi::class)
+    private val invisibleChip by lazy {
+        val clear = CarColor.createCustom(0, 0)
+        androidx.car.app.model.ChipStyle.Builder().setBackgroundColor(clear).setContentColor(clear).setOutlineColor(clear).build()
+    }
+
     private fun textEntries(
         rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
         values: Map<String, Double>,
-    ) = rowFields.map { field ->
-        // Raw value, so a field with no reading shows a dash rather than a gauge's resting value.
-        field to com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
+    ): List<Pair<com.suzukiscope.core.field.FieldDefinition, String>> {
+        val spacerAt = rowFields.indexOfFirst { it.isSpacer }
+        return rowFields.mapIndexed { index, field ->
+            // Raw value, so a field with no reading shows a dash rather than a gauge's resting value.
+            val text = com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
+            field to when {
+                field.isSpacer -> "\u00A0".repeat(field.spacerWidth)
+                // Kept at its widest (in digit-wide blanks), so a changing number doesn't push what follows the spacer about.
+                index < spacerAt && !field.isClock -> {
+                    val widest = maxOf(com.suzukiscope.ui.chipText(field, field.gaugeMin).length, com.suzukiscope.ui.chipText(field, field.gaugeMax).length)
+                    text.padEnd(widest, '\u2007')
+                }
+                else -> text
+            }
+        }
     }
 
     /** "Fuel: 40% · Speed: 0 km/h · …" for hosts without chips. */
@@ -440,6 +461,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         }
                         androidx.car.app.model.Chip.Builder()
                             .setTitle(title)
+                            .apply { if (field.isSpacer) setStyle(invisibleChip) }
                             .setOnClickListener { showGraph(if (graphFieldId == field.id) null else field.id) }
                             .build()
                     },
@@ -461,7 +483,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun showGraph(fieldId: String?) {
-        if (fieldId == com.suzukiscope.core.field.FieldDefinition.CLOCK_ID) return // Nothing to graph.
+        // The clock and the spacer have nothing to graph.
+        if (fieldId != null && AppState.dashboardViewModel.registry.get(fieldId)?.isAppItem == true) return
         graphFieldId = fieldId
         graphBackCallback.isEnabled = fieldId != null
         invalidate()

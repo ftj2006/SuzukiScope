@@ -78,7 +78,7 @@ fun tableTags(fields: List<FieldDefinition>): Map<String, TableTag> {
     data class Key(val address: Int, val mode: Int, val params: List<Int>)
     fun key(f: FieldDefinition) = f.request.let { Key(it.targetAddress, it.mode, it.params) }
     val result = HashMap<String, TableTag>()
-    for ((moduleAndBus, group) in fields.filterNot { it.isClock }.groupBy { it.id.substringBefore('.') to it.busProtocol }) {
+    for ((moduleAndBus, group) in fields.filterNot { it.isAppItem }.groupBy { it.id.substringBefore('.') to it.busProtocol }) {
         val prefix = moduleAndBus.first
         val counts = group.groupingBy(::key).eachCount()
         val ordered = counts.keys.sortedWith(
@@ -136,7 +136,7 @@ data class ModuleOption(
 /** Distinct modules seen across the loaded fields, for the DTC module picker. */
 fun moduleOptionsFrom(fields: List<FieldDefinition>): List<ModuleOption> =
     fields
-        .filterNot { it.isClock }
+        .filterNot { it.isAppItem }
         .map { it.id.substringBefore('.') }
         .distinct()
         .map { prefix ->

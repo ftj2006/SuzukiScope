@@ -60,4 +60,17 @@ class LayoutSwitchTest {
         // So a clock on its own can't look like a stalled connection.
         assertFalse(vm.hasPollableFields())
     }
+
+    @Test
+    fun theSpacerIsNeverReadAndKeepsItsWidth() {
+        val vm = viewModel()
+        vm.registry.fields.forEach { vm.setFieldEnabled(it.id, false) }
+        vm.setFieldEnabled(FieldDefinition.SPACER_ID, true)
+        vm.setSpacerWidth(45)
+        assertFalse(vm.hasPollableFields())
+        val restored = FieldRegistry.withExampleDefaults().also { it.loadFromJson(vm.registry.toJson()) }
+        assertEquals(45, restored.get(FieldDefinition.SPACER_ID)!!.spacerWidth)
+        vm.setSpacerWidth(0)
+        assertEquals(1, vm.registry.get(FieldDefinition.SPACER_ID)!!.spacerWidth)
+    }
 }

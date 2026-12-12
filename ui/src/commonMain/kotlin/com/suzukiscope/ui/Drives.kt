@@ -73,18 +73,20 @@ fun vehicleExtras(
 @Composable
 internal fun DetailRow(label: String, value: String, labelShare: Float = 0.45f) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(labelShare))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(labelShare).padding(end = 8.dp))
         Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f - labelShare))
     }
 }
 
 private fun fuelSource(calibration: com.suzukiscope.core.fuel.FuelCalibration.Calibration?) =
-    if (calibration == null) "estimated, air flow" else "air flow, calibrated from ${calibration.tanks} tank(s)"
+    if (calibration == null) "estimated, air flow" else "calibrated, ${calibration.tanks} tank(s)"
 
 /** The Diagnostics "Drives" page: this car's drives, newest first, each opening to its figures. */
 @Composable
 internal fun DrivesPage(
     drives: List<Drive>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     formatTime: (Long) -> String,
     fuelCalibration: com.suzukiscope.core.fuel.FuelCalibration.Calibration? = null,
     /** This car's tanks checked against the recorded drives, newest last; empty without fuel tracking. */
@@ -95,8 +97,8 @@ internal fun DrivesPage(
         icon = Icons.Outlined.Route,
         title = "Drives",
         summary = if (drives.isEmpty()) "None yet" else "%d drive(s) \u00B7 %.0f km".format(drives.size, drives.sumOf { it.distanceKm }),
-        expanded = true,
-        onToggle = null,
+        expanded = expanded,
+        onToggle = onToggle,
         info = DRIVES_HELP,
     ) {
         tanks.lastOrNull()?.let { tank ->
@@ -128,7 +130,7 @@ internal fun DrivesPage(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(driveHeadline(drive), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (isOpen) driveDetails(drive, fuelCalibration).forEach { (label, value) -> DetailRow(label, value) }
+                if (isOpen) driveDetails(drive, fuelCalibration).forEach { (label, value) -> DetailRow(label, value, labelShare = 0.65f) }
             }
             // The list is newest first, so the drive after this one in the list came before it.
             drives.getOrNull(index + 1)?.let { older -> com.suzukiscope.core.drive.unrecordedKmBetween(older, drive) }?.let { km ->

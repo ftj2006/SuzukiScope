@@ -38,6 +38,10 @@ import androidx.compose.ui.unit.sp
 import com.suzukiscope.core.drive.Pull
 import com.suzukiscope.core.drive.PullLog
 
+/** Which of the Drives page's cards are folded, kept with Configure's own folds. */
+internal const val RUNS_FOLD = "page:runs"
+internal const val DRIVES_FOLD = "page:drives"
+
 /** "6.8 s" for a timed run. */
 internal fun runSeconds(ms: Long): String = "%.1f s".format(ms / 1000.0)
 
@@ -57,6 +61,8 @@ internal fun runSummary(pull: Pull): String = listOfNotNull(
 @Composable
 internal fun RecordedRunsSection(
     log: PullLog,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     vin: String?,
     formatTime: (Long) -> String,
     onShare: ((Pull) -> Unit)?,
@@ -79,10 +85,10 @@ internal fun RecordedRunsSection(
             best?.peakPowerKw?.let { "Best %.0f kW".format(it) },
             bestLaunch?.zeroTo100Ms?.let { "0-100 ${runSeconds(it)}" },
         ).joinToString(" · ").ifEmpty { "Full-pedal runs are recorded on their own" },
-        expanded = true,
-        onToggle = null,
+        expanded = expanded,
+        onToggle = onToggle,
         info = "A run is recorded whenever the pedal is held down, through gear changes. A standing start also times " +
-            "0-100 km/h, marked on the graph.\n\nPower, torque and times are estimates from air flow and road speed.\n\n" +
+            "0-100 km/h from the car moving off, marked on the graph; it counts when the pedal is fully down within 5 seconds.\n\nPower, torque and times are estimates from air flow and road speed.\n\n" +
             "By speed shows the run as driven, one line through the gears; by rpm shows each gear as its own curve, like " +
             "a dyno sheet. A run through several gears opens by speed.\n\n" +
             "Tap a run to graph it, and pick another to compare (dashed). Share saves a run file another phone can " +

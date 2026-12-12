@@ -145,7 +145,7 @@ class DashboardViewModel(
     private fun polledFields(): List<FieldDefinition> {
         val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
         val gMeterShown = GForceFieldIds.METER in shownIds
-        val polled = fields.value.filterNot { it.isGForceMeter || it.isClock }.filter {
+        val polled = fields.value.filterNot { it.isGForceMeter || it.isAppItem }.filter {
             it.id in shownIds || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
                 || (gMeterShown && it.id == GForceFieldIds.LATERAL)
         }
@@ -198,7 +198,7 @@ class DashboardViewModel(
             // The G-meter greys out on its lateral sensor, which needn't be a gauge of its own.
             val lateral = registry.get(com.suzukiscope.core.gforce.GForceFieldIds.LATERAL)
                 ?.takeIf { shown.any { field -> field.isGForceMeter } }
-            val stale = (shown + listOfNotNull(lateral)).filter { !it.isGForceMeter && !it.isClock }.filter { field ->
+            val stale = (shown + listOfNotNull(lateral)).filter { !it.isGForceMeter && !it.isAppItem }.filter { field ->
                 // A field set to update slowly isn't stale just because its next read isn't due yet.
                 now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > maxOf(STALE_MS, field.updateEveryMs * 5 / 2)
             }.map { it.id }.toSet()
@@ -864,7 +864,7 @@ class DashboardViewModel(
     fun isDiagnosticsInProgress(): Boolean = diagnosticsInProgress
     fun hasPollableFields(): Boolean {
         val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
-        return fields.value.any { !it.isClock && (it.id in shownIds || (_isLogging.value && it.recordEnabled)) && source.canPoll(it) }
+        return fields.value.any { !it.isAppItem && (it.id in shownIds || (_isLogging.value && it.recordEnabled)) && source.canPoll(it) }
     }
 
     /** True once the adapter link itself has failed, so reconnecting needn't wait for the stall timeout. */
@@ -1321,6 +1321,12 @@ class DashboardViewModel(
         persist()
     }
 
+    fun setSpacerWidth(width: Int) {
+        registry.setSpacerWidth(width)
+        _fields.value = registry.fields
+        persist()
+    }
+
     fun setColdThreshold(id: String, coldThreshold: Double?) {
         registry.setColdThreshold(id, coldThreshold)
         _fields.value = registry.fields
@@ -1413,7 +1419,7 @@ class DashboardViewModel(
      * tested right now, so they're left untouched rather than wrongly marked "no data".
      */
     suspend fun probeAllFieldsForData() = withPollingPaused("Field test", requireCan = false) { liveSource, progress ->
-        val candidates = registry.fields.filter { !it.isClock && (it.request.responsePrefixBytes == 0) == (liveSource.protocol == Elm327Protocol.CAN_11BIT_500K) }
+        val candidates = registry.fields.filter { !it.isAppItem && (it.request.responsePrefixBytes == 0) == (liveSource.protocol == Elm327Protocol.CAN_11BIT_500K) }
         liveSource.resetBusState()
         liveSource.beginCycle(emptyList())
         var withData = 0

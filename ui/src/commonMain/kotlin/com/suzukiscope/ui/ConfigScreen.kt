@@ -128,7 +128,8 @@ fun ConfigScreen(
     var noDataScanStarted by remember { mutableStateOf(false) }
     val noDataCount = busFields.count { it.verifiedNoData && !it.enabled }
 
-    editingField?.let { field ->
+    if (editingField?.isSpacer == true) SpacerDialog(viewModel) { editingField = null }
+    editingField?.takeIf { !it.isSpacer }?.let { field ->
         FieldSettingsDialog(
             field = field,
             onDismiss = { editingField = null },
@@ -533,12 +534,13 @@ fun ConfigScreen(
                             IconButton(
                                 onClick = { viewModel.setRecordEnabled(field.id, !field.recordEnabled) },
                                 modifier = Modifier.size(32.dp),
-                                enabled = !field.isGForceMeter && !field.isClock,
+                                enabled = !field.isGForceMeter && !field.isAppItem,
                             ) {
                                 Icon(
                                     imageVector = if (field.recordEnabled) Icons.Filled.FiberManualRecord else Icons.Outlined.RadioButtonUnchecked,
                                     contentDescription = if (field.isGForceMeter) "G-meter components are logged separately"
                                     else if (field.isClock) "The clock isn't recorded: every reading already has its time"
+                                    else if (field.isSpacer) "A spacer has nothing to record"
                                     else if (field.recordEnabled) "Recording ${field.label}: tap to stop" else "Not recording ${field.label}: tap to record",
                                     tint = if (field.recordEnabled) androidx.compose.ui.graphics.Color(0xFFE53935)
                                     else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
@@ -600,7 +602,8 @@ fun ConfigScreen(
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                             .border(1.dp, if (extraRead) tagColor else androidx.compose.material3.MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.RoundedCornerShape(50))
                             .clickable(onClickLabel = "Where ${field.label} is read from") {
-                                moduleInfo = if (field.isClock) "The phone's own time. Nothing is read from the car." else (table?.description ?: fieldModuleName(field)) +
+                                moduleInfo = if (field.isClock) "The phone's own time. Nothing is read from the car."
+                                else if (field.isSpacer) "A blank gap drawn by the app. Nothing is read from the car." else (table?.description ?: fieldModuleName(field)) +
                                     (if (table != null && !table.isMainTable) {
                                         if (sharedByOthers) "\n\nAnother enabled field already uses this read, so this field adds nothing to the cycle."
                                         else "\n\nNo other enabled field uses this read, so this field adds one read to every cycle."
@@ -1059,6 +1062,39 @@ internal fun ActionRow(description: String, action: String, enabled: Boolean = t
         Text(description, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         androidx.compose.material3.OutlinedButton(onClick = onClick, enabled = enabled) { Text(action) }
     }
+}
+
+/** The spacer's width on Android Auto. Each tap applies at once, so it can be set while watching the car's screen. */
+@Composable
+private fun SpacerDialog(viewModel: DashboardViewModel, onDismiss: () -> Unit) {
+    val fields by viewModel.fields.collectAsState()
+    val width = fields.firstOrNull { it.isSpacer }?.spacerWidth ?: return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Spacer width") },
+        text = {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    listOf(-10, -1).forEach { step -> SmallAction(if (step == -1) "\u22121" else "\u221210", enabled = width > 1) { viewModel.setSpacerWidth(width + step) } }
+                    Text("$width", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                    listOf(1, 10).forEach { step ->
+                        SmallAction("+$step", enabled = width < FieldDefinition.MAX_SPACER_WIDTH) { viewModel.setSpacerWidth(width + step) }
+                    }
+                }
+                Text(
+                    "For Android Auto, in blank characters. Set it while parked, watching the car's screen. " +
+                        "The phone fills the line by itself.",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }
 
 /**
