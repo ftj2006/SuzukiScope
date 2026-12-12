@@ -19,6 +19,10 @@ WSL can't see a USB phone, so Windows runs the tools. Once: unpack Google's Wind
 developer options. Each time: plug in, accept the prompt on the phone, **Start head unit server** in Android Auto's
 menu, then run `tools/car-screen/car-screen.sh`.
 
+The same Windows tools also work over Wi-Fi: turn on **Wireless debugging**, pair once with
+`/mnt/c/platform-tools/adb.exe -P 5038 pair <pairing address>` (start the launcher once first, or any adb server on
+port 5038), then run `tools/car-screen/car-screen.sh <address on the Wireless debugging page>`.
+
 ### Wi-Fi (Linux)
 
 Once on this machine: `sudo apt install libc++1 libc++abi1` and `sdkmanager "extras;google;auto"`.
