@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -303,6 +304,12 @@ class DashboardViewModel(
     private val vehicleProfiles = VehicleProfileStore()
     private val _vehicleVin = MutableStateFlow<String?>(null)
     val vehicleVin: StateFlow<String?> = _vehicleVin.asStateFlow()
+    private val _vehicleUnconfirmed = MutableStateFlow(false)
+    /**
+     * Connected, but the VIN hasn't been read yet: the car shown is only the last one this phone knew, so nothing may
+     * be saved against it ([connectedVin] stays null until the VIN is read).
+     */
+    val vehicleUnconfirmed: StateFlow<Boolean> = _vehicleUnconfirmed.asStateFlow()
     private val _vehicleFriendlyName = MutableStateFlow<String?>(null)
     val vehicleFriendlyName: StateFlow<String?> = _vehicleFriendlyName.asStateFlow()
     var vehicleProfilesSink: ((String) -> Unit)? = null
@@ -998,7 +1005,9 @@ class DashboardViewModel(
         const val STALE_MS = 2000L
         const val VIN_RETRY_MS = 30_000L
         const val VIN_KEEP_MS = 5 * 60_000L
-        const val VIN_RETRY_ATTEMPTS = 10
+        const val VIN_QUICK_RETRIES = 10
+        const val VIN_SLOW_RETRY_MS = 120_000L
+        const val VIN_BUSY_WAIT_MS = 2000L
         const val MI_LAMP_FLASH_COUNT = 3
         const val MI_LAMP_FLASH_ON_MS = 400L
         const val MI_LAMP_FLASH_OFF_MS = 400L
@@ -1056,13 +1065,16 @@ class DashboardViewModel(
         session = newSession()
         (newSource as? Elm327LiveDataSource)?.ioLog?.let { currentIoLog = it }
         currentVin = (newSource as? Elm327LiveDataSource)?.let { it.vin ?: vinFromRecentConnection(it) }
+        engineHeard.value = false
+        anyModuleHeard = false
         odometer.reset()
         publishOdometer()
         if (newSource is Elm327LiveDataSource) {
             ioLogVin = currentVin
             if (_isLogging.value) runVin = runVin ?: currentVin
-            currentVin?.let(::selectVehicleProfile) ?: clearVehicleProfileDisplay()
+            currentVin?.let(::selectVehicleProfile) ?: showLastVehicleUnconfirmed(newSource)
         } else {
+            _vehicleUnconfirmed.value = false
             showVehicleProfile(vehicleProfiles.activeVin)
         }
         _transmission.value = (newSource as? Elm327LiveDataSource)?.transmission
@@ -1269,6 +1281,8 @@ class DashboardViewModel(
 
     @kotlin.jvm.Synchronized
     private fun recordRawReply(timeMs: Long, module: String, request: String, reply: ByteArray) {
+        anyModuleHeard = true
+        if (module == "7E0") engineHeard.value = true
         if (module == "7E0" && request == "2100") processEngineReply(timeMs, reply)
         if (module == "7E0" && request == "2134") saveLiveOdometerTable(reply)
         if (!_isLogging.value || !_rawRepliesEnabled.value) return
@@ -1467,23 +1481,42 @@ class DashboardViewModel(
         "Gearbox snapshot saved as $file in Documents/SuzukiScope (${snapshot.tables.size} tables answered)"
     }
 
+    // Whether the engine ECU, or any module, has answered since the last VIN read (or since connecting).
+    private val engineHeard = MutableStateFlow(false)
+    @Volatile private var anyModuleHeard = false
+
     /**
-     * When the VIN read at connect got no answer, asks again every [VIN_RETRY_MS] until it does, so a single missed
-     * reply doesn't leave the whole drive without its car (no drives, fuel, odometer or file tag). Stops once read,
-     * after [VIN_RETRY_ATTEMPTS] tries, or when this connection ends.
+     * When the VIN read at connect got no answer, keeps asking until it does or this connection ends, so a missed
+     * reply doesn't leave the whole drive without its car (no drives, fuel, odometer or file tag). Asks as soon as a
+     * silent engine ECU answers anything; otherwise every [VIN_RETRY_MS], slowing to [VIN_SLOW_RETRY_MS] after
+     * [VIN_QUICK_RETRIES] tries because each one pauses polling for up to 1.5 s.
      */
     fun retryVinWhileMissing() {
         val liveSource = source as? Elm327LiveDataSource ?: return
-        if (liveSource.vin != null) return
+        // K-Line has no VIN read.
+        if (liveSource.vin != null || liveSource.protocol != Elm327Protocol.CAN_11BIT_500K) return
         scope.launch {
             var attempt = 0
+            var engineWasSilent = true
             // Also when the VIN was kept from the previous connection: this confirms it.
-            // Capped: each try pauses polling for up to 1.5 s, and some cars may never answer it.
-            while (source === liveSource && liveSource.vin == null && attempt < VIN_RETRY_ATTEMPTS) {
-                kotlinx.coroutines.delay(VIN_RETRY_MS)
+            while (source === liveSource && liveSource.vin == null) {
+                val gapMs = if (attempt < VIN_QUICK_RETRIES) VIN_RETRY_MS else VIN_SLOW_RETRY_MS
+                if (engineWasSilent) {
+                    kotlinx.coroutines.withTimeoutOrNull(gapMs) { engineHeard.first { it } }
+                } else {
+                    kotlinx.coroutines.delay(gapMs)
+                }
                 if (source !== liveSource || liveSource.vin != null) return@launch
-                if (diagnosticsInProgress || liveSource.transportBroken) continue
+                if (diagnosticsInProgress || liveSource.transportBroken) {
+                    kotlinx.coroutines.delay(VIN_BUSY_WAIT_MS)
+                    continue
+                }
+                // With nothing at all answering, leave it to the reconnect and five-minute checks: pausing polling resets them.
+                if (attempt >= VIN_QUICK_RETRIES && !anyModuleHeard && hasPollableFields()) continue
                 attempt++
+                engineWasSilent = !engineHeard.value
+                engineHeard.value = false
+                anyModuleHeard = false
                 var vin: String? = null
                 runCatching {
                     withBusPaused { heartbeat ->
@@ -1562,6 +1595,7 @@ class DashboardViewModel(
 
     private fun selectVehicleProfile(vin: String) {
         vehicleProfiles.select(vin)
+        _vehicleUnconfirmed.value = false
         showVehicleProfile(vehicleProfiles.activeVin)
         vehicleProfilesSink?.invoke(vehicleProfiles.toJson())
     }
@@ -1574,11 +1608,11 @@ class DashboardViewModel(
         _fuelRefills.value = profile?.fuel?.refills.orEmpty()
     }
 
-    private fun clearVehicleProfileDisplay() {
-        _vehicleVin.value = null
-        _vehicleFriendlyName.value = null
-        _ecuTables.value = emptyMap()
-        _fuelRefills.value = emptyList()
+    /** Connected without a VIN: the last car stays on screen, marked as not confirmed. K-Line never gives one, so shows none. */
+    private fun showLastVehicleUnconfirmed(connected: Elm327LiveDataSource) {
+        val last = vehicleProfiles.activeVin.takeIf { connected.protocol == Elm327Protocol.CAN_11BIT_500K }
+        showVehicleProfile(last)
+        _vehicleUnconfirmed.value = last != null
     }
 
     private fun saveSnapshotFile(snapshot: com.suzukiscope.core.session.EcuSnapshot, suffix: String = "", kind: String = "ecu"): String {
@@ -1618,6 +1652,8 @@ class DashboardViewModel(
     }
 
     private fun rememberSnapshot(snapshot: com.suzukiscope.core.session.EcuSnapshot) {
+        // The tables on screen are the last car's, and this may be another one.
+        if (_vehicleUnconfirmed.value) return
         // Keep earlier tables that failed this time, so one timeout doesn't blank a value.
         val merged = _ecuTables.value + snapshot.tables
         _ecuTables.value = merged

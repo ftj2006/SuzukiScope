@@ -76,6 +76,7 @@ fun AppScreen(
     onToast: (String) -> Unit = {},
 ) {
     val vehicleVin by dashboardViewModel.vehicleVin.collectAsState()
+    val vehicleUnconfirmed by dashboardViewModel.vehicleUnconfirmed.collectAsState()
     // Saveable, so rotating the phone (which recreates the activity) keeps the open tab.
     var tab by rememberSaveable { mutableStateOf(0) }
     var showOutputs by rememberSaveable { mutableStateOf(false) }
@@ -243,10 +244,11 @@ fun AppScreen(
                     dtcViewModel,
                     moduleOptionsFrom(fields),
                     Modifier.fillMaxSize(),
-                    faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(ecuTables),
+                    // Scans are saved under this car, so not the last one while the connected car's VIN is unread.
+                    faultHistory = com.suzukiscope.core.ecu.EcuTables.faultHistory(if (vehicleUnconfirmed) emptyMap() else ecuTables),
                     onOpenOutputs = { showOutputs = true },
-                    vin = vehicleVin,
-                    odometerKm = liveOdometer ?: com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables).odometerKm,
+                    vin = vehicleVin.takeUnless { vehicleUnconfirmed },
+                    odometerKm = liveOdometer ?: com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables).odometerKm.takeUnless { vehicleUnconfirmed },
                     formatTime = formatTime,
                     nowMs = nowMs,
                     onShareText = onShareText,

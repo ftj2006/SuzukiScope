@@ -128,6 +128,7 @@ fun DashboardScreen(
         val ecuTables by viewModel.ecuTables.collectAsState()
         val vehicleVin by viewModel.vehicleVin.collectAsState()
         val vehicleFriendlyName by viewModel.vehicleFriendlyName.collectAsState()
+        val vehicleUnconfirmed by viewModel.vehicleUnconfirmed.collectAsState()
         val liveOdometer by viewModel.odometerKm.collectAsState()
         val vehicleSummary = com.suzukiscope.core.ecu.EcuTables.summarise(ecuTables).let { saved ->
             // While connected, the odometer as it stands now rather than as read at connect.
@@ -143,6 +144,7 @@ fun DashboardScreen(
                         vehicleFriendlyName,
                         viewModel::setVehicleFriendlyName,
                         vehicleExtras,
+                        unconfirmed = vehicleUnconfirmed,
                     )
                 }
                 LayoutSwitchButton(viewModel)
@@ -347,6 +349,8 @@ private fun VehicleRow(
     friendlyName: String?,
     onFriendlyNameChange: (String) -> Unit,
     extras: VehicleExtras,
+    /** Connected, but the VIN isn't read yet: this is the last car, which may not be the one connected. */
+    unconfirmed: Boolean,
 ) {
     // Kept on screen with nothing read, so it says so rather than vanishing.
     val nothingLoaded = vin == null && summary.odometerKm == null && summary.engineStarts == null && summary.learnedTrims.isEmpty() && summary.latestFault == null
@@ -355,7 +359,7 @@ private fun VehicleRow(
     var editingName by androidx.compose.runtime.remember(vin, friendlyName) { androidx.compose.runtime.mutableStateOf(friendlyName.orEmpty()) }
     val name = friendlyName?.takeIf { it.isNotBlank() }
     // A pill like the connection chip above it: car icon, the car, and a chevron for the details pop-up.
-    val accent = if (nothingLoaded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+    val accent = if (nothingLoaded || unconfirmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     Row(
         Modifier
             .background(accent.copy(alpha = 0.15f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
@@ -368,6 +372,7 @@ private fun VehicleRow(
         Text(
             if (nothingLoaded) "No vehicle loaded" else listOfNotNull(
                 name ?: "Vehicle",
+                "not confirmed".takeIf { unconfirmed },
                 summary.odometerKm?.let { "%,d km".format(it) },
                 extras.headline,
             ).joinToString(" \u00B7 "),
@@ -391,11 +396,18 @@ private fun VehicleRow(
             title = { Text(name ?: "Vehicle") },
             text = {
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    if (unconfirmed) Text(
+                        "This is the last car the app knew. The connected car hasn't given its VIN yet; the app keeps " +
+                            "asking, and saves nothing to this car until it answers.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
                     vehicleDetailRows(summary, vin, extras).forEach { (label, value) -> DetailRow(label, value, labelShare = 0.5f) }
                 }
             },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { detailsOpen = false }) { Text("Close") } },
-            dismissButton = if (vin == null) null else {
+            // No renaming the last car when another may be connected.
+            dismissButton = if (vin == null || unconfirmed) null else {
                 {
                     androidx.compose.material3.TextButton(onClick = { detailsOpen = false; nameDialogOpen = true }) {
                         Text(if (name == null) "Set name" else "Rename")

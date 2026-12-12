@@ -85,6 +85,12 @@ class ScreenPictures {
                 screen.save("9-faults")
                 screen.press("not read yet)")
                 screen.save("9b-faults-all")
+                screen.press("Dashboard")
+                kotlinx.coroutines.runBlocking { connectWithoutVin(viewModel) }
+                screen.settle()
+                screen.save("10-car-not-confirmed")
+                screen.press("not confirmed")
+                screen.save("10b-car-not-confirmed-details")
             }
             scope.cancel()
         }
@@ -123,6 +129,17 @@ class ScreenPictures {
         viewModel.loadPullLog(listOf(launch(start + 780_000, 7_400, 107.0), launch(start + 3_000_000, 8_200, 101.0)).fold(PullLog()) { log, pull -> log.withPull(pull) }.toJson())
         viewModel.start()
         return viewModel
+    }
+
+    /** Connects to an adapter whose engine ECU says nothing, on a phone that already knows a car. */
+    private suspend fun connectWithoutVin(viewModel: DashboardViewModel) {
+        viewModel.loadVehicleProfiles("""{"activeVin":"$vin","vehicles":{"$vin":{"friendlyName":"My Swift"}}}""")
+        val silent = com.suzukiscope.core.transport.LoopbackTransport { command ->
+            (if (command.decodeToString().startsWith("AT")) "OK\r>" else "NO DATA\r>").encodeToByteArray()
+        }
+        val source = com.suzukiscope.core.session.Elm327LiveDataSource(silent, com.suzukiscope.core.elm327.Elm327Protocol.CAN_11BIT_500K)
+        source.connect()
+        viewModel.useSource(source, startPolling = false)
     }
 
     private fun drives() = listOf(
