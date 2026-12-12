@@ -412,11 +412,13 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             field to when {
                 // The blanks are part of the clock's own item, so the car draws no extra separator around them.
                 field.isClock -> "\u00A0".repeat(field.spaceBefore) + text
-                // Kept at its widest (in digit-wide blanks), so a changing number doesn't move the other items.
+                // Kept at its widest (in digit-wide blanks), so a changing number doesn't move the other items. The blanks
+                // go before the value: after it, the car's dot would drift away from a short reading.
                 // Counted in characters as seen: each monospaced digit is two chars to Kotlin.
                 else -> {
-                    val shown = text.codePointCount(0, text.length)
-                    text + "\u2007".repeat(heldWidths.hold(field, plain).length - shown)
+                    val blanks = "\u2007".repeat(heldWidths.hold(field, plain).length - text.codePointCount(0, text.length))
+                    val valueAt = text.indexOf(": ") + 2
+                    text.substring(0, valueAt) + blanks + text.substring(valueAt)
                 }
             }
         }
