@@ -170,13 +170,25 @@ fun dialTicks(min: Double, max: Double, major: Double, minor: Double?, vacuumMaj
     return out
 }
 
-/** The longest a field's chip gets across its scale. Text rows hold each chip at this width, so a changing number
- * doesn't move its neighbours. */
+/** The longest a field's chip is expected to get: the ends of its scale and any words it can read. */
 fun widestChipText(field: FieldDefinition): String {
     // With no set number of decimals a whole number prints without ".0", so also measure just inside each end of
     // the scale: -30 is shorter than the -29.9 a live reading can show.
     val inside = if (field.decimals == null) 0.1 else 0.0
-    return listOf(field.gaugeMin, field.gaugeMax, field.gaugeMin + inside, field.gaugeMax - inside)
-        .map { chipText(field, it) }
-        .maxBy { it.length }
+    val numbers = listOf(field.gaugeMin, field.gaugeMax, field.gaugeMin + inside, field.gaugeMax - inside)
+    val words = field.decode.valueLabels?.keys?.map { it.toDouble() }.orEmpty()
+    return (numbers + words).map { chipText(field, it) }.maxBy { it.length }
+}
+
+/** Text rows hold each item at its longest so far, so a changing reading doesn't move its neighbours. The scale
+ * gives a starting width; a reading that turns out longer (past the scale, say) widens its item once and it stays. */
+class HeldChipWidths {
+    private val longest = HashMap<String, String>()
+
+    /** The longest of [field]'s expected widest, [current] and everything shown before. */
+    fun hold(field: FieldDefinition, current: String): String {
+        // A renamed field starts again.
+        val key = field.id + "|" + current.substringBefore(':')
+        return listOfNotNull(longest[key], widestChipText(field), current).maxBy { it.length }.also { longest[key] = it }
+    }
 }

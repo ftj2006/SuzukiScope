@@ -395,6 +395,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     // Set once chips fail to build on this head unit; the text row then uses a title line.
     private var textChipsFailed = false
 
+    private val heldWidths = com.suzukiscope.ui.HeldChipWidths()
+
     private fun textEntries(
         rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
         values: Map<String, Double>,
@@ -405,13 +407,17 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         }
         return rowFields.map { field ->
             // Raw value, so a field with no reading shows a dash rather than a gauge's resting value.
-            val text = com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values).evenDigits()
+            val plain = com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
+            val text = plain.evenDigits()
             field to when {
                 // The blanks are part of the clock's own item, so the car draws no extra separator around them.
                 field.isClock -> "\u00A0".repeat(field.spaceBefore) + text
                 // Kept at its widest (in digit-wide blanks), so a changing number doesn't move the other items.
                 // Counted in characters as seen: each monospaced digit is two chars to Kotlin.
-                else -> text + "\u2007".repeat((com.suzukiscope.ui.widestChipText(field).length - text.codePointCount(0, text.length)).coerceAtLeast(0))
+                else -> {
+                    val shown = text.codePointCount(0, text.length)
+                    text + "\u2007".repeat(heldWidths.hold(field, plain).length - shown)
+                }
             }
         }
     }

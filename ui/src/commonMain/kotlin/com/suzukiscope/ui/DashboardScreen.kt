@@ -214,6 +214,7 @@ fun DashboardScreen(
             val maxColumns = (maxWidth / 160.dp).toInt().coerceAtLeast(1)
             val rows = (gaugeFields.size + maxColumns - 1) / maxColumns
             val columns = if (rows == 0) 1 else (gaugeFields.size + rows - 1) / rows
+            val heldWidths = androidx.compose.runtime.remember { HeldChipWidths() }
             LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
                 sections.forEachIndexed { index, section ->
                 // A text row's chips span the full width and scroll with the gauges.
@@ -222,7 +223,9 @@ fun DashboardScreen(
                         // Redraws the chips when the minute changes, even with nothing being read.
                         if (section.fields.any { it.isClock }) clockParts()
                         TextChipRow(
-                            widest = section.fields.filterNot { it.isClock }.associate { it.id to widestChipText(it) },
+                            widest = section.fields.filterNot { it.isClock }.associate {
+                                it.id to heldWidths.hold(it, chipText(it, values[it.id], available = it.derivedMetric == null || it.id in values))
+                            },
                             alignRight = section.fields.filter { it.isClock && it.spaceBefore > 0 }.map { it.id }.toSet(),
                             chips = section.fields.map { field ->
                                 val shown = field.derivedMetric == null || field.id in values
