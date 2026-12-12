@@ -56,6 +56,9 @@ class ScreenPictures {
                 screen.save("1-dashboard")
                 screen.press("Configure fields")
                 screen.save("2-configure")
+                screen.press("How this list works")
+                screen.save("2b-list-info")
+                screen.press("OK")
                 screen.press("Choose a layout")
                 screen.save("3-layout-menu")
                 screen.press("Daily")
@@ -69,6 +72,8 @@ class ScreenPictures {
                 screen.press("Recorded runs")
                 screen.press("49.5 km")
                 screen.save("6-drives")
+                screen.press("About Drives")
+                screen.save("7-drives-info")
             }
             scope.cancel()
         }

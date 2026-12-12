@@ -79,7 +79,7 @@ internal fun DetailRow(label: String, value: String, labelShare: Float = 0.45f) 
 }
 
 private fun fuelSource(calibration: com.suzukiscope.core.fuel.FuelCalibration.Calibration?) =
-    if (calibration == null) "est., air flow" else "calibrated, ${calibration.tanks} tank(s)"
+    if (calibration == null) "est." else "calibrated, ${calibration.tanks} tank(s)"
 
 /** The Diagnostics "Drives" page: this car's drives, newest first, each opening to its figures. */
 @Composable
@@ -146,11 +146,10 @@ internal fun DrivesPage(
 }
 
 private const val DRIVES_HELP =
-    "A drive runs from the engine starting until it has been off (or the adapter out of reach) for two minutes, and " +
-        "is saved then. Drives rebuilt from older raw logs are marked.\n\n" +
-        "Fuel used and economy are worked out from the air the engine takes in, so they're estimates. Once fuel " +
-        "tracking has seen refills, they're calibrated against whole tanks: the fuel a tank used over the air-flow " +
-        "total of the drives in between.\n\n" +
-        "A tank only counts when at least 90% of its distance was recorded, since a drive made without the app burned " +
-        "fuel that air flow never saw. The odometer read at each connection shows when distance went unrecorded " +
-        "between two drives, marked in the list."
+    "A drive runs from the engine starting until it has been off (or the adapter out of reach) for two minutes. " +
+        "Drives rebuilt from older raw logs are marked.\n\n" +
+        "Fuel used (est.) and Economy (est.) are worked out from air flow, the air the engine takes in. With fuel " +
+        "tracking on, refills calibrate them against whole tanks and they say \"calibrated\" instead. A tank counts " +
+        "when at least 90% of its distance was recorded.\n\n" +
+        "Fuel used (tank level) is the drop in the fuel gauge's reading, which is rough on short drives.\n\n" +
+        "Distance driven without the app is marked between drives, from the odometer."

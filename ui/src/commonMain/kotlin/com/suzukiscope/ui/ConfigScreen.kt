@@ -150,33 +150,18 @@ fun ConfigScreen(
         )
     }
     if (listHelpOpen) {
-        AlertDialog(
-            onDismissRequest = { listHelpOpen = false },
-            title = { Text("How this list works") },
-            text = {
-                Text(
-                    "Only gauges in a row are shown on the dashboard (phone and Android Auto) and read from the car.\n\n" +
-                        "+ parks a field: it waits in Parked gauges, not shown, ready to drag into a row. " +
-                        "\u00D7 steps it back: row \u2192 Parked \u2192 All fields.\n\n" +
-                        "Drag \u2261 (or long-press a field) to move it between rows, Parked and All fields; " +
-                        "drop it on another gauge to swap the two, or on Add row to start a new row with it.\n\n" +
-                        "The tag on each field (ENG1, BCM...) is the read it comes from; a number means the module has more than one. Same tag = same read; " +
-                        "more different tags = slower updates. Amber = a read nothing on the dashboard uses yet."
-                )
-            },
-            confirmButton = { TextButton(onClick = { listHelpOpen = false }) { Text("OK") } },
-        )
+        InfoPopup(
+            "How this list works",
+            "Only gauges in a row are shown on the dashboard (phone and Android Auto) and read from the car.\n\n" +
+                "+ parks a field: it waits in Parked gauges, not shown, ready to drag into a row. " +
+                "\u00D7 steps it back: row \u2192 Parked \u2192 All fields.\n\n" +
+                "Drag \u2261 (or long-press a field) to move it between rows, Parked and All fields; " +
+                "drop it on another gauge to swap the two, or on Add row to start a new row with it.\n\n" +
+                "The tag on each field (ENG1, BCM...) is the read it comes from; a number means the module has more than one. Same tag = same read; " +
+                "more different tags = slower updates. Amber = a read nothing on the dashboard uses yet.",
+        ) { listHelpOpen = false }
     }
-    moduleInfo?.let { name ->
-        AlertDialog(
-            onDismissRequest = { moduleInfo = null },
-            title = { Text("Where this field is read from") },
-            text = { Text(name) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { moduleInfo = null }) { Text("OK") }
-            },
-        )
-    }
+    moduleInfo?.let { InfoPopup("Where this field is read from", it) { moduleInfo = null } }
 
     val density = LocalDensity.current
     val rowHeightPx = with(density) { 48.dp.toPx() }
@@ -1011,7 +996,8 @@ internal fun InfoPopup(title: String, text: String, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
         title = { Text(title) },
-        text = { Text(text) },
+        // Scrolls, as a long explanation doesn't fit a small phone or large text.
+        text = { Text(text, Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) },
     )
 }
 
