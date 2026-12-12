@@ -261,7 +261,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                             field.id in staleFields,
                         )
                     } else GaugeIcon.render(
-                        AppState.dashboardViewModel.gaugeLabel(field, compact = true),
+                        if (field.hideTitle) "" else AppState.dashboardViewModel.gaugeLabel(field, compact = true),
                         field.unit,
                         shownValue(field, values[field.id]),
                         field.gaugeMin,
@@ -412,6 +412,8 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             field to when {
                 // The blanks are part of the clock's own item, so the car draws no extra separator around them.
                 field.isClock -> "\u00A0".repeat(field.spaceBefore) + text
+                // Nothing to hold still without a reading, and padding the dashes would push the last items off the row.
+                values[field.id] == null -> text
                 // Kept at its widest (in digit-wide blanks), so a changing number doesn't move the other items. The blanks
                 // go before the value: after it, the car's dot would drift away from a short reading.
                 // Counted in characters as seen: each monospaced digit is two chars to Kotlin.

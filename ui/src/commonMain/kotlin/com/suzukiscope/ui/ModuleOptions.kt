@@ -149,3 +149,19 @@ fun moduleOptionsFrom(fields: List<FieldDefinition>): List<ModuleOption> =
             )
         }
         .sortedBy { it.label }
+
+/**
+ * The [listed] modules with no sign yet of being in this car: not in the [shown] scan, and never answered in an earlier
+ * scan of the same [vin]. The engine always counts as there, and [silent] ones have been tried (they're only listed on request).
+ */
+internal fun neverReadModules(
+    listed: List<ModuleOption>,
+    shown: com.suzukiscope.core.dtc.DtcScanReport?,
+    history: List<com.suzukiscope.core.dtc.DtcScanReport>,
+    vin: String?,
+    silent: Set<String>,
+): List<ModuleOption> {
+    val seen = shown?.modules.orEmpty().mapTo(HashSet()) { it.name }
+    history.filter { it.vin == vin }.forEach { report -> report.modules.filter { it.answered }.mapTo(seen) { it.name } }
+    return listed.filter { it != DtcViewModel.ENGINE && it.label !in seen && DtcViewModel.moduleKey(it) !in silent }
+}

@@ -63,6 +63,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val CRITICAL_FLASH_MS = 2500L
+/** The banner stays after the flash, long enough to read. */
+private const val CRITICAL_BANNER_MS = 5000L
 
 /**
  * Uses the shared `ui` module's DashboardScreen/DashboardViewModel, backed by the
@@ -181,8 +183,18 @@ class MainActivity : ComponentActivity() {
             val reconnectPrompt by AppState.reconnectPrompt.collectAsState()
             var connectionLogsOpen by remember { mutableStateOf(false) }
             var criticalFlashUntil by remember { mutableStateOf(0L) }
+            var criticalReadings by remember { mutableStateOf(emptyList<String>()) }
             LaunchedEffect(Unit) {
-                viewModel.criticalEvents.collect { criticalFlashUntil = System.currentTimeMillis() + CRITICAL_FLASH_MS }
+                viewModel.criticalEvents.collect { reading ->
+                    // Keeps any others still showing, newest reading of each.
+                    criticalReadings = criticalReadings.filterNot { it.substringBefore(':') == reading.substringBefore(':') } + reading
+                    criticalFlashUntil = System.currentTimeMillis() + CRITICAL_FLASH_MS
+                }
+            }
+            LaunchedEffect(criticalReadings) {
+                if (criticalReadings.isEmpty()) return@LaunchedEffect
+                kotlinx.coroutines.delay(CRITICAL_BANNER_MS)
+                criticalReadings = emptyList()
             }
             var flashing by remember { mutableStateOf(false) }
             LaunchedEffect(criticalFlashUntil) {
@@ -300,6 +312,25 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.foundation.layout.Box(
                     Modifier.fillMaxSize().background(flashColor),
                 )
+                if (criticalReadings.isNotEmpty()) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.TopCenter,
+                    ) {
+                        androidx.compose.material3.Surface(
+                            color = androidx.compose.ui.graphics.Color(0xFFC62828),
+                            contentColor = androidx.compose.ui.graphics.Color.White,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                criticalReadings.joinToString("\n"),
+                                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = androidx.compose.ui.Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
                 if (fullScreenGraphFieldId == null) {
                     androidx.compose.foundation.layout.Box(
                         Modifier.fillMaxSize().safeDrawingPadding().padding(end = 4.dp, bottom = 2.dp),

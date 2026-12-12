@@ -91,13 +91,6 @@ fun GMeter(
                 }
             }
             val scaleStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-            val peak = envelope.maxOrNull()?.takeIf { it > 0 }
-            Text(
-                "Max ${peak?.let { "%.2f".format(it) } ?: "--"} g",
-                style = scaleStyle,
-                color = Color(0xFFBDBDBD),
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
             Row(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -107,5 +100,11 @@ fun GMeter(
             }
         }
         Text("G-meter", style = MaterialTheme.typography.titleSmall)
+        val peak = envelope.maxOrNull()?.takeIf { it > 0 }
+        Text(
+            "Max ${peak?.let { "%.2f".format(it) } ?: "--"} g",
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

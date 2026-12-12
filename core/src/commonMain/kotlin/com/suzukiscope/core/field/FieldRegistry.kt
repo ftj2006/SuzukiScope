@@ -47,6 +47,10 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             _fields[id] = it.copy(coldThreshold = coldThreshold, coldThresholdEdited = true)
         }
     }
+    fun setHideTitle(id: String, hideTitle: Boolean) {
+        _fields[id]?.let { _fields[id] = it.copy(hideTitle = hideTitle) }
+    }
+
     fun setShortName(id: String, shortName: String?) {
         _fields[id]?.let { _fields[id] = it.copy(shortName = shortName?.trim()?.ifBlank { null }) }
     }
@@ -255,6 +259,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                 coldEngineLimit = if (persisted.coldEngineLimitEdited) persisted.coldEngineLimit else existing.coldEngineLimit,
                 coldEngineLimitEdited = persisted.coldEngineLimitEdited,
                 shortName = persisted.shortName,
+                hideTitle = persisted.hideTitle,
                 // Older saves wrote "every cycle" for fields the catalogue reads slowly (outside temperature); a rate
                 // the user never set keeps the default. A non-zero rate saved before the flag existed was the user's.
                 updateEveryMs = if (persisted.updateEveryEdited || persisted.updateEveryMs != 0L) persisted.updateEveryMs else existing.updateEveryMs,

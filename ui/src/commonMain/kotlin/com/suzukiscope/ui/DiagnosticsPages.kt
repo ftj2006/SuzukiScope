@@ -42,6 +42,18 @@ internal fun EcuToolsSection(viewModel: DashboardViewModel) {
     val powerReferenceStatus by viewModel.powerReferenceStatus.collectAsState()
     val usingBoosterReference by viewModel.usingBoosterReference.collectAsState()
     val status by viewModel.fieldProbeStatus.collectAsState()
+    var resetAsked by remember { mutableStateOf(false) }
+    if (resetAsked) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { resetAsked = false },
+            title = { Text("Reset power reference?") },
+            text = { Text("What has been learned for this car is cleared. This can't be undone; Export first to keep a copy.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { resetAsked = false; viewModel.resetPowerReference() }) { Text("Reset") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { resetAsked = false }) { Text("Cancel") } },
+        )
+    }
     SectionCard(
         icon = Icons.Outlined.Memory,
         title = "Engine ECU tools",
@@ -70,7 +82,7 @@ internal fun EcuToolsSection(viewModel: DashboardViewModel) {
                 SmallAction(if (usingBooster) "Use learned" else "Use booster") { viewModel.setBoosterReference(!usingBooster) }
             }
             SmallAction("Export") { viewModel.exportPowerReferences() }
-            SmallAction("Reset") { viewModel.resetPowerReference() }
+            SmallAction("Reset") { resetAsked = true }
         }
         status?.let { Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp)) }
     }

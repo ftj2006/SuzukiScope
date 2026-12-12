@@ -134,8 +134,9 @@ fun ConfigScreen(
             field = field,
             onDismiss = { editingField = null },
             onResetLearned = { viewModel.resetLearnedRange(field.id); editingField = null },
-            onSave = { shortName, min, max, cold, warning, critical, flashMiOnCritical, chime, speak, coldEngineLimit, updateEveryMs, priority ->
+            onSave = { shortName, hideTitle, min, max, cold, warning, critical, flashMiOnCritical, chime, speak, coldEngineLimit, updateEveryMs, priority ->
                 viewModel.setShortName(field.id, shortName)
+                viewModel.setHideTitle(field.id, hideTitle)
                 viewModel.setUpdateEveryMs(field.id, updateEveryMs)
                 viewModel.setPriority(field.id, priority)
                 min?.let { viewModel.setGaugeMin(field.id, it) }
@@ -1092,9 +1093,10 @@ private fun FieldSettingsDialog(
     field: FieldDefinition,
     onDismiss: () -> Unit,
     onResetLearned: () -> Unit,
-    onSave: (shortName: String?, min: Double?, max: Double?, cold: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean, chime: Boolean, speak: Boolean, coldEngineLimit: Double?, updateEveryMs: Long, priority: com.suzukiscope.core.field.PollPriority?) -> Unit,
+    onSave: (shortName: String?, hideTitle: Boolean, min: Double?, max: Double?, cold: Double?, warning: Double?, critical: Double?, flashMiOnCritical: Boolean, chime: Boolean, speak: Boolean, coldEngineLimit: Double?, updateEveryMs: Long, priority: com.suzukiscope.core.field.PollPriority?) -> Unit,
 ) {
     var shortNameText by remember(field.id) { mutableStateOf(field.shortName.orEmpty()) }
+    var hideTitle by remember(field.id) { mutableStateOf(field.hideTitle) }
     var minText by remember(field.id) { mutableStateOf(field.gaugeMin.toString()) }
     var maxText by remember(field.id) { mutableStateOf(field.gaugeMax.toString()) }
     var coldText by remember(field.id) { mutableStateOf(field.coldThreshold?.toString() ?: "") }
@@ -1130,6 +1132,7 @@ private fun FieldSettingsDialog(
                     TextButton(onClick = {
                         onSave(
                             shortNameText.trim().ifBlank { null },
+                            hideTitle,
                             if (isPercentage) null else minText.toDoubleOrNull(),
                             if (isPercentage) null else maxText.toDoubleOrNull(),
                             coldText.toDoubleOrNull(),
@@ -1163,6 +1166,13 @@ private fun FieldSettingsDialog(
                         style = typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                    // The G-meter and power dial have their names underneath, not on the dial.
+                    if (!field.isGForceMeter && field.id != com.suzukiscope.core.session.PowerTorqueGauge.ID) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { hideTitle = !hideTitle }) {
+                            androidx.compose.material3.Checkbox(checked = hideTitle, onCheckedChange = { hideTitle = it })
+                            Text("Hide the title on the gauge", style = typography.bodyMedium)
+                        }
+                    }
 
                     if (!isPercentage) {
                         SubHeading("Gauge scale")

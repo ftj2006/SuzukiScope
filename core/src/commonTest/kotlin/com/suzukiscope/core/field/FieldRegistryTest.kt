@@ -27,6 +27,15 @@ class FieldRegistryTest {
     }
 
     @Test
+    fun aHiddenTitleSurvivesSaveAndLoad() {
+        val registry = FieldRegistry(listOf(field("engine.boost", 20, enabled = true)))
+        registry.setHideTitle("engine.boost", true)
+        val reloaded = FieldRegistry(listOf(field("engine.boost", 20, enabled = true)))
+        reloaded.loadFromJson(registry.toJson())
+        assertEquals(true, reloaded.get("engine.boost")?.hideTitle)
+    }
+
+    @Test
     fun mergeCatalogLeavesOutFieldsReadingTheSameBytes() {
         val registry = FieldRegistry(listOf(field("engine.temp", 44, enabled = true)))
         registry.mergeCatalog(

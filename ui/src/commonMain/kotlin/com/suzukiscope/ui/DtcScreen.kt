@@ -74,6 +74,7 @@ fun DtcScreen(
     val scanHistory by viewModel.scanHistory.collectAsState()
     var scanExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var includeSilent by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showUnseen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var earlierOpen by remember { mutableStateOf(false) }
     val clearOutcomes by viewModel.clearOutcomes.collectAsState()
     val working by viewModel.working.collectAsState()
@@ -182,6 +183,9 @@ fun DtcScreen(
         val scanModules = if (includeSilent) otherModules else answering
         val listed = listOf(DtcViewModel.ENGINE) + (if (includeSilent) otherModules else answering) +
             otherModules.filter { m -> m !in answering && !includeSilent && scan?.modules?.any { it.name == m.label } == true }
+        // Until a module has been read it may not be in this car at all, so those wait behind a button.
+        val unseen = neverReadModules(listed, scan, scanHistory, vin, unresponsiveModules)
+        val shownModules = if (showUnseen) listed else listed - unseen.toSet()
         SectionCard(
             icon = Icons.Outlined.Search,
             title = "Faults",
@@ -225,7 +229,7 @@ fun DtcScreen(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
-            for (option in listed) {
+            for (option in shownModules) {
                 val entry = report?.modules?.firstOrNull { it.name == option.label }
                 val open = option.label in openRows
                 androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 6.dp))
@@ -303,6 +307,11 @@ fun DtcScreen(
                             Text(field.value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.6f))
                         }
                     }
+                }
+            }
+            if (unseen.isNotEmpty()) {
+                TextButton(onClick = { showUnseen = !showUnseen }) {
+                    Text(if (showUnseen) "Hide modules not read yet" else "Show all (${unseen.size} not read yet)")
                 }
             }
             if (scanHistory.size > 1) {

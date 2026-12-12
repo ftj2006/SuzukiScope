@@ -274,7 +274,7 @@ fun DashboardScreen(
                         return@items
                     }
                     Gauge(
-                        label = viewModel.gaugeLabel(field, heldAge),
+                        label = if (field.hideTitle) "" else viewModel.gaugeLabel(field, heldAge),
                         unit = field.unit,
                         value = values[field.id] ?: field.restValue,
                         min = field.gaugeMin,
@@ -449,8 +449,8 @@ private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, alignR
     // Wraps onto further lines rather than scrolling chips off the screen.
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         chips.forEach { (id, text, level) ->
             // Takes up the rest of the line, so this chip and any after it sit at the right edge.
@@ -460,14 +460,14 @@ private fun TextChipRow(chips: List<Triple<String, String, LimitLevel?>>, alignR
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.clickable { onClick(id) },
             ) {
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Box(Modifier.padding(horizontal = 9.dp, vertical = 4.dp)) {
                     // Unseen, and only there to hold the chip at the width of its longest reading.
                     widest[id]?.let {
-                        Text(it, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1, color = Color.Transparent, modifier = Modifier.clearAndSetSemantics {})
+                        Text(it, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1, color = Color.Transparent, modifier = Modifier.clearAndSetSemantics {})
                     }
                     Text(
                         text,
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                         // Amber and red from the field's own warning and critical limits, as on the dials.
                         color = when (level) {

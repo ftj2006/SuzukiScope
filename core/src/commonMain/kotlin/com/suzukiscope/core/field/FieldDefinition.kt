@@ -82,6 +82,8 @@ data class FieldDefinition(
     val derivedMetric: DerivedMetric? = null,
     /** User-chosen short name for tight spots (text chips, Android Auto gauges); null = derived from [label]. */
     val shortName: String? = null,
+    /** Draw this field's gauge without its title; chips, graphs and lists still name it. */
+    val hideTitle: Boolean = false,
     /** Minimum time between reads of this field; 0 = every polling cycle. Slow fields on their own table stop slowing the fast ones. */
     val updateEveryMs: Long = 0L,
     /** True once the user has set [updateEveryMs]; until then the catalogue's default rate is kept on load. */

@@ -178,8 +178,9 @@ class DashboardViewModel(
     val markers = GaugeMarkers()
 
     // Emits once per field newly crossing into critical, for the UI to flash the screen on.
-    private val _criticalEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
-    val criticalEvents: SharedFlow<Unit> = _criticalEvents.asSharedFlow()
+    private val _criticalEvents = MutableSharedFlow<String>(extraBufferCapacity = 8, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Each reading as it turns critical, worded for a banner ("Speed: 150 km/h"). */
+    val criticalEvents: SharedFlow<String> = _criticalEvents.asSharedFlow()
     private val coldPushWarning = com.suzukiscope.core.field.ColdPushWarning()
     private val _coldEngineWarnings = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
     /** Emits when a cold engine is being pushed, for an on-screen message to go with the spoken one. */
@@ -781,7 +782,7 @@ class DashboardViewModel(
                     field.chimeOnCritical,
                     "${field.label.substringBefore(" (")} critical".takeIf { field.speakOnCritical },
                 )
-                _criticalEvents.tryEmit(Unit)
+                _criticalEvents.tryEmit(chipText(field, value, available = true))
                 if (field.flashMiOnCritical && canUseMiLamp()) holdMiLampFor(id)
             }
         } else {
@@ -1298,6 +1299,12 @@ class DashboardViewModel(
 
     fun setUpdateEveryMs(id: String, updateEveryMs: Long) {
         registry.setUpdateEveryMs(id, updateEveryMs)
+        _fields.value = registry.fields
+        persist()
+    }
+
+    fun setHideTitle(id: String, hideTitle: Boolean) {
+        registry.setHideTitle(id, hideTitle)
         _fields.value = registry.fields
         persist()
     }

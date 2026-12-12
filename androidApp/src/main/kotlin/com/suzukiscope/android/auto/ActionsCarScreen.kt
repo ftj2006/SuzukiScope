@@ -22,7 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Opened from the dashboard's single "…" button: Connect, Record and Clear codes as three large tiles,
+ * Opened from the dashboard's single "…" button: Clear codes, Layout, Record and Connect as large tiles,
  * on the right of the row (the driver's side in this right-hand-drive car).
  * The car host allows only two floating buttons on the dashboard, so the actions live here. One tap does
  * the action and returns to the dashboard (Clear codes goes on to its confirmation screen).
@@ -69,24 +69,43 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             connectTint,
         )
         val recordIcon = if (isLogging) icon(R.drawable.ic_stop, CarColor.RED) else icon(R.drawable.ic_recording, CarColor.RED)
+        // Only worth a tile with more than one layout; a tap moves to the next and goes back to the dials.
+        val layouts = AppState.dashboardViewModel.savedLayouts.value
+        val layoutNames = layouts.names
+        val nextLayout = layoutNames.takeIf { it.size > 1 }?.let { it[(it.indexOf(layouts.active) + 1) % it.size] }
         val items = ItemList.Builder()
-            // Right-hand drive: blank tiles first push the three actions to the driver's side of the row.
+            // Right-hand drive: blank tiles first push the actions to the driver's side of the row, and the most used
+            // sit furthest right, nearest the driver.
             .apply {
-                repeat(HOST_COLUMNS - 3) {
+                repeat(HOST_COLUMNS - if (nextLayout != null) 4 else 3) {
                     addItem(GridItem.Builder().setImage(GaugeIcon.blankIcon(), GridItem.IMAGE_TYPE_LARGE).build())
                 }
             }
             .addItem(
                 GridItem.Builder()
-                    .setTitle(connectTitle)
-                    .setText(indicator.label)
-                    .setImage(connectIcon, GridItem.IMAGE_TYPE_LARGE)
+                    .setTitle("Clear codes")
+                    .setImage(icon(R.drawable.ic_clear_codes, null), GridItem.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
-                        AppState.launchAction { AppState.toggleConnection() }
                         screenManager.pop()
+                        screenManager.push(ClearCodesConfirmCarScreen(carContext))
                     }
                     .build(),
             )
+            .apply {
+                nextLayout?.let { next ->
+                    addItem(
+                        GridItem.Builder()
+                            .setTitle("Layout")
+                            .setText(layouts.active)
+                            .setImage(icon(R.drawable.ic_layout, null), GridItem.IMAGE_TYPE_LARGE)
+                            .setOnClickListener {
+                                AppState.dashboardViewModel.selectLayout(next)
+                                screenManager.pop()
+                            }
+                            .build(),
+                    )
+                }
+            }
             .addItem(
                 GridItem.Builder()
                     .setTitle(if (isLogging) "Stop recording" else "Record")
@@ -100,11 +119,12 @@ class ActionsCarScreen(carContext: CarContext) : Screen(carContext) {
             )
             .addItem(
                 GridItem.Builder()
-                    .setTitle("Clear codes")
-                    .setImage(icon(R.drawable.ic_clear_codes, null), GridItem.IMAGE_TYPE_LARGE)
+                    .setTitle(connectTitle)
+                    .setText(indicator.label)
+                    .setImage(connectIcon, GridItem.IMAGE_TYPE_LARGE)
                     .setOnClickListener {
+                        AppState.launchAction { AppState.toggleConnection() }
                         screenManager.pop()
-                        screenManager.push(ClearCodesConfirmCarScreen(carContext))
                     }
                     .build(),
             )

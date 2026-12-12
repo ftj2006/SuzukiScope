@@ -81,6 +81,10 @@ class ScreenPictures {
                 screen.press("OK")
                 screen.press("Vehicle")
                 screen.save("8-vehicle")
+                screen.press("Faults")
+                screen.save("9-faults")
+                screen.press("not read yet)")
+                screen.save("9b-faults-all")
             }
             scope.cancel()
         }

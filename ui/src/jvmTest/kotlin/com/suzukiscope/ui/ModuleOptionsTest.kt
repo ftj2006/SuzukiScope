@@ -32,4 +32,23 @@ class ModuleOptionsTest {
         assertTrue(tagOf(0x261, 0x00).matches(Regex("ABS\\d")))
         assertEquals("ENG1", tagOf(0x7E0, 0x00))
     }
+
+    @Test
+    fun onlyModulesWithAResultForThisCarAreShownUntilAsked() {
+        val abs = ModuleOption("ABS / Brakes", 0x261, isFunctionalAddress = false, isCan = true)
+        val bcm = ModuleOption("Body Control Module", 0x271, isFunctionalAddress = false, isCan = true)
+        val fourWd = ModuleOption("4WD", 0x265, isFunctionalAddress = false, isCan = true)
+        val listed = listOf(DtcViewModel.ENGINE, abs, bcm, fourWd)
+        fun report(vin: String, vararg modules: Pair<String, Boolean>) = com.suzukiscope.core.dtc.DtcScanReport(
+            1, vin, modules = modules.map { (name, answered) -> com.suzukiscope.core.dtc.ScanModule(name, emptyList(), answered) },
+        )
+        // Nothing read: only the engine is known to be there.
+        assertEquals(listOf(abs, bcm, fourWd), neverReadModules(listed, null, emptyList(), "A", emptySet()))
+        // In the scan on screen, or answered in an earlier one of the same car. Another car's scan says nothing.
+        val shown = report("A", "ABS / Brakes" to false)
+        val history = listOf(shown, report("A", "Body Control Module" to true), report("B", "4WD" to true))
+        assertEquals(listOf(fourWd), neverReadModules(listed, shown, history, "A", emptySet()))
+        // One that stayed silent is listed only when asked for, so it isn't folded away as well.
+        assertEquals(emptyList(), neverReadModules(listed, shown, history, "A", setOf(DtcViewModel.moduleKey(fourWd))))
+    }
 }
