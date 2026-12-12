@@ -359,6 +359,16 @@ object AppState {
         }
     }
 
+    /** Restores the named layouts and saves every change; without the file, the dashboard as it is becomes the first one. */
+    fun initSavedLayouts(file: File) {
+        runCatching { file.readText() }.getOrNull()
+            ?.let(com.suzukiscope.core.layout.SavedLayouts::fromJson)
+            ?.let { dashboardViewModel.loadSavedLayouts(it) }
+        dashboardViewModel.savedLayoutsSink = { layouts ->
+            runCatching { file.parentFile?.mkdirs(); file.writeText(layouts.toJson()) }
+        }
+    }
+
     /** Loads the previously-saved Wi-Fi adapter IP/port, if any (defaults to the standard ELM327 adapter). */
     fun initWifiConfig(file: File) {
         if (wifiConfigFile != null) return

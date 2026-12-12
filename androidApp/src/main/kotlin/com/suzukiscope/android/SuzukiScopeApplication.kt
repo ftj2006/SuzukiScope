@@ -18,6 +18,8 @@ class SuzukiScopeApplication : Application() {
         AppState.initVehicleProfiles(File(filesDir, "vehicle-profiles.json"))
         AppState.initPowerReferences(File(filesDir, "power-references.json"))
         AppState.initAutoLayout(File(filesDir, "auto-layout.json"))
+        AppState.initSavedLayouts(File(filesDir, "saved-layouts.json"))
+        com.suzukiscope.ui.ClockText.is24Hour = { android.text.format.DateFormat.is24HourFormat(this) }
         AppState.initWifiConfig(File(filesDir, "wifi-config.json"))
         AppState.initLastConnection(File(filesDir, "last-connection.txt"))
         AppState.initLastBluetoothDevice(File(filesDir, "last-bluetooth-device.txt"))

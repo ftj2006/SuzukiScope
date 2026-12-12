@@ -98,7 +98,8 @@ fun AppScreen(
     val graphField = fullScreenGraphFieldId?.let(dashboardViewModel.registry::get)
     // The power and torque gauge opens the recorded runs instead of a history graph.
     val openGraph: (String) -> Unit = { id ->
-        if (id == com.suzukiscope.core.session.PowerTorqueGauge.ID) {
+        if (id == com.suzukiscope.core.field.FieldDefinition.CLOCK_ID) Unit // Nothing to graph.
+        else if (id == com.suzukiscope.core.session.PowerTorqueGauge.ID) {
             onGaugesFullScreenChange(false)
             tab = 2
             diagnosticsPage = DiagnosticsPage.DRIVES

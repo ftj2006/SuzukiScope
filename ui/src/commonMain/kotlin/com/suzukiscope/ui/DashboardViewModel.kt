@@ -117,6 +117,11 @@ class DashboardViewModel(
     private val _autoLayout = MutableStateFlow(com.suzukiscope.core.layout.AutoLayoutConfig())
     val autoLayout: StateFlow<com.suzukiscope.core.layout.AutoLayoutConfig> = _autoLayout.asStateFlow()
     var autoLayoutSink: ((com.suzukiscope.core.layout.AutoLayoutConfig) -> Unit)? = null
+
+    /** The named dashboards; the active one is what [fields] and [autoLayout] hold now. */
+    private val _savedLayouts = MutableStateFlow(com.suzukiscope.core.layout.SavedLayouts.initial())
+    val savedLayouts: StateFlow<com.suzukiscope.core.layout.SavedLayouts> = _savedLayouts.asStateFlow()
+    var savedLayoutsSink: ((com.suzukiscope.core.layout.SavedLayouts) -> Unit)? = null
     private val connectionLogs = ArrayList<ConnectionLog>()
 
     /** Progress/result text for [probeAllFieldsForData]; null when no pass is running/just finished. */
@@ -140,7 +145,7 @@ class DashboardViewModel(
     private fun polledFields(): List<FieldDefinition> {
         val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
         val gMeterShown = GForceFieldIds.METER in shownIds
-        val polled = fields.value.filterNot { it.isGForceMeter }.filter {
+        val polled = fields.value.filterNot { it.isGForceMeter || it.isClock }.filter {
             it.id in shownIds || (_isLogging.value && it.recordEnabled) || (gMeterShown && it.id == GForceFieldIds.LONGITUDINAL)
                 || (gMeterShown && it.id == GForceFieldIds.LATERAL)
         }
@@ -193,7 +198,7 @@ class DashboardViewModel(
             // The G-meter greys out on its lateral sensor, which needn't be a gauge of its own.
             val lateral = registry.get(com.suzukiscope.core.gforce.GForceFieldIds.LATERAL)
                 ?.takeIf { shown.any { field -> field.isGForceMeter } }
-            val stale = (shown + listOfNotNull(lateral)).filter { !it.isGForceMeter }.filter { field ->
+            val stale = (shown + listOfNotNull(lateral)).filter { !it.isGForceMeter && !it.isClock }.filter { field ->
                 // A field set to update slowly isn't stale just because its next read isn't due yet.
                 now - (fieldReadingAtMs[field.id] ?: pollStartedAtMs) > maxOf(STALE_MS, field.updateEveryMs * 5 / 2)
             }.map { it.id }.toSet()
@@ -859,7 +864,7 @@ class DashboardViewModel(
     fun isDiagnosticsInProgress(): Boolean = diagnosticsInProgress
     fun hasPollableFields(): Boolean {
         val shownIds = dashboardFields().mapTo(HashSet()) { it.id }
-        return fields.value.any { (it.id in shownIds || (_isLogging.value && it.recordEnabled)) && source.canPoll(it) }
+        return fields.value.any { !it.isClock && (it.id in shownIds || (_isLogging.value && it.recordEnabled)) && source.canPoll(it) }
     }
 
     /** True once the adapter link itself has failed, so reconnecting needn't wait for the stall timeout. */
@@ -1160,6 +1165,39 @@ class DashboardViewModel(
         }
     }
 
+    fun loadSavedLayouts(saved: com.suzukiscope.core.layout.SavedLayouts) { _savedLayouts.value = saved }
+
+    private fun capturedLayouts() = _savedLayouts.value.capture(_autoLayout.value, registry.fields)
+
+    private fun storeLayouts(layouts: com.suzukiscope.core.layout.SavedLayouts) {
+        _savedLayouts.value = layouts
+        savedLayoutsSink?.invoke(layouts)
+    }
+
+    /** Puts [layouts]' active layout on the dashboard (phone and Android Auto). */
+    private fun showActiveLayout(layouts: com.suzukiscope.core.layout.SavedLayouts) {
+        val layout = layouts.get(layouts.active) ?: return
+        storeLayouts(layouts)
+        registry.applyLayout(layout.fields)
+        setAutoLayout(layout.config)
+        _fields.value = registry.fields
+        persist()
+    }
+
+    /** Switches to the layout called [name], keeping the current one as it stands. */
+    fun selectLayout(name: String) {
+        if (name == _savedLayouts.value.active || _savedLayouts.value.get(name) == null) return
+        showActiveLayout(capturedLayouts().copy(active = name))
+    }
+
+    /** Starts a new layout as a copy of the current one; nothing on the dashboard changes yet. */
+    fun addLayout(name: String) { capturedLayouts().addCopy(name)?.let(::storeLayouts) }
+
+    fun renameLayout(name: String) { capturedLayouts().renameActive(name)?.let(::storeLayouts) }
+
+    /** Deletes the current layout and shows its neighbour; the last one can't go. */
+    fun deleteLayout() { capturedLayouts().deleteActive()?.let(::showActiveLayout) }
+
     fun setAutoLayout(config: com.suzukiscope.core.layout.AutoLayoutConfig) {
         _autoLayout.value = config
         autoLayoutSink?.invoke(config)
@@ -1340,7 +1378,7 @@ class DashboardViewModel(
     /** Merges in every field the extraction catalog found (all modules, disabled by default). */
     /** The default dashboard and Parked gauges; [catalog] supplies the gauges that aren't built in. */
     fun resetToDefaultLayout(catalog: List<FieldDefinition>) {
-        registry.mergeCatalog(catalog)
+        registry.mergeCatalog(catalog, keep = _savedLayouts.value.fieldIds)
         registry.applyDefaultLayout(_transmission.value == com.suzukiscope.core.field.Transmission.AUTOMATIC)
         setAutoLayout(com.suzukiscope.core.layout.AutoLayoutConfig())
         _fields.value = registry.fields
@@ -1361,7 +1399,7 @@ class DashboardViewModel(
     }
 
     fun loadFullCatalog(catalog: List<FieldDefinition>) {
-        registry.mergeCatalog(catalog)
+        registry.mergeCatalog(catalog, keep = _savedLayouts.value.fieldIds)
         _fields.value = registry.fields
         persist()
         widenLearnedScales()
@@ -1375,7 +1413,7 @@ class DashboardViewModel(
      * tested right now, so they're left untouched rather than wrongly marked "no data".
      */
     suspend fun probeAllFieldsForData() = withPollingPaused("Field test", requireCan = false) { liveSource, progress ->
-        val candidates = registry.fields.filter { (it.request.responsePrefixBytes == 0) == (liveSource.protocol == Elm327Protocol.CAN_11BIT_500K) }
+        val candidates = registry.fields.filter { !it.isClock && (it.request.responsePrefixBytes == 0) == (liveSource.protocol == Elm327Protocol.CAN_11BIT_500K) }
         liveSource.resetBusState()
         liveSource.beginCycle(emptyList())
         var withData = 0

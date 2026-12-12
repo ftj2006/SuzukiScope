@@ -101,6 +101,7 @@ fun ConfigScreen(
     var resetLayoutAsked by remember { mutableStateOf(false) }
     val tags = remember(fields) { tableTags(fields) }
     val autoLayout by viewModel.autoLayout.collectAsState()
+    val savedLayouts by viewModel.savedLayouts.collectAsState()
     // The gauges in a row: the only ones shown and polled (parked ones aren't).
     val shownIds = remember(fields, autoLayout) { autoLayout.shownFields(fields).mapTo(HashSet()) { it.id } }
     // How many dashboard fields use each table, so a field on an already-read table is shown as free to add.
@@ -152,11 +153,11 @@ fun ConfigScreen(
     if (resetLayoutAsked) {
         AlertDialog(
             onDismissRequest = { resetLayoutAsked = false },
-            title = { Text("Reset to default layout?") },
+            title = { Text("Reset \"${savedLayouts.active}\" to the default layout?") },
             text = {
                 Text(
-                    "This replaces your dashboard rows and Parked gauges with the default ones. " +
-                        "Your limits, scales and short names are kept."
+                    "This replaces this layout's rows and Parked gauges with the default ones. " +
+                        "Your other layouts, limits, scales and short names are kept."
                 )
             },
             confirmButton = {
@@ -385,6 +386,7 @@ fun ConfigScreen(
             ToggleRow("Show test data option", testDataEnabled) { viewModel.setTestDataEnabled(it) }
         }
         }
+        item { LayoutPickerRow(viewModel) }
         item {
         OutlinedTextField(
             value = filter,
@@ -555,11 +557,12 @@ fun ConfigScreen(
                             IconButton(
                                 onClick = { viewModel.setRecordEnabled(field.id, !field.recordEnabled) },
                                 modifier = Modifier.size(32.dp),
-                                enabled = !field.isGForceMeter,
+                                enabled = !field.isGForceMeter && !field.isClock,
                             ) {
                                 Icon(
                                     imageVector = if (field.recordEnabled) Icons.Filled.FiberManualRecord else Icons.Outlined.RadioButtonUnchecked,
                                     contentDescription = if (field.isGForceMeter) "G-meter components are logged separately"
+                                    else if (field.isClock) "The clock isn't recorded: every reading already has its time"
                                     else if (field.recordEnabled) "Recording ${field.label}: tap to stop" else "Not recording ${field.label}: tap to record",
                                     tint = if (field.recordEnabled) androidx.compose.ui.graphics.Color(0xFFE53935)
                                     else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
@@ -621,7 +624,7 @@ fun ConfigScreen(
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                             .border(1.dp, if (extraRead) tagColor else androidx.compose.material3.MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.RoundedCornerShape(50))
                             .clickable(onClickLabel = "Where ${field.label} is read from") {
-                                moduleInfo = (table?.description ?: fieldModuleName(field)) +
+                                moduleInfo = if (field.isClock) "The phone's own time. Nothing is read from the car." else (table?.description ?: fieldModuleName(field)) +
                                     (if (table != null && !table.isMainTable) {
                                         if (sharedByOthers) "\n\nAnother enabled field already uses this read, so this field adds nothing to the cycle."
                                         else "\n\nNo other enabled field uses this read, so this field adds one read to every cycle."
@@ -638,7 +641,8 @@ fun ConfigScreen(
                             color = tagColor,
                         )
                     }
-                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(36.dp)) {
+                    // The clock has no scale or limits to set.
+                    if (field.isClock) Box(Modifier.width(36.dp)) else IconButton(onClick = { editingField = field }, modifier = Modifier.width(36.dp)) {
                         Icon(
                             Icons.Outlined.Tune,
                             contentDescription = "Field settings",

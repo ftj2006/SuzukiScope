@@ -144,6 +144,7 @@ fun DashboardScreen(
                         vehicleExtras,
                     )
                 }
+                LayoutSwitchButton(viewModel)
                 IconButton(onClick = { showGraphs = !showGraphs }) {
                     Icon(
                         if (showGraphs) Icons.Outlined.Speed else Icons.AutoMirrored.Outlined.ShowChart,
@@ -165,7 +166,7 @@ fun DashboardScreen(
         if (showGraphs) {
             val history by viewModel.history.collectAsState()
             LazyColumn(Modifier.fillMaxSize()) {
-                columnItems(enabledFields, key = { it.id }) { field ->
+                columnItems(enabledFields.filterNot { it.isClock }, key = { it.id }) { field ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable { onOpenGraph(field.id) }) {
                         val unit = displayUnit(field.unit)
                         val current = values[field.id]
@@ -217,6 +218,8 @@ fun DashboardScreen(
                 // A text row's chips span the full width and scroll with the gauges.
                 if (section.isText) {
                     item(key = "textChips$index", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        // Redraws the chips when the minute changes, even with nothing being read.
+                        if (section.fields.any { it.isClock }) clockParts()
                         TextChipRow(
                             section.fields.map { field ->
                                 val shown = field.derivedMetric == null || field.id in values
@@ -228,6 +231,10 @@ fun DashboardScreen(
                     return@forEachIndexed
                 }
                 items(section.fields, key = { it.id }) { field ->
+                    if (field.isClock) {
+                        ClockGauge()
+                        return@items
+                    }
                     if (field.isGForceMeter) {
                         GMeter(
                             lateral = values[com.suzukiscope.core.gforce.GForceFieldIds.LATERAL],

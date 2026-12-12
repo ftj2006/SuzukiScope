@@ -278,6 +278,28 @@ object GaugeIcon {
         return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
     }
 
+    /** The digital clock: [time] large, with AM/PM ([half]) under it on a 12-hour phone. */
+    fun clockTile(time: String, half: String?): CarIcon {
+        val bitmap = Bitmap.createBitmap(SIZE_PX, SIZE_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            fontFeatureSettings = "tnum"
+            textSize = SIZE_PX * 0.34f
+        }
+        // Always sized for five digits, so the time doesn't change size between 9:59 and 10:00.
+        val widest = paint.measureText("00:00")
+        if (widest > SIZE_PX * 0.9f) paint.textSize *= SIZE_PX * 0.9f / widest
+        canvas.drawText(time, SIZE_PX / 2f, SIZE_PX * 0.5f - (paint.ascent() + paint.descent()) / 2, paint)
+        half?.let {
+            paint.textSize = SIZE_PX * 0.14f
+            canvas.drawText(it, SIZE_PX / 2f, SIZE_PX * 0.82f, paint)
+        }
+        return CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
+    }
+
     /**
      * Plain label+value tile for a text-only AA row (no dial) — e.g. fuel-trim summaries. Meant for
      * [androidx.car.app.model.GridSection.ITEM_SIZE_SMALL] tiles, so a narrow info row doesn't take

@@ -156,8 +156,14 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
                         }
                         launch {
                             var tick = 0
+                            var clock = ""
                             while (true) {
                                 delay(REFRESH_MS)
+                                // The clock gauge moves on even when no readings arrive.
+                                if (AppState.dashboardViewModel.dashboardFields().any { it.isClock }) {
+                                    val time = com.suzukiscope.ui.ClockText.line()
+                                    if (time != clock) { clock = time; dirty = true }
+                                }
                                 // Flash toggles every 600 ms regardless of the refresh interval.
                                 if (AppState.dashboardViewModel.isLogging.value && ++tick % (600L / REFRESH_MS).toInt() == 0) {
                                     flashOn = !flashOn
@@ -221,7 +227,9 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
             GridItem.Builder()
                 // No title (optional since car-app 1.7): the label is baked into the GaugeIcon/textTile bitmap.
                 .setImage(
-                    if (rowSizeOf(field) == TileSize.TEXT) {
+                    if (field.isClock) {
+                        com.suzukiscope.ui.ClockText.parts().let { (time, half) -> GaugeIcon.clockTile(time, half) }
+                    } else if (rowSizeOf(field) == TileSize.TEXT) {
                         GaugeIcon.textTile(
                             AppState.dashboardViewModel.gaugeLabel(field, compact = true),
                             field.unit,
@@ -453,6 +461,7 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun showGraph(fieldId: String?) {
+        if (fieldId == com.suzukiscope.core.field.FieldDefinition.CLOCK_ID) return // Nothing to graph.
         graphFieldId = fieldId
         graphBackCallback.isEnabled = fieldId != null
         invalidate()

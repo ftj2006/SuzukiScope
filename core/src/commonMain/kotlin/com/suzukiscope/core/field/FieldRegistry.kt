@@ -83,6 +83,16 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
         _fields[id]?.let { _fields[id] = it.copy(autoRow = autoRow, autoSlot = autoSlot) }
     }
 
+    /** Picks and places exactly the fields of a saved layout, in its order; limits, scales, names and recording are kept. */
+    fun applyLayout(layout: List<com.suzukiscope.core.layout.LayoutField>) {
+        val places = layout.associateBy { it.id }
+        for (field in _fields.values.toList()) {
+            val place = places[field.id]
+            _fields[field.id] = field.copy(enabled = place != null, autoRow = place?.row, autoSlot = place?.slot)
+        }
+        reorder(layout.map { it.id })
+    }
+
     /**
      * Puts the dashboard rows and Parked gauges back to the default layout; every other field returns to All fields.
      * Limits, names and scales the user chose are kept.
@@ -151,11 +161,11 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
      * Adds catalog entries not already present, without disturbing existing ones' enabled state/order;
      * existing ones pick up catalog label/unit/request/decode changes. An entry reading the same bytes
      * as a field listed before it is a duplicate and is left out, and unselected catalog fields that
-     * the catalog no longer has are dropped.
+     * the catalog no longer has are dropped. Fields in [keep] (used by another saved layout) count as selected.
      */
-    fun mergeCatalog(catalog: List<FieldDefinition>) {
+    fun mergeCatalog(catalog: List<FieldDefinition>, keep: Set<String> = emptySet()) {
         val catalogIds = catalog.mapTo(HashSet()) { it.id }
-        _fields.values.removeAll { isCatalogId(it.id) && it.id !in catalogIds && !it.enabled }
+        _fields.values.removeAll { isCatalogId(it.id) && it.id !in catalogIds && !it.enabled && it.id !in keep }
         for (field in catalog) {
             val existing = _fields[field.id]
             _fields[field.id] = existing?.copy(
@@ -169,7 +179,9 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
             if (field.id !in defaultRanges) defaultRanges[field.id] = field.gaugeMin to field.gaugeMax
         }
         // The default layout's ids are never the duplicate that goes, or a reset couldn't place them.
-        val removable = { field: FieldDefinition -> isCatalogId(field.id) && !field.enabled && field.id !in DEFAULT_LAYOUT_IDS }
+        val removable = { field: FieldDefinition ->
+            isCatalogId(field.id) && !field.enabled && field.id !in DEFAULT_LAYOUT_IDS && field.id !in keep
+        }
         val seen = _fields.values.filterNot(removable).flatMapTo(HashSet()) { dataKeys(it) }
         _fields.values.removeAll { field ->
             if (!removable(field)) return@removeAll false
@@ -184,7 +196,7 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
     private fun isCatalogId(id: String) = id.count { it == '.' } >= 3
 
     private fun dataKeys(field: FieldDefinition): List<Any> =
-        if (field.derivedMetric != null) emptyList() else listOf(field.request to field.decode)
+        if (field.derivedMetric != null || field.isClock) emptyList() else listOf(field.request to field.decode)
             .map { (request, decode) ->
                 listOf(
                     request.targetAddress, request.isFunctionalAddress, request.mode, request.params,
@@ -750,6 +762,17 @@ class FieldRegistry(initial: List<FieldDefinition> = emptyList()) {
                     recordEnabled = false,
                     isGForceMeter = true,
                     searchTerms = listOf("g-meter", "g meter", "gmeter", "g force", "lateral acceleration", "braking", "acceleration"),
+                ),
+                FieldDefinition(
+                    id = FieldDefinition.CLOCK_ID,
+                    label = "Clock",
+                    unit = "",
+                    // Never sent: the clock shows the phone's time (see FieldDefinition.isClock).
+                    request = ABS_00,
+                    decode = DecodeSpec(),
+                    enabled = false,
+                    recordEnabled = false,
+                    searchTerms = listOf("time", "digital clock"),
                 ),
                 FieldDefinition(
                     id = GForceFieldIds.LONGITUDINAL,

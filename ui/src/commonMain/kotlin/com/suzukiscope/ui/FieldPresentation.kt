@@ -97,7 +97,7 @@ fun limitLevelOf(field: com.suzukiscope.core.field.FieldDefinition, value: Doubl
 }
 
 fun chipText(field: com.suzukiscope.core.field.FieldDefinition, value: Double?, available: Boolean = true): String =
-    chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true, text = { valueText(field, it) })
+    if (field.isClock) ClockText.line() else chipText(compactLabel(field), field.unit, value, field.decimals, available, labelIsShort = true, text = { valueText(field, it) })
 
 fun chipText(
     label: String, unit: String, value: Double?, decimals: Int?, available: Boolean = true, labelIsShort: Boolean = false,

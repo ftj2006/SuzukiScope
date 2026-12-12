@@ -92,6 +92,13 @@ data class FieldDefinition(
      * (e.g. lateral G) rests at 0, not [gaugeMin] — otherwise "no data yet" looks like a full
      * reading pegged at one extreme, filling roughly half the dial with the vacuum-side colour. */
     val restValue: Double get() = if (gaugeMin < 0.0 && gaugeMax > 0.0) 0.0 else gaugeMin
+
+    /** The phone's time as a gauge: placed like any field, but never read from the car or recorded. */
+    val isClock: Boolean get() = id == CLOCK_ID
+
+    companion object {
+        const val CLOCK_ID = "app.clock"
+    }
 }
 
 @Serializable
