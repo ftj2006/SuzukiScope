@@ -399,14 +399,19 @@ class DashboardCarScreen(carContext: CarContext) : Screen(carContext) {
         rowFields: List<com.suzukiscope.core.field.FieldDefinition>,
         values: Map<String, Double>,
     ): List<Pair<com.suzukiscope.core.field.FieldDefinition, String>> {
+        // The car's font gives digits different widths, so swap in the monospaced ones (U+1D7F6 up).
+        fun String.evenDigits() = buildString {
+            for (c in this@evenDigits) if (c in '0'..'9') appendCodePoint(0x1D7F6 + (c - '0')) else append(c)
+        }
         return rowFields.map { field ->
             // Raw value, so a field with no reading shows a dash rather than a gauge's resting value.
-            val text = com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values)
+            val text = com.suzukiscope.ui.chipText(field, values[field.id], available = field.derivedMetric == null || field.id in values).evenDigits()
             field to when {
                 // The blanks are part of the clock's own item, so the car draws no extra separator around them.
                 field.isClock -> "\u00A0".repeat(field.spaceBefore) + text
                 // Kept at its widest (in digit-wide blanks), so a changing number doesn't move the other items.
-                else -> text.padEnd(com.suzukiscope.ui.widestChipText(field).length, '\u2007')
+                // Counted in characters as seen: each monospaced digit is two chars to Kotlin.
+                else -> text + "\u2007".repeat((com.suzukiscope.ui.widestChipText(field).length - text.codePointCount(0, text.length)).coerceAtLeast(0))
             }
         }
     }

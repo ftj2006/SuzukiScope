@@ -172,5 +172,11 @@ fun dialTicks(min: Double, max: Double, major: Double, minor: Double?, vacuumMaj
 
 /** The longest a field's chip gets across its scale. Text rows hold each chip at this width, so a changing number
  * doesn't move its neighbours. */
-fun widestChipText(field: FieldDefinition): String =
-    listOf(chipText(field, field.gaugeMin), chipText(field, field.gaugeMax)).maxBy { it.length }
+fun widestChipText(field: FieldDefinition): String {
+    // With no set number of decimals a whole number prints without ".0", so also measure just inside each end of
+    // the scale: -30 is shorter than the -29.9 a live reading can show.
+    val inside = if (field.decimals == null) 0.1 else 0.0
+    return listOf(field.gaugeMin, field.gaugeMax, field.gaugeMin + inside, field.gaugeMax - inside)
+        .map { chipText(field, it) }
+        .maxBy { it.length }
+}
