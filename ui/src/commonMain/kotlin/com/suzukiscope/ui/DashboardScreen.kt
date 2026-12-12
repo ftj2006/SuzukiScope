@@ -339,7 +339,7 @@ internal fun dashboardSections(
     return sections
 }
 
-/** Collapsible line of values the engine ECU stores (from the last snapshot); hidden until one has been read. */
+/** The car and values the engine ECU stores (from the last snapshot); says when no vehicle has been read. */
 @Composable
 private fun VehicleRow(
     summary: com.suzukiscope.core.ecu.EcuTables.VehicleSummary,
@@ -348,24 +348,25 @@ private fun VehicleRow(
     onFriendlyNameChange: (String) -> Unit,
     extras: VehicleExtras,
 ) {
-    if (vin == null && summary.odometerKm == null && summary.engineStarts == null && summary.learnedTrims.isEmpty() && summary.latestFault == null) return
+    // Kept on screen with nothing read, so it says so rather than vanishing.
+    val nothingLoaded = vin == null && summary.odometerKm == null && summary.engineStarts == null && summary.learnedTrims.isEmpty() && summary.latestFault == null
     var detailsOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var nameDialogOpen by androidx.compose.runtime.saveable.rememberSaveable(vin) { androidx.compose.runtime.mutableStateOf(false) }
     var editingName by androidx.compose.runtime.remember(vin, friendlyName) { androidx.compose.runtime.mutableStateOf(friendlyName.orEmpty()) }
     val name = friendlyName?.takeIf { it.isNotBlank() }
     // A pill like the connection chip above it: car icon, the car, and a chevron for the details pop-up.
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = if (nothingLoaded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     Row(
         Modifier
             .background(accent.copy(alpha = 0.15f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-            .clickable { detailsOpen = true }
+            .clickable(enabled = !nothingLoaded) { detailsOpen = true }
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(androidx.compose.material.icons.Icons.Outlined.DirectionsCar, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
         Text(
-            listOfNotNull(
+            if (nothingLoaded) "No vehicle loaded" else listOfNotNull(
                 name ?: "Vehicle",
                 summary.odometerKm?.let { "%,d km".format(it) },
                 extras.headline,
@@ -375,7 +376,8 @@ private fun VehicleRow(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Icon(
+        // No chevron with nothing to open.
+        if (!nothingLoaded) Icon(
             androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = "Vehicle details",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -604,11 +604,11 @@ fun ConfigScreen(
                             color = tagColor,
                         )
                     }
-                    // The clock has no scale or limits to set.
-                    if (field.isClock) Box(Modifier.width(36.dp)) else IconButton(onClick = { editingField = field }, modifier = Modifier.width(36.dp)) {
+                    // For the clock this opens its spacing; it has no scale or limits to set.
+                    IconButton(onClick = { editingField = field }, modifier = Modifier.width(36.dp)) {
                         Icon(
                             Icons.Outlined.Tune,
-                            contentDescription = "Field settings",
+                            contentDescription = if (field.isClock) "Clock settings" else "Field settings",
                             tint = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
