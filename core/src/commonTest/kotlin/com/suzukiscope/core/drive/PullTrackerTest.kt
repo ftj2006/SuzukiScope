@@ -36,6 +36,50 @@ class PullTrackerTest {
     }
 
     @Test
+    fun aLaunchCountsWhenThePedalReachesTheFloorAfterMovingOff() {
+        // Speeds, pedal and timing as an automatic recorded a real one, with over a second between replies.
+        val tracker = PullTracker()
+        listOf(
+            Triple(0L, 0.0, 24.0), Triple(1_200L, 12.0, 40.0), Triple(2_400L, 29.0, 69.0), Triple(3_700L, 49.0, 100.0),
+            Triple(6_000L, 78.0, 100.0), Triple(7_200L, 90.0, 100.0), Triple(8_400L, 101.0, 100.0), Triple(9_600L, 111.0, 100.0),
+        ).forEach { (t, kmh, pedal) -> assertNull(tracker.observe(vin, sample(t, kmh, 1500.0 + kmh * 40, pedal = pedal))) }
+        tracker.observe(vin, sample(10_800, 112.0, 3000.0, pedal = 0.0))
+        val pull = assertNotNull(tracker.observe(vin, sample(12_000, 110.0, 3000.0, pedal = 0.0)))
+        assertTrue(pull.standingStart)
+        assertEquals(0.0, pull.points.first().speedKmh)
+        // Moving at 0.05 s, 100 km/h at about 8.29 s.
+        assertEquals(8_240L, pull.zeroTo100Ms!!, 20L)
+        assertEquals(8_290L, pull.hundredAtMs!!, 20L)
+    }
+
+    private fun assertEquals(expected: Long, actual: Long, within: Long) =
+        assertTrue(kotlin.math.abs(expected - actual) <= within, "expected about $expected, was $actual")
+
+    @Test
+    fun pullingAwayGentlyThenFlooringItIsNotAStandingStart() {
+        val tracker = PullTracker()
+        for (i in 0..10) tracker.observe(vin, sample(i * 1_000L, i * 3.0, 1500.0, pedal = 15.0))
+        for (i in 0..10) tracker.observe(vin, sample(11_000L + i * 1_000, 40.0 + i * 8, 2500.0 + i * 300))
+        val pull = assertNotNull(tracker.finishNow())
+        assertTrue(!pull.standingStart)
+        assertNull(pull.zeroTo100Ms)
+        assertEquals(40.0, pull.points.first().speedKmh)
+    }
+
+    @Test
+    fun aLostReplyDoesNotCutARunInTwo() {
+        val tracker = PullTracker()
+        tracker.observe(vin, sample(0, 0.0, 900.0))
+        // Nothing heard between 3 and 5.5 seconds.
+        for (t in listOf(500L, 1_000L, 2_000L, 3_000L, 5_500L, 6_500L, 7_500L)) {
+            assertNull(tracker.observe(vin, sample(t, t * 0.015, 1500.0 + t / 2)))
+        }
+        val pull = assertNotNull(tracker.finishNow())
+        assertEquals(1, tracker.log.recentFor(vin).size)
+        assertNotNull(pull.zeroTo100Ms)
+    }
+
+    @Test
     fun aShortStabIsNotAPull() {
         val tracker = PullTracker()
         tracker.observe(vin, sample(0, 60.0, 2500.0))

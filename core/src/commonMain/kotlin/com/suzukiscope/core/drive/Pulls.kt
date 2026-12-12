@@ -42,7 +42,7 @@ fun pullSampleFromEngineReply(timeMs: Long, reply: ByteArray, powerKw: Double?, 
     )
 }
 
-/** One full-pedal reading inside a pull; [tMs] counts from the pull's start. */
+/** One reading inside a pull (full pedal, or a standing start's first moments before it); [tMs] counts from the pull's start. */
 @Serializable
 data class PullPoint(
     val tMs: Long,
@@ -58,15 +58,16 @@ data class PullPoint(
 
 /**
  * One run at full pedal, through gear changes, from the pedal going down until it is lifted for longer than a gear change.
- * A standing start also times 0-100 km/h; any pull that passes through 80-120 km/h times that too. Times are worked out
- * from whole-km/h speed about five times a second, so they are estimates (about ±0.2 s).
+ * A standing start also times 0-100 km/h, from the car moving off, and keeps the readings from there even though the pedal
+ * isn't down yet; any pull that passes through 80-120 km/h times that too. Times are worked out between replies of
+ * whole-km/h speed, so they are estimates: about ±0.2 s at five replies a second, more on a slow connection.
  */
 @Serializable
 data class Pull(
     val vin: String,
     val startMs: Long,
     val points: List<PullPoint>,
-    /** Started with the car standing still. */
+    /** Set off from standing still, with the pedal all the way down soon after. */
     val standingStart: Boolean = false,
     val zeroTo100Ms: Long? = null,
     /** Time from the start of the pull to the 100 km/h marker, for drawing it; the pull carries on past it. */
@@ -179,7 +180,11 @@ class PullTracker(initial: PullLog = PullLog()) {
 
     private var vin: String? = null
     private var startMs = 0L
+    private var fullStartMs = 0L
     private var standing = false
+    /** From the last reading at a standstill until [LAUNCH_MS] after moving off; empty when the car is simply driving. */
+    private val runUp = ArrayList<PullSample>()
+    private var movedOffMs: Long? = null
     private val points = ArrayList<PullPoint>()
     private var lastSampleMs: Long? = null
     private var lastFullMs = 0L
@@ -195,6 +200,8 @@ class PullTracker(initial: PullLog = PullLog()) {
         val gap = lastSampleMs?.let { sample.timeMs - it > MAX_GAP_MS } ?: false
         lastSampleMs = sample.timeMs
         if (this.vin != null && (gap || this.vin != vin)) finished = finish()
+        if (gap) clearRunUp()
+        trackRunUp(sample)
         val full = sample.pedalPercent >= FULL_PEDAL && !sample.fuelCut
 
         if (this.vin == null) {
@@ -210,19 +217,47 @@ class PullTracker(initial: PullLog = PullLog()) {
         }
         lastFullMs = sample.timeMs
         markSpeeds(sample)
-        points += PullPoint(
-            tMs = sample.timeMs - startMs,
-            rpm = sample.rpm,
-            speedKmh = sample.speedKmh,
-            gear = sample.gear,
-            powerKw = sample.powerKw,
-            torqueNm = PowerEstimate.torqueNm(sample.powerKw, sample.rpm),
-            boostBar = sample.boostBar,
-            intakeC = sample.intakeC,
-            advanceDegrees = sample.advanceDegrees,
-        )
+        points += pointOf(sample)
         previous = sample
         return finished
+    }
+
+    private fun pointOf(sample: PullSample) = PullPoint(
+        tMs = sample.timeMs - startMs,
+        rpm = sample.rpm,
+        speedKmh = sample.speedKmh,
+        gear = sample.gear,
+        powerKw = sample.powerKw,
+        torqueNm = PowerEstimate.torqueNm(sample.powerKw, sample.rpm),
+        boostBar = sample.boostBar,
+        intakeC = sample.intakeC,
+        advanceDegrees = sample.advanceDegrees,
+    )
+
+    /**
+     * Follows the car from a standstill. The pedal is rarely flat to the floor before the wheels turn (and an automatic
+     * held on the brake can't be), so a launch counts when full pedal comes within [LAUNCH_MS] of moving off.
+     */
+    private fun trackRunUp(sample: PullSample) {
+        if (sample.speedKmh <= STANDING_KMH) {
+            runUp.clear()
+            runUp += sample
+            movedOffMs = null
+            return
+        }
+        val before = runUp.lastOrNull() ?: return
+        val moved = movedOffMs ?: run {
+            val fraction = ((MOVING_KMH - before.speedKmh) / (sample.speedKmh - before.speedKmh)).coerceAtLeast(0.0)
+            before.timeMs + ((sample.timeMs - before.timeMs) * fraction).toLong()
+        }
+        movedOffMs = moved
+        if (standing && vin != null && zeroStartMs == null) zeroStartMs = moved
+        if (sample.timeMs - moved > LAUNCH_MS) clearRunUp() else runUp += sample
+    }
+
+    private fun clearRunUp() {
+        runUp.clear()
+        movedOffMs = null
     }
 
     /** Ends a pull in progress, for example when the adapter disconnects. */
@@ -230,10 +265,13 @@ class PullTracker(initial: PullLog = PullLog()) {
 
     private fun start(vin: String, sample: PullSample) {
         this.vin = vin
-        startMs = sample.timeMs
-        standing = sample.speedKmh <= STANDING_KMH
+        standing = runUp.isNotEmpty()
+        startMs = runUp.firstOrNull()?.timeMs ?: sample.timeMs
+        fullStartMs = sample.timeMs
         points.clear()
-        zeroStartMs = null
+        // This sample itself is added by the caller.
+        runUp.filter { it.timeMs < sample.timeMs }.mapTo(points, ::pointOf)
+        zeroStartMs = movedOffMs
         hundredMs = null
         eightyMs = null
         eightyTo120 = null
@@ -248,7 +286,6 @@ class PullTracker(initial: PullLog = PullLog()) {
                 before.timeMs + ((sample.timeMs - before.timeMs) * fraction).toLong()
             } else null
         if (standing) {
-            if (zeroStartMs == null) zeroStartMs = crossed(MOVING_KMH)
             if (hundredMs == null && zeroStartMs != null) hundredMs = crossed(100.0)
         }
         if (eightyMs == null) eightyMs = crossed(80.0)
@@ -264,7 +301,7 @@ class PullTracker(initial: PullLog = PullLog()) {
         val climb = kept.maxOf { it.rpm } - kept.minOf { it.rpm }
         val zeroTo100 = zeroStartMs?.let { from -> hundredMs?.let { it - from } }
         // A stab at the pedal or a kickdown blip isn't a pull.
-        if (kept.last().tMs < MIN_DURATION_MS || (climb < MIN_RPM_CLIMB && zeroTo100 == null && eightyTo120 == null)) return null
+        if (startMs + kept.last().tMs - fullStartMs < MIN_DURATION_MS || (climb < MIN_RPM_CLIMB && zeroTo100 == null && eightyTo120 == null)) return null
         val pull = Pull(
             vin = vin,
             startMs = startMs,
@@ -281,7 +318,9 @@ class PullTracker(initial: PullLog = PullLog()) {
     companion object {
         const val FULL_PEDAL = 90.0
         const val SHIFT_GRACE_MS = 1_500L
-        const val MAX_GAP_MS = 1_500L
+        /** A run carries on over a lost reply or two, as long as the pedal is still down afterwards. */
+        const val MAX_GAP_MS = 3_000L
+        const val LAUNCH_MS = 5_000L
         const val MIN_DURATION_MS = 2_000L
         const val MIN_RPM_CLIMB = 1_000.0
         const val STANDING_KMH = 1.0
