@@ -10,12 +10,16 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 Release-by-release notes are in [CHANGELOG.md](CHANGELOG.md) and the commit messages; this section is what is true
 now (trimmed 10 Dec 2026).
 
-- Latest release: **1.6.72-alpha (137)**, internal track, 11 Dec 2026, commit 0a14f8e, tag
-  `v1.6.72-alpha-build137` (Release workflow run 48839859885): text rows keep their layout position on the phone,
-  fading full-screen exit button, saved odometer follows the live read. 1.6.71 added adaptive reply timeouts
-  (0.6-1.5 s per request per connection), the VIN retry (every 30 s, 10 tries) and keeping the VIN across a reconnect
-  to the same adapter within 5 min. Norman is turning on connection logs to show why replies go missing on his Wi-Fi
-  adapter. 1.6.62-1.6.72 have not been checked on a phone yet.
+- Latest release: **1.6.73-alpha (138)**, internal track, 12 Dec 2026, commit a05247e, tag
+  `v1.6.73-alpha-build138` (Release workflow run 48958951710; the first attempt failed on a Maven Central 429 and a
+  re-run uploaded it): named layouts (`SavedLayouts`, one active layout shared by phone and Android Auto), a clock
+  gauge, a spacer for text rows, foldable runs and drives. 0-100 now counts when full pedal comes within 5 s of moving
+  off, and a run survives 3 s without replies; checked by replaying real launch recordings.
+  Still to see in the car: whether the spacer chip is invisible on Android Auto (if not, put the blanks inside the
+  next chip). Connection logs from the automatic should show why replies go missing on its Wi-Fi adapter.
+  1.6.62-1.6.73 have not been fully checked on a phone yet.
+- Reply waits (1.6.71): adaptive timeouts (0.6-1.5 s per request per connection), the VIN retried every 30 s up to 10
+  times, and the VIN kept across a reconnect to the same adapter within 5 min.
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics** (Faults, Vehicle, Drives, ...).
   Output tests (actuator tests, power balance) open from Diagnostics → Engine. Android Auto has the dashboard plus an
   Actions screen (Connect, Record, Clear codes) behind its "…" button.
