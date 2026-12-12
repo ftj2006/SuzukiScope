@@ -12,6 +12,15 @@ speed, Bluetooth or permissions.
 
 Google's Desktop Head Unit shows a phone's Android Auto in a window. The phone draws it, so it uses the installed app.
 
+### USB (WSL)
+
+WSL can't see a USB phone, so Windows runs the tools. Once: unpack Google's Windows `platform-tools` to
+`C:\platform-tools` and `desktop-head-unit` to `C:\desktop-head-unit`, and turn on **USB debugging** in the phone's
+developer options. Each time: plug in, accept the prompt on the phone, **Start head unit server** in Android Auto's
+menu, then run `tools/car-screen/car-screen.sh`.
+
+### Wi-Fi (Linux)
+
 Once on this machine: `sudo apt install libc++1 libc++abi1` and `sdkmanager "extras;google;auto"`.
 
 Once on the phone (Android 11 or newer for the wireless part):
