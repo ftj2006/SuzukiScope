@@ -20,10 +20,10 @@ now (trimmed 10 Dec 2026).
   re-run uploaded it): named layouts (`SavedLayouts`, one active layout shared by phone and Android Auto), a clock
   gauge, a spacer for text rows, foldable runs and drives. 0-100 now counts when full pedal comes within 5 s of moving
   off, and a run survives 3 s without replies; checked by replaying real launch recordings.
-  Since then, unreleased: the spacer became the clock's "Space before" (the car drew a dot each side of the spacer
+  In 1.6.74 the spacer became the clock's "Space before" (the car drew a dot each side of the spacer
   chip), and text-row items hold their widest width. Seen on the car screen simulator: the spacer was invisible.
   Connection logs from the automatic should show why replies go missing on its Wi-Fi adapter.
-  1.6.62-1.6.73 have not been fully checked on a phone yet.
+  1.6.62-1.6.74 have not been fully checked on a phone yet.
 - Reply waits (1.6.71): adaptive timeouts (0.6-1.5 s per request per connection), the VIN retried every 30 s up to 10
   times, and the VIN kept across a reconnect to the same adapter within 5 min.
 - App layout: three tabs, **Dashboard**, **Configure fields** and **Diagnostics** (Faults, Vehicle, Drives, ...).
