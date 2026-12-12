@@ -36,4 +36,8 @@ Each time:
 1. Phone and PC on the same Wi-Fi. Android Auto settings, three-dot menu: **Start head unit server**.
 2. `tools/car-screen/car-screen.sh <address on the Wireless debugging page>` (not the pairing address).
 
+Start the head unit server on the phone before the launcher; if the window says it's waiting for the phone, close it and
+run the launcher again. Typing `screenshot name.png` in the launcher's terminal saves the car screen next to the
+simulator. It quits at once if its input is closed, so a background launch needs it held open (`tail -f file | ...`).
+
 `swift.ini` is close to the Swift's screen, not exact. A spacer width set here still needs checking in the car.
