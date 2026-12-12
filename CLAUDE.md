@@ -26,7 +26,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Build and test
 ./gradlew :core:jvmTest :ui:jvmTest :androidApp:compileDebugKotlin --no-daemon --offline --console=plain
 ./gradlew :core:jvmTest                      # Run core tests (VIN-gating covered by odometerRefreshReadsOnlyTable34AfterVinIsAvailable)
-./gradlew :ui:jvmTest                        # UI logic tests (dial ticks, tags, Config list/drag); no screen tests
+./gradlew :ui:jvmTest                        # UI logic tests (dial ticks, tags, Config list/drag)
+./gradlew :ui:jvmTest --tests '*ScreenPictures*' -Pscreens  # Draw the phone screens to ui/build/screens; look at them after a layout change
+tools/car-screen/car-screen.sh               # Android Auto from a phone in a window (setup: tools/car-screen/README.md)
 ./gradlew :androidApp:assembleDebug          # Build debug APK (outputs to androidApp/build/outputs/apk/debug/)
 
 # Release (read .github/copilot-instructions.md for full details)

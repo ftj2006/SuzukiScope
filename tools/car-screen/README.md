@@ -1,0 +1,26 @@
+# Seeing the screens without a car
+
+## Phone screens
+
+`./gradlew :ui:jvmTest --tests '*ScreenPictures*' -Pscreens` draws the dashboard, Configure, runs and drives with made-up
+data and saves pictures to `ui/build/screens`, at a small phone's size, a tall one's, and the small one with large text.
+Nothing is compared: look at them. Add a screen in `ScreenPictures.draw()`. Install Android's font
+(`sudo apt install fonts-roboto-unhinted`) so lines break where they do on a phone. It doesn't cover Android Auto, touch
+speed, Bluetooth or permissions.
+
+## Android Auto
+
+Google's Desktop Head Unit shows a phone's Android Auto in a window. The phone draws it, so it uses the installed app.
+
+Once on this machine: `sudo apt install libc++1 libc++abi1` and `sdkmanager "extras;google;auto"`.
+
+Once on the phone (Android 11 or newer for the wireless part):
+1. Android Auto settings: tap **Version** until it offers developer settings.
+2. Developer options: turn on **Wireless debugging**, then **Pair device with pairing code**.
+3. Here: `~/android-sdk/platform-tools/adb pair <address shown>` and type the code.
+
+Each time:
+1. Phone and PC on the same Wi-Fi. Android Auto settings, three-dot menu: **Start head unit server**.
+2. `tools/car-screen/car-screen.sh <address on the Wireless debugging page>` (not the pairing address).
+
+`swift.ini` is close to the Swift's screen, not exact. A spacer width set here still needs checking in the car.
