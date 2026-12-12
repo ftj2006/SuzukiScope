@@ -43,8 +43,8 @@ android {
         applicationId = "za.co.pj.szviewer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 138
-        versionName = "1.6.73-alpha"
+        versionCode = 139
+        versionName = "1.6.74-alpha"
         manifestPlaceholders["appName"] = "SuzukiScope"
     }
 

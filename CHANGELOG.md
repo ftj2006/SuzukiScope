@@ -2,6 +2,18 @@
 
 Versions are published to the Play internal track as `versionName (versionCode)`.
 
+## 1.6.74-alpha (139)
+- Clearing codes from Android Auto now finishes and shows the result
+- Faults are kept per car
+- The last car stays on screen, marked not confirmed, until its VIN is read
+- Critical readings show in a banner
+- Switch layouts from the car's Actions screen
+- Gauges show a dash until there's a reading
+- Limits accept a decimal comma
+- Recordings listed by time and car
+- Back returns to the dashboard
+- Steadier text row in the car, and a space setting for the clock
+
 ## 1.6.73-alpha (138)
 - Saved layouts: keep a daily and a track dashboard, and switch between them
 - New digital clock gauge (off by default)
