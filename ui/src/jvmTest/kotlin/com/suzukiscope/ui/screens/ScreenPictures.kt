@@ -75,6 +75,9 @@ class ScreenPictures {
                 screen.save("6-drives")
                 screen.press("About Drives")
                 screen.save("7-drives-info")
+                screen.press("OK")
+                screen.press("Vehicle")
+                screen.save("8-vehicle")
             }
             scope.cancel()
         }

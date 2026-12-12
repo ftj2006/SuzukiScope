@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.suzukiscope.core.drive.Drive
 import com.suzukiscope.core.drive.LastSeen
@@ -73,8 +74,8 @@ fun vehicleExtras(
 @Composable
 internal fun DetailRow(label: String, value: String, labelShare: Float = 0.45f) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(labelShare).padding(end = 8.dp))
-        Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f - labelShare))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(labelShare).padding(end = 8.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f - labelShare))
     }
 }
 
@@ -130,7 +131,9 @@ internal fun DrivesPage(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(driveHeadline(drive), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (isOpen) driveDetails(drive, fuelCalibration).forEach { (label, value) -> DetailRow(label, value, labelShare = 0.65f) }
+                // Large text needs a wider label column, or the longest label wraps.
+                val labelShare = if (LocalDensity.current.fontScale > 1.15f) 0.62f else 0.52f
+                if (isOpen) driveDetails(drive, fuelCalibration).forEach { (label, value) -> DetailRow(label, value, labelShare) }
             }
             // The list is newest first, so the drive after this one in the list came before it.
             drives.getOrNull(index + 1)?.let { older -> com.suzukiscope.core.drive.unrecordedKmBetween(older, drive) }?.let { km ->
